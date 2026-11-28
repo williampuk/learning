@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Trace concurrent relocation in JDK 25 Generational ZGC, trigger an allocation stall, and learn to read real HotSpot GC logs.">
+  <title>Generational ZGC</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f5ef;
+      --ink: #172524;
+      --muted: #4f5e5a;
+      --line: #d5dbd3;
+      --dark: #142423;
+      --dark-panel: #1c302e;
+      --dark-line: #405653;
+      --light: #f8f7ee;
+      --light-muted: #b8ccc4;
+      --mint: #b6f2cc;
+      --mint-dark: #176247;
+      --peach: #ffbc97;
+      --rust: #913c25;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.64 var(--sans); }
+    a { color: var(--mint-dark); text-underline-offset: .23em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid #c76134; outline-offset: 4px; }
+    h1, h2, h3, p, figure, fieldset, dl, dd { margin: 0; }
+    h1, h2, h3 { line-height: 1.11; text-wrap: balance; }
+    code, kbd { font: .92em var(--mono); overflow-wrap: anywhere; }
+    .wrap { width: min(100% - 3rem, 72rem); margin-inline: auto; }
+    .skip { position: absolute; z-index: 1; left: 1rem; top: 1rem; padding: .5rem 1rem; background: var(--paper); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .dark { background: var(--dark); color: var(--light); color-scheme: dark; }
+    .dark a { color: var(--mint); }
+    .dark :focus-visible { outline-color: var(--peach); }
+    .topbar { display: flex; justify-content: space-between; gap: .75rem 2rem; align-items: center; flex-wrap: wrap; padding-block: 1rem; border-bottom: 1px solid var(--dark-line); }
+    .topbar nav { display: flex; gap: .45rem 1.25rem; flex-wrap: wrap; }
+    .topbar a { display: inline-block; padding-block: .25rem; }
+    .topbar nav a { color: var(--light-muted); text-decoration: none; }
+    .topbar a:hover { text-decoration: underline; }
+    .hero { display: grid; grid-template-columns: 1fr .92fr; gap: clamp(2rem, 5vw, 5rem); align-items: center; padding-block: clamp(3rem, 7vw, 6rem); }
+    .kicker { color: var(--mint-dark); font: 700 .75rem/1.4 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+    .dark .kicker { color: var(--mint); }
+    h1 { font-size: clamp(3rem, 7vw, 6.35rem); line-height: .96; letter-spacing: -.075em; margin: .65rem 0 1.25rem; }
+    h2 { font-size: clamp(2rem, 4.9vw, 3.45rem); letter-spacing: -.055em; }
+    h3 { font-size: 1.19rem; letter-spacing: -.025em; }
+    .hero p:not(.kicker) { max-width: 36rem; margin-top: .9rem; color: var(--light-muted); }
+    .hero strong { color: var(--light); }
+    .hero .lead { font-size: clamp(1rem, 1.9vw, 1.17rem); }
+    .start { display: inline-flex; gap: .75rem; align-items: center; margin-top: 1.5rem; padding: .6rem 1rem; background: var(--mint); border-radius: .4rem; color: var(--dark) !important; font-weight: 750; text-decoration: none; }
+    .start:hover { background: #dbffe7; }
+    .timeline { padding: clamp(.85rem, 3vw, 1.55rem); border: 1px solid var(--dark-line); border-radius: .85rem; background-color: #182b29; }
+    .timeline figcaption, .ticket-art figcaption { font-size: .88rem; line-height: 1.5; }
+    .timeline figcaption { color: var(--light-muted); }
+    .timeline svg, .ticket-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .band { padding-block: clamp(2.7rem, 6vw, 5rem); }
+    .intro { margin: .85rem 0 1.6rem; max-width: 67ch; }
+    .analogy { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); align-items: start; }
+    .analogy .kicker { margin-bottom: .5rem; }
+    .ticket-art { background: #e9eee5; border: 1px solid #cfd9cc; border-radius: .8rem; padding: clamp(.85rem, 3vw, 1.5rem); }
+    .ticket-art figcaption { color: var(--muted); margin-top: .5rem; }
+    .terms { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); gap: 1.5rem; padding-top: 1rem; }
+    .terms dt { font-weight: 750; margin-bottom: .2rem; }
+    .terms dd { color: var(--muted); }
+    .lab-section { background: #e8ede5; border-block: 1px solid var(--line); }
+    .lab { border-radius: .85rem; overflow: hidden; border: 1px solid var(--dark-line); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .85rem 1.5rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--dark-line); }
+    .buttons, .conditions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+    button, select { font: inherit; }
+    .lab button, .lab select { min-height: 2.7rem; padding: .45rem .75rem; border-radius: .35rem; border: 1px solid #6b837b; background: var(--dark-panel); color: var(--light); cursor: pointer; }
+    .lab button:hover, .lab select:hover { border-color: var(--mint); background: #29423e; }
+    .lab .play { min-width: 4.9rem; background: var(--mint); color: var(--dark); border-color: var(--mint); font-weight: 750; }
+    .lab .play:hover { background: #dbffe7; }
+    .lab label { font-size: .9rem; }
+    .heap-control { display: flex; align-items: center; gap: .55rem; }
+    .pressure-control { display: inline-flex; gap: .5rem; align-items: center; min-height: 2.7rem; padding: .3rem .4rem; cursor: pointer; }
+    .pressure-control input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--peach); }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-bottom: 1px solid var(--dark-line); }
+    .metrics div { min-width: 0; padding: .8rem 1.25rem; }
+    .metrics div + div { border-left: 1px solid var(--dark-line); }
+    .metrics dt { color: var(--light-muted); font-size: .82rem; line-height: 1.4; }
+    .metrics dd { font: 700 clamp(1.05rem, 2.9vw, 1.5rem)/1.4 var(--mono); }
+    .phase-rail { padding: .85rem 1.25rem .15rem; }
+    .rail-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-size: .8rem; color: var(--light-muted); }
+    #cycle-position { color: var(--light); }
+    .rail-key { display: inline-flex; align-items: center; gap: .45rem; }
+    .rail-key::before { content: ""; display: inline-block; width: .36rem; height: .68rem; border-radius: .18rem; background: var(--peach); }
+    .rail-key.concurrent::before { width: 1rem; height: .38rem; background: var(--mint); }
+    .phase-rail ol { display: flex; align-items: center; gap: .3rem; margin: .45rem 0 0; padding: .2rem; list-style: none; }
+    .phase-rail li { flex: 1; min-width: 0; height: .5rem; border: 1px solid currentColor; border-radius: .2rem; color: var(--light-muted); background: #314944; }
+    .phase-rail li[data-kind="pause"] { flex: 0 0 .38rem; height: .85rem; color: var(--peach); background: #634b3f; }
+    .phase-rail li[data-kind="concurrent"] { flex: 3; color: var(--mint); background: #385c4c; }
+    .phase-rail li[data-past], .phase-rail li[aria-current] { background: currentColor; }
+    .phase-rail li[aria-current] { outline: 2px solid var(--light); outline-offset: 2px; }
+    .phase { padding: .65rem 1.25rem .2rem; }
+    .phase p { margin-top: .3rem; color: var(--light-muted); }
+    .lamp { display: table; margin: 0 0 .35rem; padding: .18rem .38rem; border: 1px solid #78a58f; border-radius: .25rem; color: var(--mint); font: 700 .73rem/1.3 var(--mono); }
+    .lamp[data-tone="pause"], .lamp[data-tone="stall"] { border-color: var(--peach); color: var(--peach); }
+    .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; padding: .9rem 1.25rem; }
+    .lane, .generation { min-width: 0; padding: .75rem .85rem; background: var(--dark-panel); border: 1px solid var(--dark-line); border-radius: .5rem; }
+    .lane[data-tone="stall"], .lane[data-tone="pause"] { border-color: var(--peach); }
+    .lane h3, .generation h3 { font-size: .95rem; }
+    .lane p { margin-top: .28rem; color: var(--light-muted); font-size: .88rem; }
+    .lane[data-tone="stall"] p { color: var(--peach); }
+    .heap-model { padding: 0 1.25rem 1.2rem; }
+    .occupancy { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin-bottom: .65rem; font-size: .82rem; color: var(--light-muted); }
+    .occupancy progress { flex: 1; min-width: 2rem; width: 100%; height: .7rem; }
+    progress { appearance: none; border: 0; border-radius: 1rem; background: #384d49; color: var(--mint); overflow: hidden; }
+    progress::-webkit-progress-bar { background: #384d49; border-radius: 1rem; }
+    progress::-webkit-progress-value { background: currentColor; border-radius: 1rem; }
+    progress::-moz-progress-bar { background: currentColor; border-radius: 1rem; }
+    progress[data-tone="stall"] { color: var(--peach); }
+    .lab #spike[data-queued] { border-color: var(--peach); color: var(--peach); }
+    .generations { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .generation h3 { margin-bottom: .6rem; }
+    .sample { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+    .slot { min-height: 4.35rem; padding: .42rem; border: 1px dashed #627e74; border-radius: .35rem; color: var(--light-muted); font-size: .78rem; line-height: 1.3; overflow-wrap: anywhere; transition: background-color .22s, border-color .22s; }
+    .slot strong { color: var(--light); display: block; margin: .12rem 0; }
+    .slot[data-state="live"], .slot[data-state="marked"] { background: #254b3e; border: 1px solid #7bb294; }
+    .slot[data-state="discard"] { background: #382f28; border-color: #b58c75; }
+    .slot[data-state="moved"] { border: 1px solid var(--mint); color: var(--mint); background: #315746; }
+    .slot[data-state="reclaimed"] { border-color: #78a58f; background: #223a35; }
+    .slot:is([data-state="marked"], [data-state="moved"], [data-state="reclaimed"]),
+    .pointer[data-state="healed"], .barrier[data-state="resolving"] { animation: heap-highlight .7s ease-out; }
+    @keyframes heap-highlight { from { box-shadow: inset 0 0 0 2px var(--mint); } to { box-shadow: inset 0 0 0 0 transparent; } }
+    .address { font: .7rem var(--mono); }
+    .reference-diagram { margin-top: .75rem; padding: .75rem .85rem; border: 1px solid var(--dark-line); border-radius: .5rem; background: #192d2a; }
+    .reference-diagram figcaption { color: var(--light-muted); font-size: .86rem; }
+    .reference-diagram h3 { margin-bottom: .25rem; }
+    .reference-row { margin-top: .65rem; }
+    .reference-row h4 { margin: 0 0 .25rem; font-size: .83rem; }
+    .reference-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr); gap: .4rem; align-items: stretch; }
+    .reference-node { display: grid; justify-items: start; align-content: start; gap: .2rem; padding: .36rem .5rem; border: 1px solid var(--dark-line); border-radius: .35rem; background: var(--dark-panel); }
+    .reference-label, .reference-result { font-size: .78rem; line-height: 1.4; }
+    .reference-result code { white-space: nowrap; }
+    .reference-label, .reference-arrow { color: var(--light-muted); }
+    .reference-arrow { align-self: center; }
+    .pointer { display: inline-flex; flex-wrap: wrap; gap: .12rem .36rem; padding: .22rem .35rem; border: 1px solid #7bb294; border-radius: .25rem; color: var(--mint); background: #254b3e; font: 700 .73rem/1.25 var(--mono); transition: background-color .22s, color .22s; }
+    .pointer[data-state="stale"] { border-color: #b58c75; color: var(--peach); background: #382f28; }
+    .pointer[data-state="healed"] { background: var(--mint); color: var(--dark); }
+    .barrier[data-state="waiting"] { border-color: #b58c75; }
+    .barrier[data-state="resolving"] { border-color: var(--mint); background: #254b3e; }
+    .barrier[data-state="resolving"] .reference-label { color: var(--mint); }
+    .pause-compare { display: grid; grid-template-columns: 1fr 1.05fr; gap: 1.4rem; align-items: center; padding: 1rem 1.25rem 1.2rem; background: #192d2a; border-top: 1px solid var(--dark-line); }
+    .pause-compare p { color: var(--light-muted); font-size: .86rem; margin-top: .25rem; }
+    .pause-bars { display: grid; grid-template-columns: 4rem 1fr max-content; gap: .35rem .7rem; align-items: center; font: .8rem/1.3 var(--mono); }
+    .pause-bars progress { width: 100%; height: .48rem; }
+    .pause-bars label[data-selected="true"] { color: var(--mint); font-weight: 750; }
+    .pause-bars .scale { grid-column: 2; color: var(--light-muted); display: flex; justify-content: space-between; gap: .35rem; }
+    .pause-compare .g1-reference { padding-left: .6rem; border-left: 2px solid #b58c75; }
+    .g1-reference strong { color: var(--peach); }
+    .experiments { padding: .9rem 1.25rem 1.2rem; border-top: 1px solid var(--dark-line); }
+    .experiments ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: .6rem 0 0; padding: 0; list-style: none; }
+    .experiments li { display: grid; grid-template-columns: auto 1fr; gap: .45rem; padding: .58rem .65rem; border: 1px solid var(--dark-line); border-radius: .35rem; background: var(--dark-panel); color: var(--light-muted); font-size: .85rem; line-height: 1.45; }
+    .experiments li[data-done] { border-color: #7bb294; }
+    .experiment-check { color: var(--mint); font: 700 1rem/1.15 var(--mono); }
+    .experiments strong { color: var(--light); }
+    .annotation, .static-trace { margin-top: 1rem; color: var(--muted); font-size: .93rem; }
+    .static-trace ol { margin: .6rem 0 0; padding-left: 1.45rem; }
+    .static-trace li + li { margin-top: .35rem; }
+    .logs { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); gap: 1rem 1.6rem; align-items: start; }
+    .logs .full { grid-column: 1 / -1; }
+    .logs figure { min-width: 0; }
+    pre { margin: 0; padding: .95rem 1rem; border-radius: .5rem; line-height: 1.65; overflow-x: auto; font: .85rem/1.7 var(--mono); }
+    pre code { font-size: inherit; }
+    .log { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .log a { border-radius: .16rem; }
+    .log a:hover, .log a:focus-visible { background: #2c4941; }
+    .log-caption { font-size: .88rem; color: var(--muted); margin-top: .55rem; }
+    details { border: 1px solid var(--line); border-radius: .45rem; padding: .15rem .75rem; }
+    details + details { margin-top: .5rem; }
+    details[open] { padding-bottom: .65rem; }
+    details:target { border-color: var(--mint-dark); }
+    .log-annotations details { scroll-margin-block: 1rem; transition: background-color .25s, border-color .25s; }
+    .log-annotations .is-highlighted { background: #e1f2e3; border-color: var(--mint-dark); }
+    summary { cursor: pointer; padding: .45rem 0; font-weight: 700; }
+    details p, details pre { margin-top: .25rem; }
+    .capture { margin-top: 1rem; }
+    .capture pre { margin-top: .65rem; }
+    .production { margin-top: 1rem; padding: .9rem 1rem; border-left: .23rem solid var(--rust); background: #f2e8de; }
+    .verdict { background: #e8ede5; border-block: 1px solid var(--line); }
+    .compare { width: 100%; margin: .65rem 0 1.6rem; border-collapse: collapse; background: var(--paper); font-size: .93rem; line-height: 1.45; }
+    .compare th, .compare td { padding: .7rem .85rem; border: 1px solid #c9d4c8; text-align: left; vertical-align: top; }
+    .compare th { background: #dfe7dc; }
+    .compare td { width: 42%; }
+    .readiness { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.7rem; margin-block: .75rem; padding-left: 1.3rem; }
+    .readiness li::marker { color: var(--mint-dark); }
+    .quiz { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+    .quiz fieldset { min-width: 0; display: flex; flex-direction: column; gap: .45rem; border: 0; padding: 1rem; border-radius: .55rem; background: #e8ede5; }
+    .quiz legend { float: left; width: 100%; line-height: 1.4; font-weight: 750; padding: 0 0 .5rem; }
+    .choice { display: flex; align-items: baseline; gap: .5rem; padding: .4rem .55rem; font-size: .92rem; background: var(--paper); border: 1px solid #bcc9bc; border-radius: .3rem; cursor: pointer; }
+    .choice:hover, .choice:focus-within { border-color: var(--mint-dark); }
+    .choice input { flex: none; margin: 0; accent-color: var(--mint-dark); }
+    .feedback { font-size: .9rem; line-height: 1.45; }
+    .feedback[data-result="correct"] { color: var(--mint-dark); }
+    .feedback[data-result="retry"] { color: var(--rust); }
+    .quiz details { font-size: .9rem; }
+    footer { border-top: 1px solid var(--line); padding-block: 1.45rem 2.5rem; }
+    footer h2 { font-size: 1.2rem; letter-spacing: -.025em; }
+    footer ul { margin: .4rem 0 .9rem; padding-left: 1.2rem; }
+    footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; }
+    @media (max-width: 52rem) {
+      .hero, .analogy { grid-template-columns: 1fr; }
+      .timeline, .ticket-art { max-width: 34rem; }
+      .quiz { grid-template-columns: 1fr; }
+      .logs { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 37rem) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .hero { gap: 1.5rem; }
+      .topbar { gap: .25rem; }
+      .topbar nav { font-size: .9rem; gap: .2rem .85rem; }
+      .terms, .pause-compare, .generations, .readiness, .experiments ol { grid-template-columns: 1fr; gap: .7rem; }
+      .terms div + div { border-top: 1px solid var(--line); padding-top: .7rem; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metrics div:nth-child(3) { border-left: 0; }
+      .metrics div:nth-child(n+3) { border-top: 1px solid var(--dark-line); }
+      .lanes, .controls, .phase, .phase-rail, .heap-model, .pause-compare, .experiments, .metrics div { padding-inline: .75rem; }
+      .lab .buttons { gap: .4rem; }
+      .lab button { padding-inline: .6rem; font-size: .9rem; }
+      .lanes { gap: .45rem; }
+      .lane { padding: .65rem .55rem; }
+      .reference-diagram { padding: .65rem .55rem; }
+      .reference-flow { gap: .2rem; }
+      .reference-node { padding: .32rem .28rem; }
+      .compare { font-size: .84rem; }
+      .compare th, .compare td { padding: .5rem .35rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .slot, .pointer, .barrier, .log-annotations details { animation: none !important; transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to lesson</a>
+  <header class="dark">
+    <div class="wrap topbar">
+      <a href="./">← Java Garbage Collection</a>
+      <nav aria-label="Lesson sections">
+        <a href="#analogy">Analogy</a>
+        <a href="#simulator">Simulator</a>
+        <a href="#logs">GC logs</a>
+        <a href="#quiz">Quiz</a>
+      </nav>
+    </div>
+    <div class="wrap hero">
+      <div>
+        <p class="kicker">HotSpot · JDK 25 LTS</p>
+        <h1>Generational ZGC</h1>
+        <p class="lead">A Spring Boot payment gateway runs on a <strong>32 GB heap</strong> with a strict <strong>p99 under 10 ms</strong>. A 120 ms G1 pause freezes its Java request workers. Calls pile up, upstream clients hit their deadlines, and retries add traffic just as the gateway starts draining the queue.</p>
+        <p>Follow a checkout as ZGC moves objects while requests keep running. Then learn to tell a short GC pause from a request that stalls waiting for memory.</p>
+        <a class="start" href="#simulator">Run the simulator <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="timeline">
+        <svg viewBox="0 0 430 188" role="img" aria-labelledby="timeline-title timeline-desc">
+          <title id="timeline-title">An illustrative 120 ms G1 pause</title>
+          <desc id="timeline-desc">A 120 millisecond stop spans twelve 10 millisecond latency budgets. Requests arriving during the pause start waiting before their Java handlers can run.</desc>
+          <defs>
+            <pattern id="pause-stripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="8" height="8" fill="#9c4e39"/>
+              <rect width="3" height="8" fill="#b7634a"/>
+            </pattern>
+          </defs>
+          <g font-family="ui-monospace, monospace" font-size="12">
+            <text x="12" y="20" fill="#b6f2cc" font-weight="700">PAYMENT GATEWAY</text>
+            <text x="418" y="20" fill="#b8ccc4" text-anchor="end">32 GB HEAP</text>
+            <path d="M12 36H418M12 128H418" stroke="#4d6560"/>
+            <rect x="24" y="63" width="382" height="39" rx="4" fill="url(#pause-stripe)"/>
+            <text x="222" y="88" fill="#fff7ed" text-anchor="middle" font-size="14" font-weight="700">120 ms · workers paused</text>
+            <path d="M55.8 53V139" stroke="#b6f2cc" stroke-dasharray="4 3" stroke-width="2"/>
+            <text x="24" y="153" fill="#b8ccc4" text-anchor="middle">0</text>
+            <text x="406" y="153" fill="#b8ccc4" text-anchor="end">120 ms</text>
+            <text x="55.8" y="176" fill="#b6f2cc">10 ms p99 target</text>
+          </g>
+        </svg>
+        <figcaption>In this example, one pause spans 12 latency budgets. p99 is the time within which 99% of requests finish over the measurement window.</figcaption>
+      </figure>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section id="analogy" class="wrap band analogy" aria-labelledby="analogy-title">
+      <div>
+        <p class="kicker">How relocation works</p>
+        <h2 id="analogy-title">Smart luggage tags &amp; moving walkways</h2>
+        <p class="intro">Travelers keep moving through the airport while robots move suitcases to free up lockers. A traveler presents a ticket for locker A. The gate scanner sees the old color, looks up the new locker B, and refreshes the ticket. The traveler gets the same suitcase without the airport closing for each move.</p>
+        <p>In Java, the traveler is a request thread, the suitcase is an object, and the ticket is a reference stored in the heap. The robot is a ZGC worker. For a refresher on what a web request allocates, see <a href="./">Java Garbage Collection</a>.</p>
+      </div>
+      <figure class="ticket-art">
+        <svg viewBox="0 0 440 178" role="img" aria-labelledby="ticket-title ticket-desc">
+          <title id="ticket-title">The gate scanner refreshes a stale ticket</title>
+          <desc id="ticket-desc">A stale ticket for locker A enters the scanner. The scanner uses forwarding information to produce a current ticket for locker B. Both tickets identify the same suitcase.</desc>
+          <g font-family="ui-monospace, monospace" text-anchor="middle">
+            <text x="63" y="24" font-size="12" fill="#763722">STALE TICKET</text>
+            <text x="220" y="24" font-size="12" fill="#3d514b">GATE SCANNER</text>
+            <text x="377" y="24" font-size="12" fill="#145f43">CURRENT TICKET</text>
+            <rect x="5" y="39" width="116" height="65" rx="8" fill="#f5d9c9" stroke="#b57761"/>
+            <rect x="170" y="39" width="100" height="65" rx="8" fill="#263d36"/>
+            <rect x="319" y="39" width="116" height="65" rx="8" fill="#c9e7d1" stroke="#5d9d78"/>
+            <g stroke="#526963" stroke-width="2" fill="none">
+              <path d="M129 71H161m-6-5 6 5-6 5M279 71H310m-6-5 6 5-6 5"/>
+              <path d="M25 132H415" stroke-dasharray="5 6"/>
+            </g>
+            <g font-size="16" font-weight="700">
+              <text x="63" y="77" fill="#763722">Locker A</text>
+              <text x="220" y="77" fill="#ebf8ee">A → B</text>
+              <text x="377" y="77" fill="#145f43">Locker B</text>
+            </g>
+            <text x="220" y="157" font-size="12" fill="#3d514b">SAME SUITCASE · NEW LOCATION</text>
+          </g>
+        </svg>
+        <figcaption>A stored ticket can still name the old locker after a move. The next checked read can refresh it.</figcaption>
+      </figure>
+      <dl class="terms">
+        <div>
+          <dt>Colored pointer</dt>
+          <dd>A stored reference with an object address and extra bits. The “color” is information ZGC can use to tell whether the reference needs work.</dd>
+        </div>
+        <div>
+          <dt>Load barrier</dt>
+          <dd>A check the JVM adds when code loads a reference from the heap. If the address is stale, ZGC can resolve the new location and update the stored reference so later loads take the fast path.</dd>
+        </div>
+        <div>
+          <dt>Store barrier</dt>
+          <dd>A check on reference writes. Among other jobs, it helps record old fields that may point to young objects, so a young collection can find those objects without scanning the whole old generation.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="simulator" class="lab-section band" aria-labelledby="simulator-title">
+      <div class="wrap">
+        <h2 id="simulator-title">Concurrent relocation simulator</h2>
+        <p class="intro">Step through a <strong>major collection</strong> to see both generations. A <strong>minor collection</strong> focuses on Young, where request data transfer objects (DTOs) and temporary buffers tend to die quickly. A major collection also collects Old, where survivors such as cached merchant routes tend to live. During a <strong>stop-the-world (STW) pause</strong>, Java request threads briefly stop.</p>
+        <div class="lab dark" id="lab" hidden>
+          <div class="controls">
+            <div class="buttons">
+              <button class="play" id="play" type="button">Play</button>
+              <button id="step" type="button">Step</button>
+              <button id="reset" type="button">Reset</button>
+              <button id="spike" type="button">Simulate Traffic Spike</button>
+            </div>
+            <div class="conditions">
+              <label class="heap-control" for="heap-size">Heap Size
+                <select id="heap-size">
+                  <option value="4">4 GB</option>
+                  <option value="256">256 GB</option>
+                </select>
+              </label>
+              <label class="pressure-control"><input id="pressure" type="checkbox"> Starve CPU / Flood Allocation</label>
+            </div>
+          </div>
+
+          <dl class="metrics">
+            <div><dt>Heap used</dt><dd id="heap-used"></dd></div>
+            <div><dt>Objects recycled</dt><dd id="recycled"></dd></div>
+            <div><dt>Last STW pause</dt><dd id="pause-ms"></dd></div>
+            <div><dt>Allocation stalls</dt><dd id="stall-count"></dd></div>
+          </dl>
+
+          <div class="phase-rail">
+            <div class="rail-caption">
+              <strong id="cycle-position"></strong>
+              <span class="rail-key">STW pause</span>
+              <span class="rail-key concurrent">Concurrent work</span>
+            </div>
+            <ol id="cycle-rail" role="list" aria-label="Modeled collection phases, from Ready to Complete"></ol>
+          </div>
+          <div class="phase">
+            <span class="lamp" id="phase-mode"></span>
+            <h3 id="phase-name"></h3>
+            <p id="phase-detail"></p>
+          </div>
+          <div class="lanes">
+            <article class="lane" id="checkout-lane">
+              <h3>HTTP thread A · checkout</h3>
+              <p id="checkout-action"></p>
+            </article>
+            <article class="lane" id="route-lane">
+              <h3>HTTP thread B · route lookup</h3>
+              <p id="route-action"></p>
+            </article>
+          </div>
+          <div class="heap-model">
+            <div class="occupancy">
+              <label for="occupancy">Heap occupancy</label>
+              <progress id="occupancy" max="100" value="54"></progress>
+              <span id="occupancy-label"></span>
+            </div>
+            <div class="generations">
+              <div class="generation">
+                <h3>Young <span class="address">· request objects</span></h3>
+                <div class="sample">
+                  <div class="slot" id="slot-y1"></div>
+                  <div class="slot" id="slot-y2"></div>
+                  <div class="slot" id="slot-y5"></div>
+                </div>
+              </div>
+              <div class="generation">
+                <h3>Old <span class="address">· long-lived objects</span></h3>
+                <div class="sample">
+                  <div class="slot" id="slot-o1"></div>
+                  <div class="slot" id="slot-o2"></div>
+                  <div class="slot" id="slot-o5"></div>
+                </div>
+              </div>
+            </div>
+            <figure class="reference-diagram" id="reference-diagram" aria-labelledby="reference-title">
+              <h3 id="reference-title">Live Reference &amp; Barrier Diagram</h3>
+              <figcaption>Each badge shows an address and metadata saved in a Java field. Peach means the stored bits are now stale. They stay the same until a thread reads the field and the load barrier repairs it.</figcaption>
+              <template id="reference-row">
+                <div class="reference-row">
+                  <h4></h4>
+                  <div class="reference-flow">
+                    <div class="reference-node">
+                      <span class="reference-label">Stored pointer</span>
+                      <span class="pointer"><span></span><span></span></span>
+                    </div>
+                    <span class="reference-arrow" aria-hidden="true">→</span>
+                    <div class="reference-node barrier">
+                      <strong class="reference-label">Load Barrier</strong>
+                      <span class="reference-result"><span></span> <code></code></span>
+                    </div>
+                    <span class="reference-arrow" aria-hidden="true">→</span>
+                    <div class="reference-node">
+                      <span class="reference-label">HTTP read</span>
+                      <strong class="reference-result"></strong>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </figure>
+          </div>
+
+          <div class="pause-compare">
+            <div>
+              <h3>Same phase transition, 64× the heap</h3>
+              <p id="pause-comparison-detail"></p>
+              <p class="g1-reference"><strong>G1 reference.</strong> G1 moves objects during a pause. More live data to copy in the chosen regions can lengthen that pause. Heap capacity alone tells you little about how much gets copied.</p>
+            </div>
+            <div class="pause-bars">
+              <label for="small-pause">4 GB</label><progress id="small-pause" max="1" value=".18"></progress><span></span>
+              <label for="large-pause">256 GB</label><progress id="large-pause" max="1" value=".18"></progress><span></span>
+              <div class="scale" aria-hidden="true"><span>0</span><span>1 ms</span></div>
+            </div>
+          </div>
+          <section class="experiments" aria-labelledby="experiments-title">
+            <h3 id="experiments-title">Guided Experiments</h3>
+            <ol role="list">
+              <li id="experiment-heal"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Follow the DTO.</strong> Step until it moves from Y1 to Y5, then step again to see the Load Barrier repair the pointer.</span></li>
+              <li id="experiment-heap"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Change the heap.</strong> During an STW pause, switch between 4 GB and 256 GB. Compare the two bars.</span></li>
+              <li id="experiment-stall"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Make checkout wait.</strong> Enable Starve CPU / Flood Allocation and step until Thread A stalls while Thread B serves a lookup.</span></li>
+            </ol>
+          </section>
+          <span id="lab-announcement" class="sr-only" role="status"></span>
+        </div>
+        <noscript><p class="annotation">JavaScript runs the simulator. You can follow the same collection in the worked trace below.</p></noscript>
+        <p class="annotation">This model scales the workload with heap capacity to isolate the pause-length comparison. The cards show sample objects. Occupancy includes modeled background allocations. Phase timing is illustrative, and each step is stretched for readability.</p>
+        <details class="static-trace">
+          <summary>Follow the collection without the simulator</summary>
+          <ol>
+            <li><strong>Mark Start (0.18 ms at both 4 GB and 256 GB in the model).</strong> A short stop-the-world pause synchronizes Java threads to start marking. Roots are starting references, including references on thread stacks. ZGC processes thread stacks concurrently, so this pause does not scan the entire heap or every thread stack.</li>
+            <li><strong>Concurrent Mark.</strong> ZGC follows references to find live objects. Requests keep reading and writing. The store barrier records an old cache field that points to the young checkout object.</li>
+            <li><strong>Relocate.</strong> After short Mark End and Relocate Start pauses, ZGC moves the live Checkout DTO from Y1 to Y5. A later load of the stale reference resolves Y1 to Y5 and refreshes it. Later in this major collection, the Merchant Route moves from O1 to O5. Each generation’s unreachable sample object is reclaimed.</li>
+            <li><strong>Allocation stall.</strong> When the next checkout buffer needs more space than the heap can currently provide, that allocating thread waits until GC frees memory. A route lookup that needs no new memory can continue outside STW pauses.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <section id="logs" class="wrap band" aria-labelledby="logs-title">
+      <h2 id="logs-title">Read a JDK 25 ZGC log</h2>
+      <p class="intro">Enable ZGC on a test instance of the gateway. Here <code>-Xmx16g</code> is an example heap cap for a separately sized instance. Size the 32 GB gateway from its own live data and allocation spikes.</p>
+      <div class="logs">
+        <pre class="dark full" tabindex="0" aria-label="Example payment API launch command"><code>java -XX:+UseZGC -Xmx16g -Xlog:gc* -jar payment-api.jar</code></pre>
+        <p class="full">If your shell expands globs, quote <code>'-Xlog:gc*'</code>. JDK 25 runs strictly generational ZGC. JDK 24 removed the non-generational mode. <small>Historical note: opting into generational ZGC on JDK 21 required <code>-XX:+ZGenerational</code>.</small></p>
+        <figure>
+          <pre class="dark log" tabindex="0" aria-label="Selected lines from a real JDK 25 ZGC log"><code>[0.043s][info][gc     ] <a href="#log-startup">Using The Z Garbage Collector</a>
+[0.121s][info][gc          ] GC(3) <a href="#log-minor">Minor Collection (Allocation Rate)</a>
+[0.121s][info][gc,phases   ] GC(3) y: <a href="#log-pause">Pause Mark Start 0.011ms</a>
+[0.122s][info][gc,phases   ] GC(3) y: <a href="#log-concurrent">Concurrent Mark 0.847ms</a>
+[0.122s][info][gc,phases   ] GC(3) y: Pause Mark End 0.006ms
+[0.122s][info][gc,phases   ] GC(3) y: Pause Relocate Start 0.003ms
+[0.122s][info][gc,phases   ] GC(3) y: <a href="#log-concurrent">Concurrent Relocate 0.057ms</a>
+[0.122s][info][gc          ] GC(3) Minor Collection (Allocation Rate) <a href="#log-total">92M(72%)-&gt;20M(16%) 0.002s</a></code></pre>
+          <figcaption class="log-caption">Selected lines from a Temurin 25.0.4 run with a 128 MiB heap cap and synthetic payment payloads. Select an underlined phrase to decode it.</figcaption>
+        </figure>
+        <div class="log-annotations" role="group" aria-label="GC log annotations">
+          <details id="log-startup">
+            <summary>Startup and logging tags</summary>
+            <p><code>Using The Z Garbage Collector</code> confirms selection. <code>[0.043s]</code> is uptime, <code>[info]</code> is the log level, and <code>[gc,phases]</code> tags a phase event.</p>
+          </details>
+          <details id="log-minor">
+            <summary>Collection ID, kind and trigger</summary>
+            <p><code>GC(3)</code> groups lines from the same cycle. <code>Minor Collection</code> and lowercase <code>y:</code> identify the young-only cycle in this log. <code>Allocation Rate</code> is the trigger. A major cycle shows <code>Y:</code> and <code>O:</code> phases.</p>
+          </details>
+          <details id="log-pause">
+            <summary>Actual stop-the-world time</summary>
+            <p>The three <code>Pause</code> lines are separate global stops. Mark Start took <strong>0.011 ms</strong> (11 microseconds). Mark End and Relocate Start took 0.006 ms and 0.003 ms.</p>
+          </details>
+          <details id="log-concurrent">
+            <summary>Concurrent phase elapsed time</summary>
+            <p>Marking took 0.847 ms and moving live objects took 0.057 ms. Application threads can run during those phases. GC workers still use CPU time and memory bandwidth.</p>
+          </details>
+          <details id="log-total">
+            <summary>Before, after and total cycle time</summary>
+            <p>Heap usage fell from 92 MiB (72% of the 128 MiB maximum) to 20 MiB (16%). The whole cycle took about 2 ms, including its concurrent phases.</p>
+          </details>
+        </div>
+      </div>
+      <details class="capture">
+        <summary>Find both generations in a major collection</summary>
+        <p>Later in the same run, <code>GC(9)</code> recorded Young (<code>Y:</code>) and Old (<code>O:</code>) relocation. The simulator follows this order.</p>
+        <pre class="dark" tabindex="0" aria-label="Selected lines from a real ZGC major collection"><code>[0.151s][info][gc          ] GC(9) Major Collection (Allocation Rate)
+[0.151s][info][gc,phases   ] GC(9) Y: Pause Mark Start (Major) 0.008ms
+[0.152s][info][gc,phases   ] GC(9) Y: Concurrent Relocate 0.044ms
+[0.154s][info][gc,phases   ] GC(9) O: Concurrent Mark 1.704ms
+[0.155s][info][gc,phases   ] GC(9) O: Concurrent Relocate 0.324ms</code></pre>
+      </details>
+      <div class="production">
+        <h3>The line to look for when p99 rises</h3>
+        <p>A tighter, 32 MiB run of the same workload logged <code>Allocation Stall (main) 4.622ms</code>. One allocating thread waited 4.622 ms for memory. Compare stall timestamps with request latency, CPU throttling and allocation rate even when every <code>Pause</code> line looks short.</p>
+      </div>
+      <details class="capture">
+        <summary>Reproduce the log with a small Java workload</summary>
+        <p>Save this file as <code>ZgcPaymentBurst.java</code>. It models payment bodies entering a rotating set of in-flight requests. Timing, cycle IDs, and whether the tighter run stalls depend on your JVM and machine.</p>
+        <pre class="dark" tabindex="0" aria-label="Synthetic Java allocation workload"><code>class ZgcPaymentBurst {
+    record Payment(long id, byte[] body) {}
+    public static void main(String[] args) throws InterruptedException {
+        Payment[] inFlight = new Payment[1200];
+        long checksum = 0;
+        for (int i = 0; i &lt; 140_000; i++) {
+            byte[] body = new byte[8192];
+            body[0] = (byte) i;
+            inFlight[i % inFlight.length] = new Payment(i, body);
+            checksum += inFlight[(i + 1) % inFlight.length] == null ? 0
+                    : inFlight[(i + 1) % inFlight.length].body()[0];
+            if (i % 3000 == 0) Thread.sleep(1);
+            if (i == 90_000) System.gc();
+        }
+        System.out.println(checksum);
+    }
+}</code></pre>
+        <pre class="dark" tabindex="0" aria-label="Commands to reproduce the GC logs"><code>javac ZgcPaymentBurst.java
+java -XX:+UseZGC -Xmx128m '-Xlog:gc*' ZgcPaymentBurst
+java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst</code></pre>
+        <p>The deliberate <code>System.gc()</code> lets you also find a major cycle. <code>-XX:ActiveProcessorCount=2</code> changes the processor count HotSpot uses for ergonomics. A container CPU quota is a separate control.</p>
+      </details>
+    </section>
+
+    <section class="band verdict" aria-labelledby="tradeoffs-title">
+      <div class="wrap">
+        <h2 id="tradeoffs-title">What shorter pauses cost</h2>
+        <p class="intro">ZGC is designed for sub-millisecond GC pauses across heap sizes. End-to-end p99 also includes allocation stalls, CPU scheduling, queues, and downstream calls. Compare collectors under the same production-like traffic and count successful requests at the target p99.</p>
+        <h3 id="compare-title">G1 vs. Generational ZGC</h3>
+        <table class="compare" aria-labelledby="compare-title">
+          <thead><tr><th scope="col">Measure</th><th scope="col">G1</th><th scope="col">Generational ZGC</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Pauses</th><td>Marks concurrently and copies live objects during STW pauses.</td><td>Marks and moves concurrently. Brief STW pauses coordinate phase changes.</td></tr>
+            <tr><th scope="row">CPU</th><td>Copying during pauses can leave more CPU for requests between pauses.</td><td>Concurrent workers and reference barriers can reduce peak throughput at the same CPU budget.</td></tr>
+            <tr><th scope="row">Heap</th><td>Needs space to copy live objects out of selected regions.</td><td>Needs room for relocation and new requests while collection catches up. Too little free space can stall allocating threads.</td></tr>
+          </tbody>
+        </table>
+        <h3>Production Readiness Checklist for Spring Boot / Kubernetes</h3>
+        <ul class="readiness">
+          <li><strong>Reserve CPU for GC.</strong> Leave spare CPU capacity beyond the app’s peak load. Set realistic pod CPU requests and watch CPU throttling during bursts. A tight CPU limit can slow concurrent GC even when the node has idle cores.</li>
+          <li><strong>Budget heap for bursts.</strong> Estimate the <em>live set</em> (objects still needed) from post-GC usage under representative load. Try <code>-Xmx</code> at 25–30% above that as a first load-test setting (about 13 GiB for 10 GiB live). Increase the margin if burst allocations fill it before GC frees space.</li>
+          <li><strong>Budget memory outside the heap.</strong> Leave room below the container memory limit for Netty direct buffers, Java thread stacks, and JVM native memory. Measure container memory under the same load.</li>
+          <li><strong>Alert on allocation stalls.</strong> Collect <code>Allocation Stall</code> counts and durations from GC logs alongside STW pauses. Correlate both with request p99 and CPU throttling during a checkout burst.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="quiz" class="wrap band" aria-labelledby="quiz-title">
+      <h2 id="quiz-title">Check your understanding</h2>
+      <p class="intro">Choose one answer per scenario.</p>
+      <form class="quiz" id="quiz-form">
+        <fieldset>
+          <legend>A request loads a stored reference after ZGC moves its DTO. What happens?</legend>
+          <label class="choice"><input type="radio" name="move" value="a"><span>The load barrier resolves the new address.</span></label>
+          <label class="choice"><input type="radio" name="move" value="b"><span>All request threads pause until every reference is rewritten.</span></label>
+          <label class="choice"><input type="radio" name="move" value="c"><span>The request must reload the DTO from the application cache.</span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>The load barrier resolves the move and can refresh the reference on that read.</p></details>
+        </fieldset>
+        <fieldset>
+          <legend>You move the JDK 25 service from a 4 GB heap to 256 GB. Which plan is sound?</legend>
+          <label class="choice"><input type="radio" name="heap" value="a"><span>Keep ZGC and budget a 64× longer Mark Start pause.</span></label>
+          <label class="choice"><input type="radio" name="heap" value="b"><span>Keep <code>-XX:+UseZGC</code>. Heap capacity alone does not predict Mark Start time.</span></label>
+          <label class="choice"><input type="radio" name="heap" value="c"><span>Add the old <code>-XX:+ZGenerational</code> flag to enable brief pauses on the larger heap.</span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>JDK 25 enables generational ZGC with <code>-XX:+UseZGC</code>. Mark Start coordinates the phase change. Heap tracing and relocation can take more work as the live set grows.</p></details>
+        </fieldset>
+        <fieldset>
+          <legend>GC pauses stay under 1 ms, but checkout spikes at peak traffic. Which log would implicate ZGC headroom?</legend>
+          <label class="choice"><input type="radio" name="stall" value="a"><span>An allocation stall on a checkout worker.</span></label>
+          <label class="choice"><input type="radio" name="stall" value="b"><span>A 2 ms <code>Minor Collection</code> total, read as a 2 ms freeze.</span></label>
+          <label class="choice"><input type="radio" name="stall" value="c"><span>A large drop in heap used after a successful collection.</span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>An allocation stall shows that an allocating thread waited for memory. A minor cycle can run concurrently for more than 1 ms.</p></details>
+        </fieldset>
+      </form>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <h2>References</h2>
+    <ul>
+      <li><a href="https://openjdk.org/jeps/439">JEP 439 · Generational ZGC</a> and <a href="https://openjdk.org/jeps/490">JEP 490 · Removal of non-generational ZGC</a></li>
+      <li><a href="https://openjdk.org/jeps/376">JEP 376 · Concurrent thread-stack processing</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/hotspot-virtual-machine-garbage-collection-tuning-guide.pdf">Oracle JDK 25 GC Tuning Guide · Chapter 9</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">Oracle JDK 25 guide to G1</a> and <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes resource requests and limits</a></li>
+    </ul>
+    <nav aria-label="Course navigation">
+      <a href="../">Learning directory</a>
+      <a href="./">Java Garbage Collection</a>
+      <a href="./03-g1-gc.html">G1 Garbage Collection</a>
+    </nav>
+  </footer>
+
+  <script>
+    (() => {
+      const byId = (id) => document.getElementById(id);
+      const phases = [
+        { name: "Ready to collect", detail: "The cache and checkout objects are in use. Step to the first safepoint." },
+        { name: "Young · Pause Mark Start (Major)", pause: .18,
+          detail: "Both Java threads briefly stop so ZGC can start marking. Thread-stack processing happens concurrently." },
+        { name: "Young · Concurrent Mark", concurrent: true, generation: "young", action: "mark",
+          detail: "ZGC traces reachable young objects while requests run. The store barrier records old fields that may point to young objects, so ZGC can check those fields when collecting Young." },
+        { name: "Young · Pause Mark End", pause: .08,
+          detail: "ZGC briefly synchronizes to finish marking." },
+        { name: "Young · Pause Relocate Start", pause: .06,
+          detail: "ZGC synchronizes the start of relocation. It copies live objects in the following concurrent phase." },
+        { name: "Young · Concurrent Relocate", concurrent: true, generation: "young", action: "move", reclaim: 28,
+          detail: "The forwarding entry lets a later read use Y5 even though the field still held Y1 when the object moved." },
+        { name: "Old · Concurrent Mark", concurrent: true, generation: "old", action: "mark",
+          detail: "Now track reachable old objects, including the cached Merchant Route." },
+        { name: "Old · Pause Mark End", pause: .08,
+          detail: "ZGC briefly synchronizes to finish marking Old." },
+        { name: "Old · Pause Relocate Start", pause: .06,
+          detail: "ZGC prepares Java threads for concurrent relocation in Old." },
+        { name: "Old · Concurrent Relocate", concurrent: true, generation: "old", action: "move", reclaim: 18,
+          detail: "The Merchant Route moves to O5. The route thread still reads the same logical object." },
+        { name: "Major collection complete", detail: "Both generations reclaimed space. Step again to replay the collection with current traffic conditions." }
+      ];
+
+      const heapSize = byId("heap-size");
+      const pressure = byId("pressure");
+      const play = byId("play");
+      const spike = byId("spike");
+      const announcement = byId("lab-announcement");
+      const checkoutLane = byId("checkout-lane");
+      const routeLane = byId("route-lane");
+      const occupancy = byId("occupancy");
+      const samples = [
+        { generation: "young", object: "Checkout DTO", garbage: "Expired DTO", from: "Y1", dead: "Y2", to: "Y5" },
+        { generation: "old", object: "Merchant Route", garbage: "Evicted route", from: "O1", dead: "O2", to: "O5" }
+      ].map((sample) => {
+        const row = byId("reference-row").content.firstElementChild.cloneNode(true);
+        row.querySelector("h4").textContent = sample.object;
+        byId("reference-diagram").append(row);
+        return {
+          ...sample,
+          badge: row.querySelector(".pointer"),
+          barrier: row.querySelector(".barrier"),
+          forwardingLabel: row.querySelector(".barrier .reference-result span"),
+          forwardingAddress: row.querySelector(".barrier code"),
+          read: row.querySelector("strong.reference-result")
+        };
+      });
+      const [young, old] = samples;
+      const rail = phases.map((phase) => {
+        const segment = document.createElement("li");
+        segment.dataset.kind = phase.pause ? "pause" : phase.concurrent ? "concurrent" : "application";
+        segment.title = phase.name;
+        const accessibleLabel = document.createElement("span");
+        accessibleLabel.className = "sr-only";
+        accessibleLabel.textContent = phase.name;
+        segment.append(accessibleLabel);
+        byId("cycle-rail").append(segment);
+        return segment;
+      });
+      const pauseBars = [byId("small-pause"), byId("large-pause")];
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const emptyReferences = () => ({ young: young.from, old: old.from });
+
+      const emptyHeap = () => ({ young: "unmarked", old: "unmarked" });
+      const newRun = () => ({
+        phase: 0, delayed: false, afterMove: false, used: 54, heap: emptyHeap(), recycled: 0, lastPause: null, stalls: 0,
+        pending: 0, burst: false, lookups: 0, checkouts: 0, references: emptyReferences(), healedThisBeat: [],
+        checkout: "Ready to read the Checkout DTO.", route: "Ready to read the Merchant Route."
+      });
+
+      let state = newRun();
+      let timer = null;
+
+      function showSlot(address, name, caption, appearance) {
+        const slot = byId("slot-" + address.toLowerCase());
+        const label = document.createElement("span");
+        const object = document.createElement("strong");
+        label.className = "address";
+        label.textContent = address;
+        object.textContent = name;
+        slot.dataset.state = appearance;
+        slot.replaceChildren(label, object, caption);
+      }
+
+      function renderSamples() {
+        for (const { generation, object, garbage, from, dead, to } of samples) {
+          const stage = state.heap[generation];
+          if (stage === "moved") {
+            showSlot(from, "Free", "Forwarded to " + to, "reclaimed");
+            showSlot(dead, "Free", "Reclaimed", "reclaimed");
+            showSlot(to, object, "Relocated", "moved");
+          } else {
+            const marked = stage === "marked";
+            showSlot(from, object, marked ? "Marked live" : "In use", marked ? "marked" : "live");
+            showSlot(dead, garbage, marked ? "Unreachable" : "Unreferenced", "discard");
+            showSlot(to, "Free", "Available", "free");
+          }
+        }
+      }
+
+      function renderReferences(phase) {
+        for (const { generation, from, to, badge, barrier, forwardingLabel, forwardingAddress, read } of samples) {
+          const address = state.references[generation];
+          const moved = state.heap[generation] === "moved";
+          const stale = moved && address === from;
+          const healing = state.healedThisBeat.includes(generation);
+          const waiting = generation === "young" && state.pending > 0;
+          badge.dataset.state = stale ? "stale" : moved ? "healed" : "current";
+          badge.firstElementChild.textContent = stale ? "Stale / Peach" : moved ? "Healed / Mint" : "Green";
+          badge.lastElementChild.textContent = " · " + address;
+          barrier.dataset.state = healing ? "resolving" : stale ? "waiting" : "ready";
+          forwardingLabel.textContent = healing ? "Resolved" : moved ? "Forwarding" : "Current address";
+          forwardingAddress.textContent = moved ? from + " → " + to : "";
+          read.textContent = healing ? "Read at " + to + " · pointer updated"
+            : phase.pause ? "Paused at safepoint"
+              : waiting ? "Waiting for heap space"
+                : stale ? "Next read checks " + from : "Can read at " + address;
+        }
+      }
+
+      function renderPauseComparison(phase, capacity) {
+        const comparison = state.lastPause || phases[1];
+        const amount = comparison.pause.toFixed(2) + " ms";
+        const context = phase.pause ? "Current pause" : state.lastPause ? "Last pause" : "First pause preview";
+        byId("pause-comparison-detail").textContent = context + " · " + comparison.name
+          + ". Same thread and root load at both sizes. Scale ends at 1 ms.";
+        for (const [index, bar] of pauseBars.entries()) {
+          bar.value = comparison.pause;
+          bar.setAttribute("aria-valuetext", amount);
+          bar.nextElementSibling.textContent = amount;
+          bar.previousElementSibling.dataset.selected = String(capacity === [4, 256][index]);
+        }
+      }
+
+      function render() {
+        const phase = phases[state.phase];
+        const mode = phase.pause ? "STW Freeze" : phase.concurrent ? "Concurrent — HTTP Threads Running" : "Application — Ready for Requests";
+        const capacity = Number(heapSize.value);
+        const usedGB = (capacity * state.used / 100).toFixed(1);
+        byId("heap-used").textContent = usedGB + " / " + capacity + " GB";
+        byId("recycled").textContent = state.recycled;
+        byId("pause-ms").textContent = state.lastPause ? state.lastPause.pause.toFixed(2) + " ms" : "—";
+        byId("stall-count").textContent = state.stalls;
+        byId("cycle-position").textContent = "Cycle step " + (state.phase + 1) + " of " + phases.length;
+        rail.forEach((segment, index) => {
+          segment.toggleAttribute("data-past", index < state.phase);
+          if (index === state.phase) segment.setAttribute("aria-current", "step");
+          else segment.removeAttribute("aria-current");
+        });
+        byId("phase-mode").textContent = mode;
+        byId("phase-mode").dataset.tone = phase.pause ? "pause" : "run";
+        byId("phase-name").textContent = phase.name;
+        let detail = phase.detail;
+        if (state.delayed) {
+          detail = "With less CPU available, GC needs another step to finish this phase. Requests can still attempt work.";
+        } else if (state.afterMove) {
+          const { object, from, to } = phase.generation === "young" ? young : old;
+          detail = "After the reads shown below, GC moved " + object + " from " + from + " to " + to + ". Step to see how the next read uses the forwarding entry.";
+        }
+        byId("phase-detail").textContent = detail;
+        checkoutLane.dataset.tone = phase.pause ? "pause" : state.pending ? "stall" : "run";
+        routeLane.dataset.tone = phase.pause ? "pause" : "run";
+        byId("checkout-action").textContent = state.checkout;
+        byId("route-action").textContent = state.route;
+        occupancy.value = state.used;
+        occupancy.dataset.tone = state.pending ? "stall" : "run";
+        byId("occupancy-label").textContent = state.used + "%";
+        spike.toggleAttribute("data-queued", state.burst);
+        spike.textContent = state.burst ? "Burst queued (+36% of heap)" : "Simulate Traffic Spike";
+        renderSamples();
+        renderReferences(phase);
+        renderPauseComparison(phase, capacity);
+      }
+
+      function collect(phase) {
+        if (state.delayed || !phase.action) return;
+        if (phase.action === "mark") {
+          state.heap[phase.generation] = "marked";
+          return;
+        }
+        state.heap[phase.generation] = "moved";
+        state.recycled += 1;
+        state.used = Math.max(42, state.used - phase.reclaim);
+      }
+
+      function readReference(sample) {
+        const { generation, to } = sample;
+        if (state.heap[generation] === "moved" && state.references[generation] !== to) {
+          state.references[generation] = to;
+          state.healedThisBeat.push(generation);
+        }
+        return state.references[generation];
+      }
+
+      function serveRequests() {
+        state.lookups += 1;
+        const routeAddress = readReference(old);
+        state.route = "Lookup " + state.lookups + " read the route at " + routeAddress + " and updated its hit counter.";
+
+        const retrying = state.pending > 0;
+        const size = state.pending || (pressure.checked ? 19 : 6) + (state.burst ? 36 : 0);
+        if (!retrying) state.burst = false;
+        const canAllocate = state.used + size <= 100;
+        const dtoAddress = !retrying || canAllocate ? readReference(young) : null;
+        if (!canAllocate) {
+          if (!retrying) state.stalls += 1;
+          state.pending = size;
+          const read = dtoAddress ? "Read its DTO at " + dtoAddress + ". " : "";
+          state.checkout = read + "Allocation Stall · buffer needs " + size + "% of heap capacity, " + (100 - state.used) + "% free when checked.";
+          return;
+        }
+        state.used += size;
+        state.pending = 0;
+        state.checkouts += 1;
+        state.checkout = (retrying ? "Resumed after space was freed. " : "")
+          + "Checkout " + state.checkouts + " read its DTO at " + dtoAddress + " and allocated a buffer.";
+      }
+
+      function completeExperiment(id, message) {
+        const experiment = byId("experiment-" + id);
+        if (experiment.hasAttribute("data-done")) return "";
+        experiment.setAttribute("data-done", "");
+        experiment.querySelector(".experiment-check").textContent = "✓";
+        experiment.querySelector(".sr-only").textContent = "Completed. ";
+        return " Experiment complete. " + message;
+      }
+
+      function advance(manual, lead = "") {
+        const stallsBefore = state.stalls;
+        const wasStalled = state.pending > 0;
+        state.healedThisBeat = [];
+        if (state.phase === phases.length - 1) {
+          state.phase = 0;
+          state.heap = emptyHeap();
+          state.references = emptyReferences();
+        }
+        if (state.afterMove) {
+          // Keep the relocation phase on screen through the first read after the copy.
+          state.afterMove = false;
+          serveRequests();
+        } else {
+          if (state.delayed) {
+            state.delayed = false;
+          } else {
+            state.phase += 1;
+            state.delayed = pressure.checked && phases[state.phase].concurrent === true;
+          }
+          const phase = phases[state.phase];
+          if (phase.pause) {
+            state.lastPause = phase;
+            state.checkout = "Paused at the safepoint.";
+            state.route = "Paused at the safepoint.";
+          } else if (!state.delayed && phase.action === "move") {
+            // Show the stored address between the copy and the next HTTP read.
+            serveRequests();
+            collect(phase);
+            state.afterMove = true;
+          } else {
+            collect(phase);
+            serveRequests();
+          }
+        }
+        render();
+        let progress = "";
+        if (state.healedThisBeat.includes("young")) {
+          progress += completeExperiment("heal", "The load barrier repaired the Checkout DTO pointer from Y1 to Y5.");
+        }
+        if (pressure.checked && state.stalls > stallsBefore) {
+          progress += completeExperiment("stall", "Thread A stalled while Thread B read the Merchant Route.");
+        }
+        if (manual || progress || wasStalled !== (state.pending > 0)) {
+          const phase = phases[state.phase];
+          const reference = state.afterMove ? " The stored pointer is stale. " + byId("phase-detail").textContent : "";
+          announcement.textContent = lead + phase.name + ". " + state.checkout + " " + state.route + reference + progress;
+        }
+      }
+
+      function pausePlayback() {
+        window.clearInterval(timer);
+        timer = null;
+        play.textContent = "Play";
+      }
+
+      play.addEventListener("click", () => {
+        if (timer !== null) {
+          pausePlayback();
+          return;
+        }
+        play.textContent = "Pause";
+        advance(false);
+        timer = window.setInterval(() => advance(false), 1600);
+      });
+
+      byId("step").addEventListener("click", () => {
+        pausePlayback();
+        advance(true);
+      });
+      byId("reset").addEventListener("click", () => {
+        pausePlayback();
+        state = newRun();
+        pressure.checked = false;
+        heapSize.value = "4";
+        render();
+        announcement.textContent = "Simulator reset. Completed experiments stay checked.";
+      });
+      spike.addEventListener("click", () => {
+        state.burst = true;
+        const queued = "Traffic burst queued. The next checkout allocation will request an extra 36 percent of heap capacity. ";
+        if (state.phase === 0) {
+          advance(true, queued);
+          return;
+        }
+        render();
+        announcement.textContent = queued;
+      });
+      heapSize.addEventListener("change", () => {
+        render();
+        const phase = phases[state.phase];
+        const progress = phase.pause ? completeExperiment("heap", "Both heap sizes show " + phase.pause.toFixed(2) + " milliseconds for this pause.") : "";
+        announcement.textContent = heapSize.value + " GB heap. The modeled pause is unchanged." + progress;
+      });
+
+      let highlightedAnnotation = null;
+      let highlightTimer = null;
+      for (const link of document.querySelectorAll('#logs .log a[href^="#log-"]')) {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          const annotation = byId(link.hash.slice(1));
+          annotation.open = true;
+          window.clearTimeout(highlightTimer);
+          highlightedAnnotation?.classList.remove("is-highlighted");
+          annotation.classList.add("is-highlighted");
+          highlightedAnnotation = annotation;
+          highlightTimer = window.setTimeout(() => annotation.classList.remove("is-highlighted"), 1400);
+          annotation.querySelector("summary").focus({ preventScroll: true });
+          const bounds = annotation.getBoundingClientRect();
+          if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+            annotation.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "nearest" });
+          }
+        });
+      }
+
+      const quiz = byId("quiz-form");
+      const answers = {
+        move: { choice: "a", hints: { b: "Think about when the luggage scanner sees the stale ticket.", c: "The Java object still represents the same DTO. Who manages its address, the app or the JVM?" } },
+        heap: { choice: "b", hints: { a: "Mark Start coordinates threads. Where does the collector do most of its tracing?", c: "Check the JDK 25 launch command and the short historical note below it." } },
+        stall: { choice: "a", hints: { b: "Which lines time a global freeze, the cycle summary or the individual Pause entries?", c: "Freed space tells you about memory reclaimed. What would show a request thread was waiting for it?" } }
+      };
+      for (const answer of quiz.querySelectorAll("details")) answer.hidden = true;
+      quiz.addEventListener("change", (event) => {
+        const choice = event.target;
+        const answer = answers[choice.name];
+        const fieldset = choice.closest("fieldset");
+        const feedback = fieldset.querySelector(".feedback");
+        if (choice.value === answer.choice) {
+          feedback.dataset.result = "correct";
+          feedback.textContent = "Correct. " + fieldset.querySelector("details p").textContent;
+        } else {
+          feedback.dataset.result = "retry";
+          feedback.textContent = "Try again. " + answer.hints[choice.value];
+        }
+      });
+
+      heapSize.value = "4";
+      pressure.checked = false;
+      render();
+      byId("lab").hidden = false;
+    })();
+  </script>
+</body>
+</html>
