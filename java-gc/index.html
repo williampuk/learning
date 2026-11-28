@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#141919">
-  <meta name="description" content="Learn why Java needs garbage collection. Trace a Spring Boot request, run a toy heap, read a GC log, and explore the JDK 25 collectors.">
+  <meta name="description" content="Trace a Spring Boot request through a toy heap, read a GC log, and compare six JDK 25 HotSpot collectors by workload and measured pause times.">
   <title>Java Garbage Collection</title>
   <style>
     :root {
@@ -150,13 +150,45 @@
     .log { display: block; padding: .85rem 1rem; overflow: auto; white-space: pre; color: var(--amber); font-size: .85rem; }
     .log-parts { margin-top: .65rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
     .log-parts summary code { color: inherit; }
-    #run-example .log { margin-top: .65rem; border-radius: .45rem; background: var(--inset); }
-    .collector-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; padding: 0; list-style: none; }
-    .collector { padding: 1rem; }
-    .collector h3 { margin-bottom: .6rem; }
-    .collector code { display: block; color: var(--amber); font-size: .79rem; }
-    .collector p { margin-top: .55rem; color: var(--muted); font-size: .9rem; }
-    .roadmap-note { margin-top: 1rem; color: var(--muted); }
+    #run-example .log, .pause-method .log { margin-top: .65rem; border-radius: .45rem; background: var(--inset); }
+    .collector-table { width: 100%; border-spacing: 0; font-size: .91rem; line-height: 1.5; }
+    .collector-table caption { padding: .8rem 1rem; color: var(--ink); text-align: left; font-weight: 700; }
+    .collector-table th, .collector-table td { padding: .85rem 1rem; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .collector-table thead th { background: var(--inset); color: var(--mint); font-size: .8rem; }
+    .collector-table tbody th { width: 25%; }
+    .collector-table td { width: 25%; color: var(--muted); }
+    .collector-table tbody tr:nth-child(even) { background: #19211f; }
+    .collector-table tbody tr:last-child > :first-child { border-bottom-left-radius: .85rem; }
+    .collector-table tbody tr:last-child > :last-child { border-bottom-right-radius: .85rem; }
+    .collector-table code, .collector-table th a { display: block; margin-top: .25rem; font-size: .79rem; font-weight: 500; }
+    .collector-table code { color: var(--amber); }
+    .collector-cell-label { display: none; }
+    .collector-source { margin-top: .75rem; color: var(--muted); font-size: .88rem; }
+    .pause-chart { margin-top: 1.5rem; padding: clamp(.8rem, 2.5vw, 1.3rem); background: var(--inset); }
+    .pause-chart figcaption p { margin-top: .45rem; color: var(--muted); font-size: .9rem; }
+    .pause-legend { display: flex; flex-wrap: wrap; gap: .25rem 1.15rem; }
+    .pause-legend span { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; }
+    .pause-legend span::before { content: ""; width: .9rem; height: 4px; border-radius: 2px; background: var(--mint); }
+    .pause-legend span + span::before { background: var(--amber); }
+    .pause-rows { margin-top: .85rem; list-style: none; padding: 0; }
+    .pause-row, .pause-axis { display: grid; grid-template-columns: minmax(10.5rem, 1fr) minmax(0, 3fr) minmax(11.5rem, 1fr); align-items: center; column-gap: 1rem; }
+    .pause-row { --range-color: var(--amber); min-height: 3rem; border-top: 1px solid var(--line); }
+    .pause-row.concurrent { --range-color: var(--mint); }
+    .pause-name { font-weight: 650; font-size: .89rem; }
+    .pause-values { color: var(--muted); text-align: right; font: .77rem/1.5 var(--mono); }
+    .pause-track { position: relative; height: 1.65rem; border-inline-end: 1px solid var(--line); background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 3)); }
+    .pause-track::before { content: ""; position: absolute; top: calc(50% - 2px); left: var(--min); right: calc(100% - var(--max)); height: 4px; border-radius: 2px; background: var(--range-color); }
+    .pause-track::after { content: ""; position: absolute; top: 50%; left: var(--mid); width: .57rem; height: .57rem; border: 1px solid var(--inset); background: var(--range-color); transform: translate(-50%, -50%) rotate(45deg); }
+    .pause-axis { border-top: 1px solid var(--line); padding-top: .35rem; }
+    .pause-ticks { position: relative; grid-column: 2; height: 1.35rem; color: var(--muted); font: .74rem/1.5 var(--mono); }
+    .pause-ticks span { position: absolute; white-space: nowrap; }
+    .pause-ticks span:nth-child(2) { left: calc(100% / 3); transform: translateX(-50%); }
+    .pause-ticks span:nth-child(3) { left: calc(200% / 3); transform: translateX(-50%); }
+    .pause-ticks span:last-child { right: 0; }
+    .pause-note { margin-top: .8rem; color: var(--muted); font-size: .9rem; }
+    .collector-check { margin-top: 1.5rem; }
+    .collector-check ol { display: grid; gap: .55rem; margin-top: .6rem; padding-left: 1.35rem; color: var(--muted); }
+    .collector-check strong { color: var(--ink); }
     .question { padding: .85rem; min-width: 0; }
     .question h3 { min-height: 3.1em; line-height: 1.35; margin-bottom: .65rem; }
     .options { display: grid; gap: .4rem; }
@@ -169,13 +201,25 @@
     .foot { padding-block: 1.5rem 2.25rem; }
     @media (max-width: 860px) {
       .request-layout, .coffee-layout { grid-template-columns: 1fr; }
-      .glossary, .quiz, .collector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .glossary, .quiz { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .question h3 { min-height: auto; }
+    }
+    @media (max-width: 720px) {
+      .collector-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .collector-table tbody, .collector-table tbody tr { display: grid; }
+      .collector-table tbody tr { padding: .8rem; border-top: 1px solid var(--line); }
+      .collector-table tbody tr:last-child { border-radius: 0 0 .85rem .85rem; }
+      .collector-table tbody th, .collector-table td { width: auto; padding: .24rem .2rem; border: 0; }
+      .collector-cell-label { display: block; margin-top: .2rem; color: var(--mint); font-size: .77rem; font-weight: 650; }
+      .pause-row, .pause-axis { grid-template-columns: minmax(0, 1fr) auto; }
+      .pause-row { padding-top: .35rem; }
+      .pause-track { grid-column: 1 / -1; grid-row: 2; }
+      .pause-ticks { grid-column: 1 / -1; }
     }
     @media (max-width: 600px) {
       .shell { width: calc(100% - 1.5rem); }
       .top nav { gap: 0 .9rem; }
-      .heap-rooms, .glossary, .quiz, .log-parts, .collector-grid { grid-template-columns: 1fr; }
+      .heap-rooms, .glossary, .quiz, .log-parts { grid-template-columns: 1fr; }
       .survivor-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .survivor-rooms .slots { grid-template-columns: repeat(10, minmax(0, 1fr)); }
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -451,45 +495,114 @@ DEBUG_RESPONSES.put(requestId, result);</code></pre>
     </section>
 
     <section class="shell chapter" id="collectors" aria-labelledby="collectors-title">
-      <h2 id="collectors-title">The collector roadmap</h2>
-      <p class="intro">A <strong>collector</strong> is the JVM’s implementation of garbage collection. Each trades off throughput, pause time, and memory footprint. Work done concurrently can keep request threads running while using some of the CPU and memory they share. The flags below are for JDK 25 HotSpot.</p>
-      <ul class="collector-grid" role="list">
-        <li class="panel collector">
-          <h3>Serial GC</h3>
-          <code>-XX:+UseSerialGC</code>
-          <p>One GC worker during pauses. A small single-CPU service or CLI can benefit from its low overhead. Larger collections may pause longer because one worker does the job.</p>
-        </li>
-        <li class="panel collector">
-          <h3>Parallel GC</h3>
-          <code>-XX:+UseParallelGC</code>
-          <p>Multiple GC workers collect during pauses. A nightly batch job can prioritize throughput when longer pauses are acceptable.</p>
-        </li>
-        <li class="panel collector">
-          <h3>G1 GC</h3>
-          <code>-XX:+UseG1GC</code>
-          <p>The typical server default. It divides the heap into regions, marks live data concurrently, and copies live objects out of selected regions during pauses. Its pause target is a goal.</p>
-          <p><a href="./03-g1-gc.html">G1 Garbage Collection</a></p>
-        </li>
-        <li class="panel collector">
-          <h3>Generational ZGC</h3>
-          <code>-XX:+UseZGC</code>
-          <p>Moves objects concurrently to keep pauses short. Consider it when pauses matter and CPU and heap headroom allow collection to keep pace. JDK 24 removed the non-generational mode.</p>
-          <p><a href="./04-zgc.html">Generational ZGC</a></p>
-        </li>
-        <li class="panel collector">
-          <h3>Generational Shenandoah</h3>
-          <code>-XX:+UseShenandoahGC</code>
-          <code>-XX:ShenandoahGCMode=generational</code>
-          <p>Moves objects concurrently with low pauses as a goal. Use both flags to enable this mode on JDK 25 builds that include Shenandoah. Leave room for concurrent work and new allocations.</p>
-        </li>
-        <li class="panel collector">
-          <h3>Epsilon</h3>
-          <code>-XX:+UnlockExperimentalVMOptions</code>
-          <code>-XX:+UseEpsilonGC</code>
-          <p>Allocates memory without reclaiming it. Useful in bounded experiments, such as isolating collection costs. Continuing to allocate eventually exhausts the heap.</p>
-        </li>
-      </ul>
-      <p class="roadmap-note">HotSpot typically selects G1 on server-class configurations and can select Serial on smaller ones. <a href="#logs">Check the startup log</a> to see what your JVM picked. Older guides may mention CMS, which was removed in JDK 14.</p>
+      <h2 id="collectors-title">Choose a garbage collector</h2>
+      <p class="intro">Would you pick the same collector for <code>GET /orders</code> and a nightly job that exports those orders? The API cares how long its slowest requests wait. The export may care more about how many rows it finishes per minute. Compare those goals against the CPU and memory you can give the JVM.</p>
+      <table class="panel collector-table" role="table">
+        <caption>Six HotSpot collectors in JDK 25</caption>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Collector and launch flags</th>
+            <th scope="col" role="columnheader">When to try it</th>
+            <th scope="col" role="columnheader">How it pauses</th>
+            <th scope="col" role="columnheader">What to watch</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Serial GC <code>-XX:+UseSerialGC</code></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A small command-line tool or a one-vCPU worker with a small live data set and a relaxed pause budget.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>One GC worker collects while the application is stopped. This keeps collector overhead low on small workloads.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>As more objects stay live, a single worker can take longer to do the copying and compaction.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Parallel GC <code>-XX:+UseParallelGC</code></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A multicore overnight export or data pipeline where rows per second or time to finish matters most and pauses are affordable.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>Multiple GC workers collect at once while the application is stopped. It is designed for throughput.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>Long collections can interrupt interactive traffic. Check batch completion time and CPU use.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">G1 GC <code>-XX:+UseG1GC</code><a href="./03-g1-gc.html">G1 Garbage Collection</a></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A general-purpose Spring Boot API with mixed traffic that needs both good response times and throughput. Use it as a server baseline.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>Marks live objects concurrently and moves them out of selected regions during pauses. It sizes the work against a pause-time goal of 200 ms by default.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>Individual pauses can exceed the goal. Check GC logs for long evacuation pauses or Full GC under memory pressure.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Generational ZGC <code>-XX:+UseZGC</code><a href="./04-zgc.html">Generational ZGC</a></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A latency-sensitive checkout or search API, especially with a large heap, when GC pauses contribute to slow requests.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>Moves objects while application threads run and aims for very short stop-the-world phases. JDK 25 uses generational mode.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>Concurrent GC needs CPU time and free heap for new allocations. Check for allocation stalls when traffic surges.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Generational Shenandoah <code>-XX:+UseShenandoahGC</code><code>-XX:ShenandoahGCMode=generational</code></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A low-latency service on a JDK build that ships Shenandoah. Compare with ZGC under the same load, especially when bursts create many short-lived objects.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>Moves objects concurrently. The generational mode collects young objects separately and is a production feature that you opt into on JDK 25.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>If concurrent GC falls behind, a degenerated collection can finish the work with the application stopped. Test with your actual CPU and memory limits.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Epsilon <code>-XX:+UnlockExperimentalVMOptions</code><code>-XX:+UseEpsilonGC</code></th>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>An allocation experiment that isolates the cost of GC, or a very short, bounded job whose total allocations fit in its heap.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>This experimental collector allocates without reclaiming objects, so there are no collection pauses.</td>
+            <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>Even unreachable objects consume space. The JVM runs out of heap if total allocations exceed capacity.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="collector-source">Read the primary sources for the underlying trade-offs. <a href="https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html">Oracle JDK 25 selection guide</a> · <a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">G1 tuning guide</a> · <a href="https://openjdk.org/jeps/521">Generational Shenandoah JEP</a> · <a href="https://openjdk.org/jeps/318">Epsilon JEP</a></p>
+
+      <figure class="panel pause-chart" aria-labelledby="pause-chart-title">
+        <figcaption>
+          <h3 id="pause-chart-title">GC pauses in the same allocation exercise</h3>
+          <p>Each bar spans the observed minimum to maximum, with a diamond at the median. The numbers show those three values in milliseconds. Each step on the log scale is 10× longer.</p>
+          <p class="pause-legend"><span>Moves objects concurrently</span><span>Moves objects during pauses</span></p>
+        </figcaption>
+        <ul class="pause-rows" role="list">
+          <li class="pause-row concurrent" style="--min: 0%; --mid: 15.904%; --max: 35.973%;">
+            <span class="pause-name">Generational ZGC</span>
+            <span class="pause-track" aria-hidden="true"></span>
+            <span class="pause-values">0.001 / 0.003 / 0.012</span>
+          </li>
+          <li class="pause-row concurrent" style="--min: 25.938%; --mid: 56.041%; --max: 86.771%;">
+            <span class="pause-name">Generational Shenandoah</span>
+            <span class="pause-track" aria-hidden="true"></span>
+            <span class="pause-values">0.006 / 0.048 / 0.401</span>
+          </li>
+          <li class="pause-row" style="--min: 70.127%; --mid: 77.815%; --max: 96.477%;">
+            <span class="pause-name">G1 GC</span>
+            <span class="pause-track" aria-hidden="true"></span>
+            <span class="pause-values">0.127 / 0.216 / 0.784</span>
+          </li>
+          <li class="pause-row" style="--min: 39.203%; --mid: 53.035%; --max: 90.727%;">
+            <span class="pause-name">Serial GC</span>
+            <span class="pause-track" aria-hidden="true"></span>
+            <span class="pause-values">0.015 / 0.039 / 0.527</span>
+          </li>
+          <li class="pause-row" style="--min: 53.402%; --mid: 63.794%; --max: 95.835%;">
+            <span class="pause-name">Parallel GC</span>
+            <span class="pause-track" aria-hidden="true"></span>
+            <span class="pause-values">0.040 / 0.082 / 0.750</span>
+          </li>
+        </ul>
+        <div class="pause-axis" aria-hidden="true">
+          <div class="pause-ticks"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
+        </div>
+        <p class="pause-note">Serial’s median was lower than G1’s here. The loop keeps only one payload reachable between iterations, so a collection has little live payload data to move. Epsilon exhausted the heap in every run and recorded no collection pauses. Real services have longer-lived objects, changing allocation rates, and requests that can queue during a pause.</p>
+      </figure>
+      <details class="panel card trace pause-method">
+        <summary>Reproduce the pause measurements</summary>
+        <p>Start with <a href="#run-example"><code>GcRequests.java</code> from the GC log exercise</a>. Raise the loop limit to <code>100_000</code> and update the printed count. Compile once, then run three fresh JVMs per collector. Replace the G1 flag with the flag or pair of flags from the table for each collector.</p>
+        <pre class="log" tabindex="0" aria-label="Commands to run and extract the pause measurements"><code>javac GcRequests.java
+java -XX:ActiveProcessorCount=4 -Xms64m -Xmx64m -XX:+UseG1GC '-Xlog:gc*=info' GcRequests &gt; gc.log 2&gt;&amp;1
+grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</code></pre>
+        <p>The chart pools completed pause events from three runs per collector on Temurin 25.0.4+7, Linux x86-64 (AMD Ryzen 7 255), with a fixed 64 MiB heap and four processors reported to the JVM. The loop allocates on one application thread. Counts were 70 ZGC, 217 Shenandoah, 129 G1, 276 Serial, and 240 Parallel. The last field on each matching log line gives the pause duration. Concurrent phases and individual thread allocation stalls are outside this measurement. Timings vary between runs.</p>
+      </details>
+
+      <div class="collector-check">
+        <h3>Make the choice with your own traffic</h3>
+        <ol>
+          <li><strong>Start with a baseline.</strong> On JDK 25, HotSpot usually selects G1 on server-class configurations and can choose Serial on smaller ones. <a href="#logs">Check the startup log</a> for the collector your JVM picked. If the baseline meets your targets with room for a traffic spike, keep it.</li>
+          <li><strong>Pick a candidate based on the bottleneck.</strong> If GC pauses coincide with slow orders requests, compare G1 with ZGC and, where available, Generational Shenandoah. If an overnight export needs to finish sooner and pauses are affordable, compare G1 with Parallel GC.</li>
+          <li><strong>Repeat the comparison under the same conditions.</strong> Use the same JDK build, CPU and memory limits, and representative traffic, including bursts. Warm up each JVM and start with the same heap limit. Compare request p99 (the time within which 99% of requests finish), completed work per second or batch duration, CPU use, peak process memory, and GC pauses or allocation stalls. Choose the option that meets your targets within your resource budget.</li>
+        </ol>
+      </div>
     </section>
 
     <section class="shell chapter" id="review" aria-labelledby="check">
