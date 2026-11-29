@@ -1,0 +1,1122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171d27">
+  <meta name="description" content="Read CPU and allocation flame graphs, follow HotSpot from interpretation to C2, and compare real JIT logs for one and five receiver types.">
+  <title>JVM Profiling, Flame Graphs &amp; JIT Internals</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f4ed;
+      --sheet: #fffdf8;
+      --ink: #202633;
+      --muted: #535966;
+      --line: #d6d1c6;
+      --rust: #9a4126;
+      --amber: #ffb279;
+      --lime: #c8e792;
+      --graph: #202633;
+      --graph-deep: #171d27;
+      --graph-text: #f4f3f0;
+      --graph-muted: #c5c9d4;
+      --graph-line: #485164;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; color: var(--ink); background: var(--paper); }
+    h1, h2, h3, p, figure, dl, dd { margin: 0; }
+    h1, h2, h3 { line-height: 1.12; }
+    h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+    a { color: var(--rust); text-underline-offset: .23em; }
+    a:hover { text-decoration-thickness: .12em; }
+    :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    .shell { width: min(72rem, calc(100% - 2.5rem)); margin-inline: auto; }
+    .skip { position: absolute; z-index: 1; top: .5rem; left: .5rem; padding: .5rem 1rem; background: var(--sheet); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .top, .hero, .dark { color: var(--graph-text); background: var(--graph-deep); }
+    .top { border-bottom: 1px solid var(--graph-line); }
+    .top .shell, .jump { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.5rem; }
+    .top a, .jump a { display: inline-flex; align-items: center; gap: .55rem; min-height: 3rem; }
+    .top a, .dark a { color: var(--amber); }
+    .hero { padding-block: clamp(2rem, 3.5vw, 3.5rem); background: radial-gradient(ellipse at 88% -12%, #52322b 0%, transparent 57%), var(--graph-deep); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: clamp(1.45rem, 5vw, 4.5rem); align-items: end; }
+    .tag { color: var(--rust); font: 700 .78rem/1.5 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
+    .hero .tag { color: var(--amber); }
+    h1 { margin-block: .55rem .95rem; font-size: clamp(2.6rem, 6.25vw, 5.6rem); letter-spacing: -.062em; line-height: .99; }
+    h1 em { color: var(--amber); font-style: normal; }
+    .hero-copy { max-width: 55ch; color: var(--graph-muted); font-size: clamp(1rem, 1.8vw, 1.17rem); }
+    .prereq { margin-top: .65rem; color: var(--graph-muted); font-size: .86rem; }
+    .prereq a { color: var(--amber); }
+    .hero-path { padding: 1rem 0 .1rem 1.15rem; border-left: 1px solid #aa6b51; }
+    .hero-path ol { margin: .6rem 0 0; padding: 0; list-style: none; }
+    .hero-path li { color: var(--graph-muted); font: .84rem/1.5 var(--mono); }
+    .hero-path li + li { margin-top: .4rem; }
+    .hero-path li + li::before { content: "↳"; margin-right: .55rem; color: var(--amber); }
+    .hero-path li:last-child { color: var(--graph-text); }
+    .jump { border-bottom: 1px solid var(--line); font-size: .92rem; }
+    .jump a { text-decoration: none; font-weight: 650; }
+    .jump a:hover { text-decoration: underline; }
+    main section { padding-block: clamp(2.3rem, 5.2vw, 4.2rem); border-bottom: 1px solid var(--line); }
+    #flame-graph { padding-top: clamp(1.9rem, 3vw, 3rem); }
+    h2 { margin-block: .25rem .65rem; font-size: clamp(2.05rem, 4.25vw, 3.65rem); letter-spacing: -.047em; }
+    h3 { font-size: clamp(1.02rem, 2vw, 1.25rem); }
+    .lede, .note { max-width: 78ch; color: var(--muted); }
+    .note { margin-top: 1rem; padding-left: .85rem; border-left: 2px solid var(--rust); }
+    .lede + .lede { margin-top: .6rem; }
+    .panel { min-width: 0; margin-top: 1.2rem; padding: clamp(.85rem, 2.5vw, 1.5rem); border: 1px solid var(--line); border-radius: .85rem; background: var(--sheet); }
+    .dark.panel { border-color: var(--graph-line); background: var(--graph); }
+    .bar, .controls, .key, .profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .bar { justify-content: space-between; gap: .7rem 1rem; }
+    button, input { font: inherit; }
+    button { min-height: 2.75rem; padding: .35rem .75rem; border: 1px solid #a19a8f; border-radius: .4rem; color: inherit; background: var(--sheet); cursor: pointer; }
+    button:hover { border-color: currentColor; }
+    button:disabled, button[aria-disabled="true"] { opacity: .55; cursor: default; }
+    button.primary { border-color: var(--rust); background: var(--rust); color: white; font-weight: 700; }
+    .dark button { border-color: #758197; background: var(--graph-deep); }
+    .dark button[aria-pressed="true"] { border-color: var(--amber); background: var(--amber); color: var(--graph-deep); font-weight: 750; }
+    .dark button:hover, .dark button:focus-visible { outline-color: var(--amber); border-color: var(--amber); }
+    .segmented { display: flex; gap: .3rem; }
+    .profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 25%); gap: 1rem; margin-top: .8rem; }
+    .graph-figure { min-width: 0; }
+    .graph-field { border: 1px solid var(--graph-line); border-radius: .55rem; background: var(--graph-deep); overflow: hidden; }
+    .field-heading { display: flex; justify-content: space-between; align-items: center; gap: .3rem .65rem; flex-wrap: wrap; padding: .55rem .65rem 0; color: var(--graph-muted); font: .75rem/1.45 var(--mono); }
+    .graph-plot { margin-inline: .4rem; }
+    #flame-svg { display: block; width: 100%; height: auto; }
+    #flame-svg text { font: 650 11px var(--mono); pointer-events: none; }
+    #flame-svg .frame { cursor: pointer; outline: none; }
+    #flame-svg .frame rect { stroke: #171d27; stroke-width: 1; }
+    #flame-svg .frame:hover rect, #flame-svg .frame:focus-visible rect { stroke: white; stroke-width: 2; }
+    #flame-svg .frame.is-root rect { stroke: var(--lime); stroke-width: 1.6; }
+    #flame-svg .frame.is-root:focus-visible rect { stroke: white; stroke-width: 2; }
+    #flame-svg .tick { fill: var(--graph-muted); font-size: 10px; }
+    #flame-svg .gridline { stroke: #323b4b; stroke-dasharray: 2 4; }
+    #flame-svg .axis-line { stroke: #687386; }
+    .key, figcaption { color: var(--muted); font-size: .82rem; }
+    .dark .key, .dark figcaption { color: var(--graph-muted); }
+    .key { gap: .2rem 1rem; padding: .4rem .25rem 0; }
+    .key span { display: inline-flex; gap: .32rem; align-items: center; }
+    .key i { width: .62rem; height: .62rem; border-radius: .13rem; }
+    figcaption { margin-top: .6rem; }
+    .inspector { min-width: 0; padding: .8rem; border: 1px solid var(--graph-line); border-radius: .55rem; background: var(--graph-deep); }
+    .inspector .tag { color: var(--amber); }
+    .path { color: var(--graph-muted); font: .72rem/1.6 var(--mono); overflow-wrap: anywhere; }
+    .inspector h3 { margin-block: .42rem; overflow-wrap: anywhere; }
+    .inspector p:not(.tag) { margin-top: .55rem; }
+    .inspector p:not(.tag, .path) { color: var(--graph-muted); font-size: .86rem; }
+    .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: .7rem; padding-block: .6rem; border-block: 1px solid var(--graph-line); }
+    .metrics dt { font-size: .72rem; color: var(--graph-muted); }
+    .metrics dd { color: var(--amber); font: 700 .92rem/1.55 var(--mono); }
+    .weight-bar { height: .48rem; margin-top: .7rem; border-radius: .2rem; background: var(--graph-line); overflow: hidden; }
+    .weight-bar span { display: block; height: 100%; background: var(--amber); }
+    .inspector .weight-key { justify-content: space-between; margin-top: .25rem; padding: 0; font-size: .72rem; }
+    .weight-key span:first-child i { background: var(--amber); }
+    .weight-key span:last-child i { background: var(--graph-line); }
+    .profile-actions { margin-top: .85rem; }
+    .profile-actions .label { color: var(--graph-muted); font-size: .85rem; }
+    .profile-actions button { font-size: .84rem; }
+    details { margin-top: .8rem; }
+    summary { width: fit-content; min-height: 2.75rem; padding-block: .48rem; color: var(--rust); cursor: pointer; font-weight: 700; }
+    details p { margin: .45rem 0; max-width: 78ch; color: var(--muted); }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; margin-block: .4rem; border-collapse: collapse; font-size: .89rem; }
+    th, td { padding: .48rem .65rem; border-bottom: 1px solid var(--line); text-align: left; }
+    td { color: var(--muted); }
+
+    .split, .replay-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .jit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+    .timeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+    .timeline li { min-width: 0; padding: .5rem .55rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); }
+    .timeline li[aria-current="step"] { border-color: var(--rust); box-shadow: inset 0 -3px var(--rust); }
+    .timeline b, .timeline span { display: block; }
+    .timeline span { color: var(--muted); font: .72rem/1.45 var(--mono); }
+    .range-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .75rem; align-items: center; }
+    .range-row input { grid-column: 1 / -1; width: 100%; min-height: 2rem; margin: 0; accent-color: var(--rust); }
+    output, .num { font: 700 .87rem/1.5 var(--mono); font-variant-numeric: tabular-nums; }
+    output { color: var(--rust); }
+    .controls { margin-top: .7rem; }
+    .helper { margin-top: .55rem; color: var(--muted); font-size: .82rem; }
+    .jit-state { min-width: 0; padding: .85rem; border: 1px solid var(--graph-line); border-radius: .52rem; }
+    .jit-state[data-bailout="true"] { border-color: var(--amber); animation: bailout .5s ease-out; }
+    @keyframes bailout { from { background-color: #694232; } }
+    .jit-state .tag { color: var(--lime); }
+    .jit-state[data-bailout="true"] .tag { color: var(--amber); }
+    .jit-state h3 { margin-block: .35rem .5rem; }
+    .jit-state p:not(.tag) { margin-top: .55rem; color: var(--graph-muted); font-size: .87rem; }
+    .jit-flow { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; margin: .65rem 0 0; padding: 0; list-style: none; }
+    .jit-flow li { padding: .28rem .5rem; border: 1px solid var(--graph-line); border-radius: .3rem; font: .75rem/1.4 var(--mono); }
+    .jit-flow .arrow { padding: 0; border: 0; color: var(--amber); }
+    .jit-result { display: flex; flex-wrap: wrap; gap: .25rem .45rem; align-items: baseline; }
+    .jit-result strong { color: var(--lime); }
+    .jit-instruction code { color: var(--graph-text); }
+    .code-and-note { margin-top: 1rem; }
+    .code-and-note p { color: var(--muted); margin-top: .65rem; }
+    .dispatch-panel { display: grid; gap: 1rem; }
+    .dispatch-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--paper); }
+    .dispatch-card h3 { margin-bottom: .6rem; }
+    .dispatch-card p, .dispatch-card li { color: var(--muted); font-size: .9rem; }
+    .dispatch-card ol { margin: .6rem 0 0; padding-inline-start: 1.2rem; }
+    .dispatch-card li + li { margin-top: .35rem; }
+    .receiver-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .22rem; margin-block: .75rem; }
+    .receiver-strip span { height: .48rem; border-radius: .15rem; background: var(--rust); }
+    .receiver-strip.mixed span:nth-child(2) { background: #d17949; }
+    .receiver-strip.mixed span:nth-child(3) { background: #a97514; }
+    .receiver-strip.mixed span:nth-child(4) { background: #667a38; }
+    .receiver-strip.mixed span:nth-child(5) { background: #4b6b9c; }
+    .replay-grid { margin-top: .8rem; }
+    .replay-grid > div { min-width: 0; }
+    .replay-steps { max-width: 76ch; margin-block: .9rem; padding-left: 1.4rem; color: var(--muted); }
+    .replay-steps li + li { margin-top: .35rem; }
+    .replay-shell p { margin-block: .9rem; }
+    .code-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .7rem; }
+    button.copy { min-height: 2.75rem; font-size: .82rem; white-space: nowrap; }
+    code { font: .9em/1.5 var(--mono); overflow-wrap: anywhere; }
+    pre { min-width: 0; max-width: 100%; margin: .45rem 0 0; padding: .65rem .75rem; overflow: auto; border: 1px solid var(--graph-line); border-radius: .4rem; color: var(--graph-text); background: var(--graph-deep); tab-size: 4; }
+    pre code { font: .8rem/1.58 var(--mono); overflow-wrap: normal; }
+    pre mark { background: transparent; color: var(--lime); font-weight: 700; }
+    .commands { display: grid; gap: .8rem; margin-top: .9rem; }
+    .command { min-width: 0; display: grid; grid-template-columns: minmax(13rem, 35%) minmax(0, 1fr); align-items: start; gap: .4rem 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
+    .command p { color: var(--muted); font-size: .88rem; margin-top: .27rem; }
+    .command pre { margin-top: 0; }
+    .command .code-head { align-items: flex-start; }
+    .copy-status { min-height: 1.4em; color: var(--muted); font-size: .83rem; }
+    footer { padding-block: 1.35rem; font-size: .89rem; }
+    footer ul { display: flex; flex-wrap: wrap; gap: .35rem 1.4rem; padding-inline-start: 1.14rem; margin-block: .5rem 0; }
+    footer a { display: inline-block; padding-block: .3rem; }
+
+    @media (max-width: 53rem) {
+      .profile-grid { grid-template-columns: minmax(0, 1fr); }
+      .hero-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+    }
+    @media (max-width: 42rem) {
+      .shell { width: calc(100% - 1.5rem); }
+      .hero-grid, .split, .replay-grid, .command { grid-template-columns: minmax(0, 1fr); }
+      .hero-path { padding-top: .1rem; }
+      .jump { gap: 0 .85rem; }
+      .jump a { min-height: 2.75rem; }
+    }
+    @media (max-width: 34rem) {
+      .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="shell">
+      <a href="../"><span aria-hidden="true">←</span> Low-latency Java roadmap</a>
+      <a href="../../">Interactive Learning</a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <p class="tag">Weeks 3–4 · Low-latency Java</p>
+          <h1>JVM Profiling, Flame Graphs <em>&amp; JIT Internals</em></h1>
+          <p class="hero-copy">Your order validation rules look cheap, yet <code>POST /orders/validate</code> burns CPU and creates garbage. Read an async-profiler flame graph to find where the work happens, then follow how HotSpot turns a frequently called Java method into machine code.</p>
+          <p class="prereq">Assumes Java interfaces, primitives and objects. For the measurement basics, see <a href="../tail-latency/">Tail Latency, Coordinated Omission &amp; JMH</a>.</p>
+        </div>
+        <div class="hero-path">
+          <p class="tag">One validation request</p>
+          <ol role="list">
+            <li>Spring routes the request</li>
+            <li>Jackson decodes the JSON body</li>
+            <li>OrderValidator checks position limits</li>
+          </ol>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="jump" aria-label="On this page">
+        <a href="#flame-graph">Flame graph</a>
+        <a href="#jit-lifecycle">JIT lifecycle</a>
+        <a href="#trading-example">Trading example</a>
+        <a href="#commands">Profiling commands</a>
+        <a href="#order-replay">Try a real capture</a>
+      </nav>
+
+      <section id="flame-graph" aria-labelledby="flame-title">
+        <p class="tag">Read a profile</p>
+        <h2 id="flame-title">Where did the work go?</h2>
+        <p class="lede">A <strong>stack sample</strong> records which methods were active when the profiler observed an event. A flame graph groups samples that share a path from the bottom of the stack. Read upward from caller to callee. The same method can appear in several places if it has different callers.</p>
+        <p class="lede">Start with <strong>Jackson decoding</strong>. It occupies 35% of the CPU capture. Before switching to Allocation, predict whether its share will get larger or smaller. The inspector keeps the original capture as its denominator even after the zoom makes Jackson fill the chart.</p>
+
+        <div class="panel dark" id="flame-lab" hidden>
+          <div class="bar">
+            <h3>Order validation flame graph</h3>
+            <div class="segmented" role="group" aria-label="Profile event">
+              <button type="button" data-profile="cpu" aria-pressed="true">CPU</button>
+              <button type="button" data-profile="alloc" aria-pressed="false">Allocation</button>
+            </div>
+          </div>
+
+          <div class="profile-actions">
+            <span class="label">Find a stack</span>
+            <button type="button" data-frame="spring">Spring dispatch</button>
+            <button type="button" data-frame="jackson">Jackson decoding</button>
+            <button type="button" data-frame="limits">Position lookup</button>
+            <button type="button" data-frame="boxing">Long boxing</button>
+            <button type="button" id="flame-up" disabled>Zoom out one level</button>
+            <button type="button" id="flame-reset">Reset view</button>
+          </div>
+
+          <div class="profile-grid">
+            <figure class="graph-figure">
+              <div class="graph-field">
+                <div class="field-heading">
+                  <span id="graph-axis">↑ Stack depth</span>
+                  <span id="graph-total">1,000 CPU samples in view</span>
+                </div>
+                <div class="graph-plot">
+                  <svg id="flame-svg" role="group" aria-label="Interactive order validation call stacks" aria-describedby="graph-caption"></svg>
+                </div>
+              </div>
+              <div class="key" aria-label="Frame colors">
+                <span><i style="background:#f59859"></i>Spring / server</span>
+                <span><i style="background:#f5c361"></i>Jackson</span>
+                <span><i style="background:#c8e792"></i>Application</span>
+                <span><i style="background:#ffa498"></i>Boxing</span>
+                <span><i style="background:#aab8d0"></i>JVM / other</span>
+              </div>
+              <figcaption id="graph-caption">Select a frame to zoom. The horizontal axis shows share of the current view. The frames group samples from across the recording, so their left-to-right order carries no timing information.</figcaption>
+            </figure>
+
+            <aside class="inspector" aria-label="Selected frame">
+              <div aria-live="polite" aria-atomic="true">
+                <p class="tag">Selected stack</p>
+                <h3 id="frame-name">All threads</h3>
+                <dl class="metrics">
+                  <div><dt>Inclusive weight</dt><dd id="frame-weight">1,000 samples</dd></div>
+                  <div><dt>Share of capture</dt><dd id="frame-share">100%</dd></div>
+                  <div><dt>Self weight</dt><dd id="frame-self"></dd></div>
+                  <div><dt>In callees</dt><dd id="frame-callees"></dd></div>
+                </dl>
+                <div class="weight-bar" aria-hidden="true"><span id="self-bar"></span></div>
+                <div class="key weight-key" aria-hidden="true"><span><i></i>Self</span><span><i></i>Callees</span></div>
+                <p id="frame-width"></p>
+                <p id="frame-detail"></p>
+                <p class="path" id="frame-path" hidden></p>
+              </div>
+            </aside>
+          </div>
+
+        </div>
+
+        <p class="note">The explorer models Spring MVC with Jackson 2 using a synthetic 1,000-sample CPU profile and a separate 16 MiB allocation profile. CPU width estimates aggregate on-CPU time. With a 10 ms CPU interval, 350 samples represent roughly 3.5 CPU-seconds across the measured threads, which can run in parallel. Allocation width estimates bytes created during the capture. Object lifetimes require other evidence.</p>
+        <details>
+          <summary>Read the three stacks by hand</summary>
+          <div class="table-scroll" role="region" aria-label="Sample weights by stack" tabindex="0">
+            <table>
+              <thead><tr><th scope="col">Frame and callers</th><th scope="col">CPU</th><th scope="col">Allocation</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Spring <code>DispatcherServlet.doDispatch</code></th><td>770 / 1,000 (77%)</td><td>14.5 / 16 MiB (90.6%)</td></tr>
+                <tr><th scope="row">Spring argument binding → Jackson message converter</th><td>350 / 1,000 (35%)</td><td>9 / 16 MiB (56.3%)</td></tr>
+                <tr><th scope="row">Validator → position lookup → <code>Long.valueOf</code></th><td>85 / 1,000 (8.5%)</td><td>3.25 / 16 MiB (20.3%)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Spring’s dispatch frame includes both the Jackson and validation branches. Adding the three percentages would count the same stacks again. In this example, sources are simplified and intermediate frames are omitted.</p>
+          <p>In the CPU view, <code>PositionLimits.lookup</code> accounts for 176 samples including its children. The children account for 85 and 66, leaving 25 samples that end at the lookup. This is its <strong>self</strong> weight. In the graph, look for the space at the right of the row above the lookup. A short or truncated stack can also leave weight at a frame, so interpret self weight in the context of the capture.</p>
+        </details>
+        <details>
+          <summary>Check your reading of the graph</summary>
+          <p>Jackson occupies 35% of the CPU capture and 56.3% of the allocation capture. Zoom into the same frame and switch events to see both shares. The taller Spring path tells you how the code was reached. Its height measures stack depth, while width measures the event weight.</p>
+          <p>Why might a <code>Map&lt;Long, Limit&gt;</code> lookup show a boxing tower? When Java converts a primitive <code>long</code> to <code>Long</code>, an out-of-cache value can allocate a wrapper. HotSpot can eliminate the allocation in some compiled paths if it can prove the wrapper never escapes. This toy profile models a path where the allocation survives.</p>
+          <p>Can you tell whether JSON decoding caused a single slow request? A capture groups many requests and threads. Compare a capture from the slow window with request timing, thread names or a trace of the endpoint to test that hypothesis.</p>
+        </details>
+      </section>
+      <section id="jit-lifecycle" aria-labelledby="jit-title">
+        <p class="tag">Follow a HotSpot call</p>
+        <h2 id="jit-title">From bytecode to machine code</h2>
+        <p class="lede"><code>javac</code> turns Java source into bytecode stored in a class file. A just-in-time (JIT) compiler turns hot bytecode into CPU instructions while the application runs. In the model, <code>calculateFee(long qty, long price)</code> starts with a quantity of 100, a price of 2,500 cents and a fee of 4 basis points (1 basis point is 1/10,000).</p>
+
+        <div class="panel" id="jit-lab" hidden>
+          <ol class="timeline" role="list" aria-label="Simulated execution stages">
+            <li data-stage="interpreter" aria-current="step"><b>Interpreter</b><span>Call 1</span></li>
+            <li data-stage="c1"><b>C1 native</b><span>Call 600</span></li>
+            <li data-stage="c2"><b>C2 native</b><span>Call 10,000</span></li>
+            <li data-stage="deopt"><b>Deoptimization</b><span>On guard failure</span></li>
+          </ol>
+          <div class="split jit-grid">
+            <div>
+              <div class="range-row">
+                <label for="call-count">Call number</label>
+                <output id="call-output" for="call-count" aria-live="off">1 / 15,000</output>
+                <input type="range" id="call-count" min="1" max="15000" value="1" step="1" aria-describedby="jit-help">
+              </div>
+              <div class="controls">
+                <button type="button" class="primary" id="jit-play">Play warmup</button>
+                <button type="button" id="jit-next">Next milestone</button>
+                <button type="button" id="jit-reset">Reset</button>
+              </div>
+              <div class="controls">
+                <button type="button" id="jit-trigger" disabled>Trigger Megamorphic Call</button>
+              </div>
+              <p class="helper" id="jit-help">After C2, predict the fee when the policy changes from 4 to 6 basis points, then trigger the first non-stock call in a five-type mix. Scrubbing or stepping returns to the stock-only warmup.</p>
+            </div>
+
+            <div class="jit-state dark" id="jit-state" aria-live="polite" aria-atomic="true">
+              <p class="tag" id="jit-tier">HotSpot · level 0</p>
+              <h3 id="jit-state-title">Interpret the bytecode</h3>
+              <p id="jit-explanation"></p>
+              <ol class="jit-flow" id="jit-flow" role="list" aria-label="Execution path"></ol>
+              <p class="jit-instruction"><code id="jit-instruction"></code></p>
+              <p class="jit-result"><span id="jit-math"></span><strong id="jit-fee" class="num"></strong></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="split code-and-note">
+          <div>
+            <pre tabindex="0" aria-label="Fee calculation in Java"><code>interface FeePolicy { long basisPoints(); }
+static FeePolicy policy = new StockFee();
+
+static long calculateFee(long qty, long price) {
+    return qty * price * policy.basisPoints() / 10_000;
+}</code></pre>
+          </div>
+          <div>
+            <p>The driver can change <code>policy</code>. The interface call inside the method gives C2 a place to speculate. With only <code>StockFee</code> observed, C2 can inline its constant return value of 4 and guard the receiver type. A <code>FuturesFee</code> receiver should return 6, so the guard sends that invocation to a path that can compute the correct result.</p>
+            <p>This single-threaded toy uses small integer-cent values and rounds down. The panel shows the execution logic for each tier as pseudocode. Its call numbers are model milestones. In a real run, HotSpot queues compilation and continues executing the available code while it waits. Some methods stay interpreted or stop at a C1 tier.</p>
+          </div>
+        </div>
+
+        <details>
+          <summary>Walk through the warmup and bailout</summary>
+          <p><strong>Call 1.</strong> The interpreter runs bytecode. The interface call resolves to the stock policy. The fee is 100 × 2,500 × 4 ÷ 10,000 = 100 cents.</p>
+          <p><strong>Call 600.</strong> In the model, C1 compiles quickly and runs native code that still gathers profile data. HotSpot has several C1 levels, including profiling levels. This example uses level 3.</p>
+          <p><strong>Calls 10,000–15,000.</strong> C2 (level 4) spends more effort optimizing native code. Inlining inserts the callee’s logic into the caller. Once the receiver check passes, the fee arithmetic can use 4 directly. HotSpot stores compiled instructions in its <strong>code cache</strong>. Later invocations can enter the new code there. A hot loop can also enter compiled code partway through a call via <strong>on-stack replacement</strong> (OSR).</p>
+          <p><strong>Guard failure.</strong> In this model an unexpected receiver takes an <em>uncommon trap</em>, a path back into the JVM. HotSpot uses metadata saved with the compiled code to reconstruct the interpreter’s frames and locals. This invocation continues at the policy call and computes 150 cents. HotSpot can later compile again using the changed profile. A guard can also take a compiled fallback when C2 has generated one.</p>
+        </details>
+        <details>
+          <summary>How inlining helps escape analysis</summary>
+          <p><strong>Escape analysis</strong> tracks where an object reference can reach. Once C2 inlines <code>notional</code> into <code>quote</code>, it can see both field reads in the same compiled region. If it can remove the object, <strong>scalar replacement</strong> lets the generated code multiply the two values directly. No <code>FeeInput</code> storage is needed in that optimized path.</p>
+          <pre tabindex="0" aria-label="Temporary object and a possible optimized form"><code>record FeeInput(long qty, long price) {}
+static long notional(FeeInput in) { return in.qty() * in.price(); }
+static long quote(long qty, long price) {
+    return notional(new FeeInput(qty, price));
+}
+
+// Possible C2 result after inlining and scalar replacement
+// return qty * price;</code></pre>
+          <p>With <code>qty = 100</code> and <code>price = 2,500</code>, both forms compute 250,000 cents. If you also store the object in a live audit collection, readers can observe its identity and fields. That reference escapes, so the object normally needs a heap allocation. Use repeated allocation captures under the same warm load to see whether the class appears on the measured path. A sampled capture can miss rare allocations.</p>
+        </details>
+      </section>
+
+      <section id="trading-example" aria-labelledby="trading-title">
+        <p class="tag">Read a real compilation log</p>
+        <h2 id="trading-title">One call site, five instrument types</h2>
+        <p class="lede">A market-data handler receives a bid and an ask and computes a <strong>mark</strong>, a reference price. The same bytecode call in <code>onTick</code> sees either only an equity instrument or an even mix of five instrument classes. The <strong>receiver</strong> is the object before the dot in <code>instrument.mark(…)</code>. Its concrete class determines which implementation runs.</p>
+
+        <div class="panel dispatch-panel">
+          <pre tabindex="0" aria-label="The market-data call site"><code>static long onTick(Instrument instrument, long bid, long ask) {
+    return instrument.mark(bid, ask);
+}</code></pre>
+          <p class="lede">Excerpts from separate Temurin HotSpot 25.0.4 runs. Read each compilation row as elapsed milliseconds, compilation ID, flags, tier, method and bytecode size. <code>b</code> marks a blocking compile under <code>-Xbatch</code>. Level 3 is C1 and level 4 is C2. <code>@ 3</code> marks the bytecode index of <code>invokeinterface</code>.</p>
+          <div class="split">
+            <article class="dispatch-card">
+              <h3>Monomorphic · 1 receiver type</h3>
+              <p>Every tick reaches this call site with <code>Equity</code>.</p>
+              <div class="receiver-strip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+              <pre tabindex="0" aria-label="Monomorphic HotSpot log"><code>19   15    b  3   TickDispatch::onTick (9 bytes)
+22   20    b  <mark>4</mark>   TickDispatch::onTick (9 bytes)
+  @ 3   TickDispatch$Equity::mark (10 bytes)   <mark>inline (hot)</mark>
+  \-&gt; TypeProfile (<mark>5119/5119</mark> counts) = TickDispatch$Equity</code></pre>
+              <ol>
+                <li><code>5119/5119</code> recorded receiver observations were <code>Equity</code>.</li>
+                <li><code>inline (hot)</code> means C2 folded the equity mark calculation into <code>onTick</code>.</li>
+              </ol>
+            </article>
+            <article class="dispatch-card">
+              <h3>Megamorphic · 5 receiver types</h3>
+              <p>Ticks rotate through <code>Equity</code>, <code>Future</code>, <code>FxSpot</code>, <code>Option</code> and <code>Bond</code>.</p>
+              <div class="receiver-strip mixed" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+              <pre tabindex="0" aria-label="Megamorphic HotSpot log"><code>16   15    b  3   TickDispatch::onTick (9 bytes)
+20   23    b  <mark>4</mark>   TickDispatch::onTick (9 bytes)
+  @ 3   TickDispatch$Instrument::mark (0 bytes)
+        <mark>failed to inline: virtual call</mark></code></pre>
+              <ol>
+                <li>C2 still compiled the caller, <code>onTick</code>.</li>
+                <li><code>virtual call</code> means this site still dispatches to a target at runtime. Individual targets can still have their own native code.</li>
+              </ol>
+            </article>
+          </div>
+          <p class="lede">Receiver mix is measured at a call site. An interface can have many implementations loaded while a particular site sees only one. C2 can sometimes specialize for a few common types or for a dominant type with a fallback. Five evenly mixed types produced virtual dispatch in this run. Inlining also exposes the callee’s arithmetic and object uses to the caller’s optimizer.</p>
+        </div>
+
+        <details>
+          <summary>Read a type-guard bailout from the same program</summary>
+          <p>In <code>flip</code> mode, the first 500,000 ticks use <code>Equity</code>. The program then cycles through the five classes. The first <code>Future</code> violates the original C2 type assumption at bytecode index 3. The runtime XML records a <code>class_check</code> trap for C2 compilation 20. <code>made not entrant</code> records when HotSpot stops admitting new calls to that compilation.</p>
+          <pre tabindex="0" aria-label="HotSpot bailout log excerpts"><code>&lt;uncommon_trap … reason='<mark>class_check</mark>' action='maybe_recompile' … compile_id='20' compiler='c2' level='4' …&gt;
+  &lt;jvms bci='<mark>3</mark>' method='TickDispatch onTick (LTickDispatch$Instrument;JJ)J' …/&gt;
+
+36   20       4   TickDispatch::onTick (9 bytes)   <mark>made not entrant: uncommon trap</mark></code></pre>
+        </details>
+
+        <details>
+          <summary>Run the comparison on your JDK</summary>
+          <p>Save the source as <code>TickDispatch.java</code> and run the shell block from the same directory. All five implementations are instantiated before warmup in each JVM. The compiler directive keeps <code>onTick</code> separate from <code>main</code> so you can inspect the call to <code>mark</code> in one place.</p>
+          <div class="replay-grid">
+            <div>
+              <div class="code-head">
+                <h3>TickDispatch.java</h3>
+                <button class="copy" type="button" data-copy="tick-source" hidden>Copy Java source</button>
+              </div>
+              <pre tabindex="0" aria-label="Complete tick dispatch Java program"><code id="tick-source">public class TickDispatch {
+    interface Instrument { long mark(long bid, long ask); }
+
+    static final class Equity implements Instrument {
+        public long mark(long bid, long ask) { return bid + (ask - bid) / 2; }
+    }
+    static final class Future implements Instrument {
+        public long mark(long bid, long ask) { return bid; }
+    }
+    static final class FxSpot implements Instrument {
+        public long mark(long bid, long ask) { return ask; }
+    }
+    static final class Option implements Instrument {
+        public long mark(long bid, long ask) { return bid + (ask - bid) / 4; }
+    }
+    static final class Bond implements Instrument {
+        public long mark(long bid, long ask) { return ask - (ask - bid) / 4; }
+    }
+
+    static long onTick(Instrument instrument, long bid, long ask) {
+        return instrument.mark(bid, ask);
+    }
+
+    public static void main(String[] args) {
+        Instrument[] instruments = {
+            new Equity(), new Future(), new FxSpot(), new Option(), new Bond()
+        };
+        String mode = args[0]; // mono, mixed, or flip
+        long checksum = 0;
+        for (int i = 0; i &lt; 1_000_000; i++) {
+            boolean mixed = mode.equals("mixed") || (mode.equals("flip") &amp;&amp; i &gt;= 500_000);
+            Instrument instrument = instruments[mixed ? i % instruments.length : 0];
+            long bid = 10_000 + i % 128;
+            checksum += onTick(instrument, bid, bid + 8);
+        }
+        System.out.println("checksum = " + checksum);
+    }
+}</code></pre>
+            </div>
+            <div>
+              <div class="code-head">
+                <h3>Compile and inspect</h3>
+                <button class="copy" type="button" data-copy="tick-shell" hidden>Copy shell commands</button>
+              </div>
+              <pre tabindex="0" aria-label="Run the three dispatch experiments"><code id="tick-shell">javac TickDispatch.java
+javap -c -p TickDispatch | grep -A 6 'static long onTick'
+for mode in mono mixed flip; do
+  java -Xbatch -XX:+UnlockDiagnosticVMOptions \
+    -XX:+PrintCompilation -XX:+PrintInlining \
+    -XX:+LogCompilation -XX:LogFile="$mode.xml" \
+    '-XX:CompileCommand=dontinline,TickDispatch::onTick' \
+    TickDispatch "$mode" &gt; "$mode.log"
+done
+grep -E 'TickDispatch::onTick|::mark|checksum' mono.log mixed.log flip.log
+grep -A 1 "&lt;uncommon_trap thread=.*reason='class_check'" flip.xml</code></pre>
+              <p>Look for <code>3: invokeinterface</code> in the bytecode. Each captured run ended with checksum <code>10067497952</code>. The five mark offsets relative to the bid were <code>4, 0, 8, 2, 6</code>. Their mean was 4, the same as the equity offset on every tick. If you benchmark dispatch itself, keep equivalent callee work in both runs and vary the receiver mix.</p>
+              <p class="copy-status" id="tick-copy-status" role="status"></p>
+            </div>
+          </div>
+        </details>
+        <p class="note">If you see a similar virtual call in a feed handler, first check how much CPU it accounts for and which receiver types actually reach it. Then compare a specialized path under the same tick mix and record both CPU cost and latency percentiles.</p>
+      </section>
+
+      <section id="commands" aria-labelledby="commands-title">
+        <p class="tag">Capture a profile</p>
+        <h2 id="commands-title">async-profiler command cheat sheet</h2>
+        <p class="lede">Download the async-profiler release for your operating system and CPU, then put its <code>bin</code> directory on your <code>PATH</code>. Run <code>jcmd -l</code> to find the target JVM’s process ID and set <code>PID=12345</code> using that ID. Run <code>asprof</code> as the user that owns the JVM, with access to the same PID namespace.</p>
+        <div class="panel">
+          <h3>Capture 30 seconds of Java Flight Recorder (JFR) data</h3>
+          <p class="helper">Run one command at a time under comparable load. The target JVM must be able to write the output path.</p>
+          <div class="commands">
+            <article class="command">
+              <div><h3>CPU · <code>-e cpu</code></h3><p>Find where threads spend on-CPU time, such as JSON tokenization.</p></div>
+              <div class="code-head">
+                <pre tabindex="0" aria-label="CPU JFR recording command"><code id="cpu-command">asprof -d 30 -e cpu -o jfr -f /tmp/orders-cpu.jfr "$PID"</code></pre>
+                <button class="copy" type="button" data-copy="cpu-command" hidden>Copy CPU command</button>
+              </div>
+            </article>
+            <article class="command">
+              <div><h3>Allocation · <code>-e alloc</code></h3><p>Find which stacks generate heap traffic, including short-lived objects.</p></div>
+              <div class="code-head">
+                <pre tabindex="0" aria-label="Allocation JFR recording command"><code id="alloc-command">asprof -d 30 -e alloc -o jfr -f /tmp/orders-alloc.jfr "$PID"</code></pre>
+                <button class="copy" type="button" data-copy="alloc-command" hidden>Copy allocation command</button>
+              </div>
+            </article>
+            <article class="command">
+              <div><h3>Lock · <code>-e lock</code></h3><p>Find stacks waiting to acquire contended Java locks. The stack usually shows the waiting side.</p></div>
+              <div class="code-head">
+                <pre tabindex="0" aria-label="Lock JFR recording command"><code id="lock-command">asprof -d 30 -e lock -o jfr -f /tmp/orders-lock.jfr "$PID"</code></pre>
+                <button class="copy" type="button" data-copy="lock-command" hidden>Copy lock command</button>
+              </div>
+            </article>
+            <article class="command">
+              <div><h3>Wall clock · <code>-e wall</code></h3><p>Sample threads while they run, sleep or block. Compare with CPU when latency rises and CPU stays flat.</p></div>
+              <div class="code-head">
+                <pre tabindex="0" aria-label="Wall-clock JFR recording command"><code id="wall-command">asprof -d 30 -e wall -i 50ms -o jfr -f /tmp/orders-wall.jfr "$PID"</code></pre>
+                <button class="copy" type="button" data-copy="wall-command" hidden>Copy wall command</button>
+              </div>
+            </article>
+          </div>
+          <p class="copy-status" id="command-copy-status" role="status"></p>
+        </div>
+        <details>
+          <summary>Turn the recordings into flame graphs</summary>
+          <p>Open the generated HTML files in your browser. <code>--total</code> weights allocations by estimated bytes and contention by wait duration. <code>--threads</code> separates wall stacks by thread, so an idle worker pool does not drown out the worker you are investigating. JDK Mission Control can open the original recordings to inspect individual events and their timestamps.</p>
+          <div class="code-head">
+            <button class="copy" type="button" data-copy="convert-commands" hidden>Copy conversion commands</button>
+          </div>
+          <pre tabindex="0" aria-label="Convert JFR recordings to HTML flame graphs"><code id="convert-commands">jfrconv --cpu /tmp/orders-cpu.jfr /tmp/orders-cpu.html
+jfrconv --alloc --total /tmp/orders-alloc.jfr /tmp/orders-alloc.html
+jfrconv --lock --total /tmp/orders-lock.jfr /tmp/orders-lock.html
+jfrconv --wall --threads /tmp/orders-wall.jfr /tmp/orders-wall.html</code></pre>
+        </details>
+        <details>
+          <summary>What an empty or incomplete capture can mean</summary>
+          <p>Check that you captured the JVM during the work you care about and that the event matches the symptom. Lock mode may collect very little on a lightly loaded service. Wall mode also captures threads waiting for the next job. Look for a wait inside the request path and align it with slow requests before drawing a conclusion.</p>
+          <p>On Linux, CPU sampling can use perf events to observe running threads without waiting for Java safepoints, where the JVM can inspect thread state. Stacks can still be incomplete or miss short work. If perf events are unavailable, async-profiler documents <code>-e ctimer</code> as a CPU fallback that omits kernel stacks. Check the target user, PID namespace and output permissions if attaching fails. <a href="https://github.com/async-profiler/async-profiler/blob/master/docs/Troubleshooting.md">async-profiler troubleshooting</a></p>
+        </details>
+      </section>
+
+      <section id="order-replay" aria-labelledby="replay-title">
+        <p class="tag">Profile a running JVM</p>
+        <h2 id="replay-title">Can we allocate less per order?</h2>
+        <p class="lede">Replay the validation work locally with a JDK and Jackson 2. The <code>tree</code> version builds a JSON tree and then binds it to an <code>Order</code>. The <code>direct</code> version binds parser tokens straight to an <code>Order</code> through a reused reader. The replay skips the HTTP and Spring layers so you can isolate the parser change.</p>
+
+        <ol class="replay-steps">
+          <li><strong>Predict.</strong> Which allocation leaf classes should shrink or disappear? Which object should both modes still create?</li>
+          <li><strong>Capture.</strong> Use a fresh JVM for each mode. Let the order count advance steadily before you start the recording. Keep the same JDK, heap, fixtures, sampling settings and recording duration. Save each mode to its own file.</li>
+          <li><strong>Verify.</strong> Look for tree nodes such as <code>ObjectNode</code> under <code>readTree</code> and compare absolute allocation weight per processed order. The tree removal can leave DTO allocation in both modes. A stack’s share may rise when other allocations shrink.</li>
+        </ol>
+
+        <details>
+          <summary>Run the order replay and collect JFR</summary>
+          <p>Use JDK 21 or later. In a scratch directory, save <code>OrderReplay.java</code> and fetch the pinned Jackson jars. Start the first JVM in one terminal. Each mode checks the three expected verdicts on startup and prints the PID and cumulative order count. The loop targets 24,000 orders per second, including brief sleeps between batches. Check its progress to see whether your machine keeps up.</p>
+          <div class="replay-grid">
+            <div>
+              <div class="code-head">
+                <h3>OrderReplay.java</h3>
+                <button class="copy" type="button" data-copy="order-source" hidden>Copy Java source</button>
+              </div>
+              <pre tabindex="0" aria-label="Java order validation replay"><code id="order-source">import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
+
+public class OrderReplay {
+    public record Order(long accountId, long qty, long priceCents) {}
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectReader READER = MAPPER.readerFor(Order.class);
+    private static final String[] ORDERS = {
+        "{\"accountId\":1001,\"qty\":12,\"priceCents\":2500}",
+        "{\"accountId\":1001,\"qty\":51,\"priceCents\":2500}",
+        "{\"accountId\":1002,\"qty\":7,\"priceCents\":4000}"
+    };
+
+    static long validate(String json, boolean tree) throws Exception {
+        Order order = tree
+            ? MAPPER.treeToValue(MAPPER.readTree(json), Order.class)
+            : READER.readValue(json);
+        long limit = order.accountId() == 1001 ? 50 : 20;
+        return order.qty() &lt;= limit ? order.qty() * order.priceCents() : -1;
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1 || !(args[0].equals("tree") || args[0].equals("direct"))) {
+            throw new IllegalArgumentException("Usage: OrderReplay tree|direct");
+        }
+        boolean tree = args[0].equals("tree");
+        long[] expected = {30_000, -1, 28_000};
+        for (int i = 0; i &lt; ORDERS.length; i++) {
+            if (validate(ORDERS[i], tree) != expected[i]) throw new AssertionError(i);
+        }
+        System.out.printf("mode=%s pid=%d%n", args[0], ProcessHandle.current().pid());
+        long processed = 0;
+        long checksum = 0;
+        for (long batch = 1; ; batch++) {
+            long deadline = System.nanoTime() + 100_000_000;
+            for (int i = 0; i &lt; 2_400; i++) {
+                checksum += validate(ORDERS[i % ORDERS.length], tree);
+            }
+            processed += 2_400;
+            if (batch % 10 == 0) {
+                System.out.printf("orders=%d checksum=%d%n", processed, checksum);
+            }
+            long remaining = deadline - System.nanoTime();
+            if (remaining &gt; 0) Thread.sleep(java.time.Duration.ofNanos(remaining));
+        }
+    }
+}</code></pre>
+            </div>
+            <div class="replay-shell">
+              <div class="code-head">
+                <h3>Build and run</h3>
+                <button class="copy" type="button" data-copy="order-build" hidden>Copy build commands</button>
+              </div>
+              <pre tabindex="0" aria-label="Build and start the order replay"><code id="order-build">mkdir -p lib
+base=https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core
+curl -fsSL "$base/jackson-annotations/2.20/jackson-annotations-2.20.jar" -o lib/annotations.jar
+curl -fsSL "$base/jackson-core/2.20.1/jackson-core-2.20.1.jar" -o lib/core.jar
+curl -fsSL "$base/jackson-databind/2.20.1/jackson-databind-2.20.1.jar" -o lib/databind.jar
+javac -cp 'lib/*' OrderReplay.java
+java -Xms256m -Xmx256m -cp 'lib/*:.' OrderReplay tree</code></pre>
+              <p>In the second terminal, set <code>PID</code> to the printed value. Run the following with <code>mode=tree</code>. After the capture, stop the first JVM with Ctrl+C and repeat with <code>OrderReplay direct</code>, <code>mode=direct</code> and its new PID.</p>
+              <div class="code-head">
+                <h3>Record and convert</h3>
+                <button class="copy" type="button" data-copy="order-capture" hidden>Copy capture commands</button>
+              </div>
+              <pre tabindex="0" aria-label="Record and compare allocations from the replay"><code id="order-capture">mode=tree
+asprof -d 30 -e alloc -o jfr -f "/tmp/replay-$mode.jfr" "$PID"
+jfrconv --alloc --total "/tmp/replay-$mode.jfr" "/tmp/replay-$mode.html"</code></pre>
+            </div>
+          </div>
+          <p>Choose the <code>OrderReplay.validate</code> branch in each HTML graph. Divide its inclusive byte estimate by the number of orders processed during the capture, using the change in the printed <code>orders</code> counter. Use several captures if the estimates vary. Compare CPU separately if parsing cost is also a concern. To measure end-to-end latency, take percentiles under the same offered load on the full service.</p>
+          <p class="copy-status" id="replay-copy-status" role="status"></p>
+        </details>
+        <details>
+          <summary>Compare with a recorded run</summary>
+          <p>These are 30-second allocation captures on Temurin HotSpot 25.0.4 with async-profiler 4.6. Both modes processed about 720,000 orders over their capture windows, with the same checksum at equal order counts.</p>
+          <div class="table-scroll" role="region" aria-label="Recorded allocations by parser mode" tabindex="0">
+            <table>
+              <thead><tr><th scope="col">Parser mode</th><th scope="col">Estimated allocation in <code>validate</code></th><th scope="col">Approx. bytes per order</th><th scope="col">Observed allocation leaves</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Tree → order</th><td>987 MiB</td><td>1,440</td><td><code>ObjectNode</code>, <code>Order</code></td></tr>
+                <tr><th scope="row">Tokens → order</th><td>582 MiB</td><td>850</td><td><code>Order</code> still present</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Removing tree binding cut estimated bytes per order by about 41% in this replay. In a separate wall recording the main thread often appeared in <code>Thread.sleep</code>. That was the intended delay between batches. On a service, distinguish idle time between requests from waiting that happens while serving one.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell" aria-labelledby="sources-title">
+    <h3 id="sources-title">Sources and reference</h3>
+    <ul>
+      <li><a href="https://www.brendangregg.com/flamegraphs.html">Brendan Gregg’s guide to flame graphs</a></li>
+      <li><a href="https://github.com/async-profiler/async-profiler/releases">async-profiler downloads</a></li>
+      <li><a href="https://github.com/async-profiler/async-profiler/blob/master/docs/ProfilingModes.md">async-profiler profiling modes</a></li>
+      <li><a href="https://github.com/async-profiler/async-profiler/blob/master/docs/ProfilerOptions.md">asprof options and output formats</a></li>
+      <li><a href="https://github.com/async-profiler/async-profiler/blob/master/src/converter/one/convert/Main.java">jfrconv option reference</a></li>
+      <li><a href="https://github.com/FasterXML/jackson-databind/blob/2.20/src/main/java/com/fasterxml/jackson/databind/deser/BeanDeserializer.java#L266-L290">Jackson’s default JSON binding path</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/vm/java-hotspot-virtual-machine-performance-enhancements.html">HotSpot tiered compilation and escape analysis</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/jcmd.html">The JDK’s jcmd reference</a></li>
+    </ul>
+  </footer>
+  <script>
+    (() => {
+      const byId = (id) => document.getElementById(id);
+      const number = new Intl.NumberFormat("en-US");
+      const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+      const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+      const palette = {
+        spring: "#f59859",
+        jackson: "#f5c361",
+        app: "#c8e792",
+        boxing: "#ffa498",
+        other: "#aab8d0"
+      };
+
+      // Inclusive weights. Allocation weights are in KiB, with zero-weight frames omitted.
+      // Parents come before their children so the same stack tree serves both events.
+      const profile = [
+        ["all", null, "All threads", "other", 1000, 16384, "Start here to compare entire branches. The width of each frame includes work attributed to every visible frame stacked above it."],
+        ["container", "all", "Tomcat request worker", "spring", 840, 15360, "The request thread runs servlet routing, request body binding and the application handler."],
+        ["spring", "container", "DispatcherServlet.doDispatch", "spring", 770, 14848, "Spring’s dispatcher gives both JSON decoding and validation a common root. Most of the width here comes from callees. Look up the stack to separate their costs."],
+        ["adapter", "spring", "RequestMappingHandlerAdapter.handleInternal", "spring", 740, 14592, "Spring prepares the controller invocation, including argument binding and return handling."],
+        ["servlet-invoke", "adapter", "ServletInvocableHandlerMethod.invokeAndHandle", "spring", 715, 14464, "The servlet-specific adapter invokes the controller and handles the returned value."],
+        ["invoke", "servlet-invoke", "InvocableHandlerMethod.invokeForRequest", "spring", 700, 14336, "The stack splits. Spring first builds the controller arguments, then invokes the validation handler. A flame graph places those paths side by side."],
+        ["argument", "invoke", "RequestResponseBodyMethodProcessor.resolveArgument", "spring", 375, 9472, "Spring resolves the controller’s request-body parameter by calling an HTTP message converter."],
+        ["jackson", "argument", "AbstractJackson2HttpMessageConverter.readJavaType", "jackson", 350, 9216, "Jackson converts request bytes to an OrderRequest. This branch accounts for 9 MiB in the allocation capture. Check the parser and deserializer above it to see what was allocated."],
+        ["reader", "jackson", "ObjectReader.readValue", "jackson", 330, 8960, "The configured reader parses the incoming JSON and delegates object binding to a deserializer."],
+        ["bean", "reader", "BeanDeserializer.vanillaDeserialize", "jackson", 280, 8192, "Jackson’s default binding path builds a DTO, or data transfer object, and fills its fields. In the allocation view, compare the DTO and field-name strings."],
+        ["token", "bean", "UTF8StreamJsonParser.nextFieldName", "jackson", 155, 2048, "The parser looks up the next JSON field name. It can create a string when it encounters a name absent from its symbol table."],
+        ["field-name", "token", "String · allocation class", "jackson", 0, 1792, "An allocation profile can show the class of the allocated object at the top of a sampled stack. This synthetic branch attributes 1.75 MiB of sampled heap traffic to strings for field names."],
+        ["bind", "bean", "ValueInstantiator.createUsingDefault", "jackson", 115, 5632, "Jackson creates an OrderRequest through its default constructor before assigning the parsed fields."],
+        ["dto-cpu", "bind", "OrderRequest.<init>", "app", 85, 0, "These CPU samples ended in or below constructor work. The allocation view separately attributes bytes to the class being allocated."],
+        ["dto-alloc", "bind", "OrderRequest · allocation class", "app", 0, 5120, "These samples represent request DTOs created during binding. A heap allocation profile measures newly allocated memory and says little by itself about how long the DTOs live."],
+        ["invoke-controller", "invoke", "InvocableHandlerMethod.doInvoke", "spring", 310, 4608, "This is the application invocation branch. Its descendants include the position lookup and order validation rules."],
+        ["controller", "invoke-controller", "OrderController.validate", "app", 290, 4352, "The controller receives an already-bound OrderRequest and calls the validator."],
+        ["validator", "controller", "OrderValidator.validate", "app", 275, 4224, "Most of the heap traffic here comes from the position lookup. The actual rule checks are a separate branch."],
+        ["limits", "validator", "PositionLimits.lookup", "app", 176, 3584, "The validator uses a primitive account ID to look up a limit in a map whose keys are Long objects."],
+        ["boxing", "limits", "Long.valueOf", "boxing", 85, 3328, "Autoboxing converts the primitive ID to a Long. In this example many IDs are outside the Long cache, and the wrapper allocation survives JIT optimization. The allocation bar is much wider than the CPU bar."],
+        ["wrapper", "boxing", "Long · allocation class", "boxing", 0, 3328, "The allocation samples put Long wrappers at the tip of this stack. They account for 3.25 MiB, about one fifth of all heap traffic in the toy capture."],
+        ["map", "limits", "HashMap.get", "app", 66, 0, "The map probes its table for the key. This CPU branch has no recorded allocation weight. Boxing happened while evaluating the key before HashMap.get was called."],
+        ["rules", "validator", "OrderRules.check", "app", 83, 512, "The business rules check size, price and limits. Their branch is narrower than the surrounding decode-and-lookup work in this synthetic capture."],
+        ["compiler", "all", "HotSpot compiler threads", "other", 72, 0, "CPU sampling can pick up the JVM’s compiler threads alongside application threads. This branch has no Java heap allocation weight in the toy capture."],
+        ["background", "all", "Other application threads", "other", 88, 1024, "Background work contributed CPU samples and heap traffic outside the request-worker branch."]
+      ];
+
+      const frames = new Map();
+      for (const [id, parent, name, category, cpu, alloc, detail] of profile) {
+        const frame = { id, parent: frames.get(parent), name, category, cpu, alloc, detail, children: [] };
+        frames.set(id, frame);
+        frame.parent?.children.push(frame);
+      }
+
+      const full = frames.get("all");
+      let selected = full;
+      let mode = "cpu";
+      const flameLab = byId("flame-lab");
+      const svg = byId("flame-svg");
+      const plot = svg.parentElement;
+      const up = byId("flame-up");
+      const profileButtons = flameLab.querySelectorAll("[data-profile]");
+      const svgNS = "http://www.w3.org/2000/svg";
+      const axisTicks = [0, 25, 50, 75, 100];
+      const rowHeight = 24;
+      let drawnWidth = 0;
+      const canvas = document.createElement("canvas");
+      const labelContext = canvas.getContext("2d");
+      labelContext.font = "650 11px " + getComputedStyle(svg).getPropertyValue("--mono").trim();
+
+      function svgElement(tag, attributes, value) {
+        const element = document.createElementNS(svgNS, tag);
+        for (const [name, content] of Object.entries(attributes)) {
+          element.setAttribute(name, content);
+        }
+        if (value !== undefined) element.textContent = value;
+        return element;
+      }
+
+      function allocationLabel(weight) {
+        return weight >= 1024
+          ? decimal.format(weight / 1024) + " MiB"
+          : number.format(weight) + " KiB";
+      }
+
+      function weightLabel(weight) {
+        return mode === "cpu" ? number.format(weight) + " CPU samples" : allocationLabel(weight) + " allocated";
+      }
+
+      function fitLabel(label, width) {
+        if (labelContext.measureText("…").width > width) return "";
+        if (labelContext.measureText(label).width <= width) return label;
+        let cropped = label.slice(0, Math.floor(width / 6));
+        while (labelContext.measureText(cropped + "…").width > width) {
+          cropped = cropped.slice(0, -1);
+        }
+        return cropped + "…";
+      }
+
+      function stackRows(frame) {
+        let deepest = 0;
+        for (const child of frame.children) {
+          if (child[mode]) deepest = Math.max(deepest, stackRows(child));
+        }
+        return 1 + deepest;
+      }
+
+      function drawGraph(focusId = svg.contains(document.activeElement) ? document.activeElement.dataset.id : undefined) {
+        const width = Math.max(1, plot.clientWidth);
+        drawnWidth = width;
+        const height = Math.max(3, stackRows(selected)) * rowHeight + 34;
+        const baseline = height - 26;
+        const margin = 6;
+        const usableWidth = Math.max(1, width - margin * 2);
+        svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+        svg.replaceChildren();
+
+        for (const tick of axisTicks) {
+          const x = margin + tick * usableWidth / 100;
+          svg.append(
+            svgElement("line", { x1: x, x2: x, y1: 4, y2: baseline, class: "gridline" }),
+            svgElement("text", {
+              x, y: height - 7, class: "tick",
+              "text-anchor": tick === 0 ? "start" : tick === 100 ? "end" : "middle"
+            }, tick + "%")
+          );
+        }
+        svg.append(svgElement("line", { x1: margin, x2: width - margin, y1: baseline, y2: baseline, class: "axis-line" }));
+
+        function drawFrame(frame, left, depth) {
+          const frameWidth = frame[mode] * usableWidth / selected[mode];
+          const top = baseline - (depth + 1) * rowHeight;
+          const label = frame.name + ", " + weightLabel(frame[mode]);
+          const group = svgElement("g", {
+            class: frame === selected ? "frame is-root" : "frame",
+            role: "button",
+            tabindex: "0",
+            "data-id": frame.id,
+            "aria-label": (frame === selected ? "Current view: " : "Zoom to ") + label
+          });
+          group.append(
+            svgElement("title", {}, label),
+            svgElement("rect", { x: left, y: top, width: frameWidth, height: rowHeight, rx: 3, fill: palette[frame.category] }),
+            svgElement("text", { x: left + 5, y: top + 15.5, fill: "#171d27" }, fitLabel(frame.name, frameWidth - 10))
+          );
+          svg.append(group);
+
+          let childLeft = left;
+          for (const child of frame.children) {
+            if (!child[mode]) continue;
+            drawFrame(child, childLeft, depth + 1);
+            childLeft += child[mode] * usableWidth / selected[mode];
+          }
+        }
+
+        drawFrame(selected, margin, 0);
+        if (focusId) svg.querySelector('[data-id="' + focusId + '"]')?.focus({ preventScroll: true });
+      }
+
+      function updateProfile(focusId) {
+        const weight = selected[mode];
+        const calleeWeight = selected.children.reduce((sum, child) => sum + child[mode], 0);
+        const selfWeight = weight - calleeWeight;
+        const share = percent.format(weight / full[mode]);
+        const formatMetric = mode === "cpu"
+          ? (samples) => number.format(samples) + " samples"
+          : allocationLabel;
+        byId("graph-total").textContent = weightLabel(selected[mode]) + " in view";
+        byId("frame-name").textContent = selected.name;
+        const ancestors = [];
+        for (let ancestor = selected.parent; ancestor && ancestor !== full; ancestor = ancestor.parent) {
+          ancestors.unshift(ancestor.name);
+        }
+        const path = byId("frame-path");
+        path.textContent = "Callers · " + ancestors.join(" › ");
+        path.hidden = ancestors.length === 0;
+
+        byId("frame-weight").textContent = formatMetric(weight);
+        byId("frame-share").textContent = share;
+        byId("frame-self").textContent = formatMetric(selfWeight);
+        byId("frame-callees").textContent = formatMetric(calleeWeight);
+        byId("self-bar").style.width = 100 * selfWeight / weight + "%";
+        byId("frame-width").textContent = mode === "cpu"
+          ? "This stack accounts for " + share + " of the full capture’s CPU samples, an estimate of time on CPU."
+          : "This stack accounts for " + share + " of the full capture’s estimated allocated bytes.";
+        byId("frame-detail").textContent = selected.detail;
+        up.disabled = selected === full;
+        for (const button of profileButtons) button.setAttribute("aria-pressed", button.dataset.profile === mode);
+        drawGraph(focusId);
+      }
+
+      function selectGraphFrame(event) {
+        const group = event.target.closest(".frame");
+        if (!group) return;
+        if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        const frame = frames.get(group.dataset.id);
+        if (frame === selected) return;
+        selected = frame;
+        updateProfile(frame.id);
+      }
+
+      svg.addEventListener("click", selectGraphFrame);
+      svg.addEventListener("keydown", selectGraphFrame);
+      for (const button of profileButtons) {
+        button.addEventListener("click", () => {
+          if (mode === button.dataset.profile) return;
+          mode = button.dataset.profile;
+          while (!selected[mode]) selected = selected.parent;
+          updateProfile();
+        });
+      }
+      for (const button of flameLab.querySelectorAll("[data-frame]")) {
+        button.addEventListener("click", () => {
+          selected = frames.get(button.dataset.frame);
+          updateProfile();
+        });
+      }
+      up.addEventListener("click", () => {
+        selected = selected.parent;
+        if (selected === full && document.activeElement === up) byId("flame-reset").focus();
+        updateProfile();
+      });
+      byId("flame-reset").addEventListener("click", () => {
+        mode = "cpu";
+        selected = full;
+        updateProfile();
+      });
+      flameLab.hidden = false;
+      updateProfile();
+      new ResizeObserver(() => {
+        if (plot.clientWidth !== drawnWidth) drawGraph();
+      }).observe(plot);
+
+      const stages = {
+        interpreter: {
+          tier: "HotSpot · level 0",
+          title: "Interpret the bytecode",
+          explanation: "The interpreter executes Java bytecode and resolves the policy call using the receiver it sees. Counters and type observations help identify hot code.",
+          flow: ["Interpreter entry", "Resolve policy", "Return fee"],
+          instruction: "Read the policy → invokeinterface → multiply and divide",
+          rate: 4
+        },
+        c1: {
+          tier: "HotSpot · level 3",
+          title: "Run C1 native code",
+          explanation: "C1 compiles the method quickly. This version executes native instructions and still records data about the call site for later optimization.",
+          flow: ["C1 entry", "Update profile", "Return fee"],
+          instruction: "Record the receiver type → call the target → multiply and divide",
+          rate: 4
+        },
+        c2: {
+          tier: "HotSpot · level 4",
+          title: "Run optimized C2 native code",
+          explanation: "The profile shows only StockFee. A receiver guard protects the inlined constant 4. Once the check passes, the native instructions can multiply and divide without dispatching to a separate policy method.",
+          flow: ["C2 entry", "Guard passes", "Return fee"],
+          instruction: "If policy is a StockFee, use qty × price × 4 ÷ 10,000",
+          rate: 4
+        },
+        deopt: {
+          tier: "HotSpot · deoptimization",
+          title: "Bail out to the interpreter",
+          explanation: "The first FuturesFee in the new receiver mix fails the StockFee guard. The uncommon trap reconstructs interpreter state so this invocation resumes at the policy call and uses its actual rate. Later compilations can use the updated type profile.",
+          flow: ["C2 guard fails", "Rebuild frames", "Interpreter resumes"],
+          instruction: "Resume invokeinterface with FuturesFee → multiply by 6",
+          rate: 6
+        }
+      };
+
+      const c1Call = 600;
+      const c2Call = 10000;
+      const lastCall = 15000;
+      const milestones = [1, c1Call, c2Call, lastCall];
+      const times = [0, 2500, 6900, 9800];
+      const slider = byId("call-count");
+      const output = byId("call-output");
+      const play = byId("jit-play");
+      const next = byId("jit-next");
+      const trigger = byId("jit-trigger");
+      const jitState = byId("jit-state");
+      const timeline = byId("jit-lab").querySelectorAll("[data-stage]");
+      let bailout = false;
+      let animation = 0;
+      let currentStage;
+
+      function updateJit(call) {
+        const stage = bailout ? "deopt" : call >= c2Call ? "c2" : call >= c1Call ? "c1" : "interpreter";
+        slider.value = call;
+        output.textContent = number.format(call) + " / " + number.format(lastCall);
+        trigger.disabled = call < c2Call;
+        trigger.setAttribute("aria-disabled", String(bailout || call < c2Call));
+        next.setAttribute("aria-disabled", String(call === lastCall));
+        if (currentStage === stage) return;
+        currentStage = stage;
+
+        const { tier, title, explanation, flow, instruction, rate } = stages[stage];
+        for (const item of timeline) {
+          if (item.dataset.stage === stage) item.setAttribute("aria-current", "step");
+          else item.removeAttribute("aria-current");
+        }
+        jitState.dataset.bailout = bailout;
+        byId("jit-tier").textContent = tier;
+        byId("jit-state-title").textContent = title;
+        byId("jit-explanation").textContent = explanation;
+        byId("jit-instruction").textContent = instruction;
+        const list = byId("jit-flow");
+        list.replaceChildren();
+        for (const step of flow) {
+          if (list.childElementCount) {
+            const arrow = document.createElement("li");
+            arrow.className = "arrow";
+            arrow.setAttribute("aria-hidden", "true");
+            arrow.textContent = "→";
+            list.append(arrow);
+          }
+          const item = document.createElement("li");
+          item.textContent = step;
+          list.append(item);
+        }
+        byId("jit-math").textContent = "100 × 2,500 × " + rate + " ÷ 10,000 =";
+        byId("jit-fee").textContent = Math.trunc(100 * 2500 * rate / 10000) + " cents";
+      }
+
+      function stop() {
+        cancelAnimationFrame(animation);
+        animation = 0;
+        play.textContent = Number(slider.value) === lastCall ? "Replay warmup" : "Play warmup";
+      }
+
+      function seek(call) {
+        bailout = false;
+        updateJit(call);
+        stop();
+      }
+
+      slider.addEventListener("input", () => seek(Number(slider.value)));
+      byId("jit-reset").addEventListener("click", () => seek(1));
+      next.addEventListener("click", () => {
+        const target = milestones.find((milestone) => milestone > Number(slider.value));
+        if (target !== undefined) seek(target);
+      });
+      trigger.addEventListener("click", () => {
+        if (bailout || Number(slider.value) < c2Call) return;
+        stop();
+        bailout = true;
+        updateJit(Number(slider.value));
+      });
+
+      function interpolate(value, from, to) {
+        const segment = Math.min(from.length - 2, from.findLastIndex((point) => value >= point));
+        const fraction = (value - from[segment]) / (from[segment + 1] - from[segment]);
+        return to[segment] + fraction * (to[segment + 1] - to[segment]);
+      }
+
+      play.addEventListener("click", () => {
+        if (animation) {
+          stop();
+          return;
+        }
+
+        let startCall = Number(slider.value);
+        if (startCall === lastCall) startCall = 1;
+        seek(startCall);
+        const offset = interpolate(startCall, milestones, times);
+        const start = performance.now();
+        play.textContent = "Pause warmup";
+
+        function animate(now) {
+          const elapsed = Math.min(times.at(-1), now - start + offset);
+          updateJit(Math.floor(interpolate(elapsed, times, milestones)));
+          if (elapsed < times.at(-1)) animation = requestAnimationFrame(animate);
+          else stop();
+        }
+
+        animation = requestAnimationFrame(animate);
+      });
+
+      byId("jit-lab").hidden = false;
+      updateJit(1);
+
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        button.hidden = false;
+        const code = byId(button.dataset.copy);
+        const status = button.closest("section").querySelector(".copy-status");
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            status.textContent = "Copied " + button.textContent.slice(5) + ".";
+          } catch {
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            const selection = window.getSelection();
+            code.parentElement.focus();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            status.textContent = "Text selected. Use your keyboard or browser menu to copy.";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
