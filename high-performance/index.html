@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101520">
+  <meta name="description" content="A 24-week roadmap for Java developers to measure tail latency, understand hardware and the JVM, and build a benchmarked matching engine.">
+  <title>From Spring Boot to Sub-Microsecond Java — A 24-Week Low-Latency Trading Roadmap</title>
+  <link rel="stylesheet" href="./roadmap.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="shell">
+      <a href="../"><span aria-hidden="true">←</span> Interactive Learning</a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <p class="eyebrow">A 24-week low-latency trading roadmap</p>
+          <h1>From Spring Boot to <em>Sub-Microsecond Java</em></h1>
+          <p class="lead">An order handler usually finishes in 20 µs, then takes 5 ms on a few requests. Where did the time go? Learn to measure slow outliers, isolate their causes, and build a Java matching engine you can benchmark and replay.</p>
+          <p class="prereq">Start here if you can build and test a Java service. Basic Java concurrency and shell commands will help. FIX and trading experience are optional.</p>
+        </div>
+        <nav class="plan" aria-labelledby="plan-title">
+          <h2 id="plan-title">Study plan</h2>
+          <p>8 modules · 10–12 hours per week</p>
+          <ol>
+            <li><a href="#measurement"><span>01–04</span> Measurement</a></li>
+            <li><a href="#memory"><span>05–10</span> Hardware and memory</a></li>
+            <li><a href="#messaging"><span>11–17</span> Concurrency and messaging</a></li>
+            <li><a href="#capstone"><span>18–24</span> Linux and matching engine</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+
+    <div class="shell content">
+      <nav class="toc" aria-label="On this page">
+        <a href="#latency">Latency lab</a>
+        <a href="#hot-path">The hot path</a>
+        <a href="#roadmap">24-week roadmap</a>
+        <a href="#portfolio">Portfolio</a>
+        <a href="#references">References</a>
+      </nav>
+
+      <section class="section" id="latency" aria-labelledby="latency-title">
+        <h2 id="latency-title">An average can hide the slow orders</h2>
+        <p class="intro">The <strong>tail</strong> is the slow end of a latency distribution. In a sorted sample, the 99.9th percentile (p99.9) is the value at position 999 out of 1,000 using the nearest-rank rule. A microsecond (µs) is one thousandth of a millisecond (ms).</p>
+
+        <div class="lab">
+          <div>
+            <h3>Try 1,000 order updates</h3>
+            <p>Most updates take 20 µs. A few take 5,000 µs. Predict how many slow updates it takes for p99.9 to jump.</p>
+            <form id="latency-controls" hidden>
+              <label for="slow">Slow updates out of 1,000</label>
+              <div class="controls">
+                <input id="slow" type="range" min="0" max="20" step="1" value="2">
+                <span id="slow-count" aria-hidden="true">2</span>
+                <button type="reset">Reset</button>
+              </div>
+            </form>
+          </div>
+          <div>
+            <dl class="metrics">
+              <div><dt>Mean</dt><dd><span id="mean">29.96</span> µs</dd></div>
+              <div><dt>p99</dt><dd><span id="p99">20</span> µs</dd></div>
+              <div><dt>p99.9</dt><dd><span id="p999">5,000</span> µs</dd></div>
+            </dl>
+            <p class="lab-result" id="result" aria-live="polite">998 fast updates fill ranks 1–998. Rank 999 (p99.9) is a slow update.</p>
+          </div>
+        </div>
+
+        <details>
+          <summary>Check the calculation by hand</summary>
+          <p>With two slow updates, the mean is (998 × 20 + 2 × 5,000) ÷ 1,000 = 29.96 µs. Rank 990 (p99) still falls in the fast group. Rank 999 (p99.9) is in the slow group. With one slow update, only rank 1,000 is slow, so p99.9 stays at 20 µs. These two fixed timings are toy inputs. Real samples have a range of timings and need enough observations to estimate the tail reliably.</p>
+        </details>
+        <p class="note"><strong>Decide when the clock starts.</strong> A client that sends its next order only after the previous reply stops generating work during a stall. That can omit the waiting times a steady stream of arrivals would experience, a measurement bias called <em>coordinated omission</em>. In a loaded test, track latency from scheduled arrival through completion and report drops separately. <a href="https://github.com/HdrHistogram/HdrHistogram#corrected-vs-raw-value-recording-calls">HdrHistogram’s worked example</a></p>
+      </section>
+
+      <section class="section" id="hot-path" aria-labelledby="hot-path-title">
+        <h2 id="hot-path-title">Follow an order through the hot path</h2>
+        <p class="intro">The <strong>hot path</strong> is the work on the critical path of a time-sensitive operation. In a Spring Boot service, a database call can dominate the budget. In this matching-engine design, start the clock as an order arrives and stop it when its reply is ready. Then decide which stages deserve their own measurements.</p>
+        <figure>
+          <ol class="pipeline" aria-label="Example order processing stages">
+            <li><strong>Receive</strong><span>Read the inbound order</span></li>
+            <li><strong>Decode</strong><span>Read fields from a reusable buffer</span></li>
+            <li><strong>Hand off</strong><span>Publish to a bounded ring buffer</span></li>
+            <li><strong>Match</strong><span>Update the book on one thread</span></li>
+            <li><strong>Respond</strong><span>Encode the outcome</span></li>
+          </ol>
+          <figcaption>A bounded queue has a fixed capacity, so the producer needs a policy for what happens when it fills. Logging and replication can run on other threads. If a reply must wait for a journal write or a replica acknowledgment, include that wait in its latency. The single-writer design draws on <a href="https://martinfowler.com/articles/lmax.html">the LMAX architecture case study</a>.</figcaption>
+        </figure>
+        <p>A trading strategy can use the same shape with different inputs and outputs. A feed handler receives market data, the strategy updates its state from a price tick, and an order gateway sends any resulting order to the venue. In both designs, <strong>mechanical sympathy</strong> means choosing data layouts and thread handoffs with the machine’s behavior in mind.</p>
+
+        <details>
+          <summary>Map familiar Spring Boot choices to a trading hot path</summary>
+          <dl class="comparison">
+            <div><dt>Measurements</dt><dd>Keep service latency metrics and add deeper percentiles for the time-sensitive operation. State the load, timestamps, and sample count.</dd></div>
+            <div><dt>Allocation</dt><dd>Start with ordinary request objects. If a profile shows frequent allocations on the hot path, measure the effect of reusable objects or buffers.</dd></div>
+            <div><dt>Concurrency</dt><dd>Keep thread pools where requests benefit from independent work. Try a single writer for ordered state changes and measure what the queue adds under load.</dd></div>
+            <div><dt>Data layout</dt><dd>A boxed map works for sparse IDs. Compare it with a primitive-key map, or a primitive array when the ID range is dense enough to index directly.</dd></div>
+            <div><dt>Encoding</dt><dd>JSON is easy to inspect. Compare it with a schema-based binary codec that can read fixed-width fields from a buffer. Include encoding and decoding in the timing.</dd></div>
+            <div><dt>Networking</dt><dd>Start with ordinary sockets. Measure local handoffs and network delivery separately before testing busy polling or kernel bypass on supported hardware.</dd></div>
+            <div><dt>Persistence</dt><dd>A database gives you query and transaction semantics. An ordered append-only journal supports replay. Specify which failures an acknowledged write must survive.</dd></div>
+            <div><dt>Frameworks</dt><dd>Spring Boot can still handle configuration and admin APIs. Use a profile to decide where a direct call or explicit wiring simplifies the measured path.</dd></div>
+          </dl>
+        </details>
+
+        <figure>
+          <dl class="scales">
+            <div><dt>Nanoseconds</dt><dd>Reference estimates put an L1 cache hit near 1 ns and a main-memory access near 80 ns.</dd></div>
+            <div><dt>Microseconds</dt><dd>A same-rack RDMA ping-pong, a round trip using remote direct memory access, is on the order of 1.5 µs in the reference figures.</dd></div>
+            <div><dt>Milliseconds</dt><dd>One local JDK 25 run logs a 2.979 ms G1 young pause. Correlate individual pauses with order timings to see which updates waited.</dd></div>
+          </dl>
+          <figcaption>These examples use different machines and measurement boundaries. <a href="https://omarish.com/latency-numbers-you-should-know">Hardware and network latency estimates</a> · <a href="../java-gc/03-g1-gc.html#logs">Observed G1 pause</a></figcaption>
+        </figure>
+        <p class="note">A stage is sub-microsecond at a given percentile if that percentile falls below 1 µs under the stated workload. For a toy 1 µs budget, ten dependent 80 ns memory accesses use 800 ns, leaving 200 ns for everything else. Real caches and overlapping memory accesses can change that cost, so measure the complete operation.</p>
+      </section>
+
+      <section class="section" id="roadmap" aria-labelledby="roadmap-title">
+        <h2 id="roadmap-title">The 24-week roadmap</h2>
+        <p class="intro">At 10–12 hours a week, budget about 240–288 hours. Carry the same order-processing workload across the four phases, keep a baseline, and change one variable at a time.</p>
+
+        <section class="phase" id="measurement" aria-labelledby="measurement-title">
+          <header class="phase-header">
+            <p class="eyebrow">Weeks 1–4</p>
+            <h3 id="measurement-title">Measure and profile</h3>
+            <p>Milestone · A repeatable baseline and a profile that explains one change.</p>
+          </header>
+          <div class="modules">
+            <article>
+              <p class="weeks">Weeks 1–2</p>
+              <h4>Tail latency, coordinated omission, and JMH</h4>
+              <p>Compare a boxed map and primitive array for the same dense order-ID lookup workload. Use the Java Microbenchmark Harness (JMH) with separate JVM runs, warmup, and a returned or consumed result so the compiler has to do the work.</p>
+              <p><strong>Done when</strong> you can explain a JMH result and use HdrHistogram to report a separate load run’s arrival rate, count, p50, p99, and p99.9. Report p99.99 only with enough observations to say something about the slowest one in 10,000.</p>
+            </article>
+            <article>
+              <p class="weeks">Weeks 3–4</p>
+              <h4>JVM profiling, flame graphs, and JIT compilation</h4>
+              <p>Profile a JSON order parser with async-profiler or Java Flight Recorder (JFR). Compare CPU time, wall time, allocations, and contention. Follow a hot method from interpretation through HotSpot’s C1 and C2 compilation tiers, then look for inlining, allocation elimination through escape analysis, and deoptimization when an assumption fails.</p>
+              <p><strong>Done when</strong> you can point to a hot stack in a before-and-after profile and explain what happened to the tail under the same load.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="phase" id="memory" aria-labelledby="memory-title">
+          <header class="phase-header">
+            <p class="eyebrow">Weeks 5–10</p>
+            <h3 id="memory-title">Understand the hardware and the heap</h3>
+            <p>Milestone · A cache-layout comparison and a measured allocation profile.</p>
+          </header>
+          <div class="modules">
+            <article>
+              <p class="weeks">Weeks 5–7</p>
+              <h4>CPU caches, false sharing, and branch prediction</h4>
+              <p>Have two threads update separate <code>volatile long</code> counters on different cores. Compare counters on one cache line, often 64 bytes, with counters padded onto separate lines. <strong>False sharing</strong> occurs when writes to independent counters make cores exchange ownership of their shared line.</p>
+              <div class="cache-example" aria-label="Shared versus separate cache lines">
+                <div><span>One line</span><code>[ A · B ]</code></div>
+                <div><span>Two lines</span><code>[ A ··· ] [ B ··· ]</code></div>
+              </div>
+              <p><strong>Done when</strong> you can explain the observed timings, including a small or absent effect. Verify field placement. Use <code>perf c2c</code> for cache-line contention where supported, and compare predictable and mixed branch inputs with <code>perf stat</code> in a separate run.</p>
+            </article>
+            <article>
+              <p class="weeks">Weeks 8–10</p>
+              <h4>Garbage collection, allocation, and off-heap memory</h4>
+              <p>Measure bytes per order before and after reusing a buffer or a flyweight view over bytes, such as an Agrona buffer. Explore explicit off-heap lifetimes with the Foreign Function &amp; Memory API. Compare your normal collector with Generational ZGC under the same load.</p>
+              <p><strong>Done when</strong> allocation profiling supports your result. Cross-check with a fixed workload and heap limit using <code>-XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC</code>. Epsilon never reclaims memory, so finishing shows that the run fit in the heap. With a reclaiming collector, allocation elsewhere in the JVM can still trigger a collection.</p>
+              <p><a href="../java-gc/">Java Garbage Collection</a> · <a href="../java-gc/04-zgc.html">Generational ZGC</a></p>
+            </article>
+          </div>
+        </section>
+
+        <section class="phase" id="messaging" aria-labelledby="messaging-title">
+          <header class="phase-header">
+            <p class="eyebrow">Weeks 11–17</p>
+            <h3 id="messaging-title">Move data safely and predictably</h3>
+            <p>Milestone · A tested queue and a replayable binary order stream.</p>
+          </header>
+          <div class="modules">
+            <article>
+              <p class="weeks">Weeks 11–13</p>
+              <h4>Java Memory Model, atomics, and ring buffers</h4>
+              <p>Build a bounded ring buffer with one producer and one consumer (SPSC). Give it a power-of-two capacity so a sequence maps to a slot via <code>sequence &amp; (capacity - 1)</code>. Write the slot before publishing its sequence with <code>setRelease</code>. Observe that publication with <code>getAcquire</code> before reading the payload. Use the reverse handoff to protect unread slots from overwrite.</p>
+              <p><strong>Done when</strong> you can explain both handoffs, why a cursor with one writer can avoid compare-and-set, and what a busy-spin wait costs in CPU time. Test empty, full, and wraparound cases. Compare queue latency and CPU use with <code>ArrayBlockingQueue</code> or Disruptor under matched load and comparable waiting policies.</p>
+            </article>
+            <article>
+              <p class="weeks">Weeks 14–17</p>
+              <h4>SBE, FIX, Aeron, and replay</h4>
+              <p>Define an SBE message for a new order, move it between local processes with Aeron IPC, and record its input sequence in a Chronicle Queue journal. Simple Binary Encoding (SBE) defines the bytes. Aeron supplies transport through shared memory or UDP. FIX, or Financial Information eXchange, supplies order and session semantics at a gateway such as Artio or QuickFIX/J.</p>
+              <p><strong>Done when</strong> replay regenerates the same outputs in order. Measure the codec, transport, and journal independently. Document what happens when downstream capacity runs out and how an append becomes durable under your chosen failure model.</p>
+              <p><a href="../fix/">Learn FIX from the first order</a> · <a href="../fix-engine/fix-engine-java/">Build a FIX engine in Java</a></p>
+            </article>
+          </div>
+        </section>
+
+        <section class="phase" id="capstone" aria-labelledby="capstone-title">
+          <header class="phase-header">
+            <p class="eyebrow">Weeks 18–24</p>
+            <h3 id="capstone-title">Measure Linux jitter and build the matching engine</h3>
+            <p>Milestone · A correct, benchmarked limit order book with repeatable replay.</p>
+          </header>
+          <div class="modules">
+            <article>
+              <p class="weeks">Weeks 18–20</p>
+              <h4>Linux scheduling, CPU affinity, and kernel bypass</h4>
+              <p>Compare the same workload with and without worker-thread affinity using <code>taskset</code>. Record scheduler activity and CPU use. Try busy polling and <code>TCP_NODELAY</code> in separate tests. Study how core isolation, CPU power states, interrupts, and memory placement across sockets (NUMA) affect jitter.</p>
+              <p><strong>Done when</strong> you can explain the measured tail and CPU cost. IPC and TCP loopback support local experiments. A wire-to-application comparison with a kernel-bypass stack such as AMD Onload needs supported hardware and the same timestamp boundaries in both runs.</p>
+            </article>
+            <article>
+              <p class="weeks">Weeks 21–24</p>
+              <h4>Market microstructure and the limit order book</h4>
+              <p>Build a single-writer limit order book, the collection of resting buy and sell orders. Store prices as integer ticks. Implement add, cancel, and modify, with a documented rule for when a modification loses queue priority. Match the best price first and the oldest order at that price first.</p>
+              <p><strong>Done when</strong> tests cover priority, partial fills, and cancellations, and the same journal replay produces the same fills. Compare a straightforward book with a preallocated one. An order-ID index and linked price-level queues can avoid a scan during cancellation. Reuse the SBE and Aeron path and report matching-only and end-to-end distributions separately.</p>
+            </article>
+          </div>
+          <details>
+            <summary>Try a price-time priority test by hand</summary>
+            <p>Rest sell A for 4 lots at 101 ticks, then sell B for 5 lots at 101, then sell C for 3 lots at 102. Send a buy for 6 lots with a limit of 101. A fills 4 and B fills 2, both at 101. B rests with 3 lots, and C stays untouched. Cancel B and replay the input sequence to verify the same fills and final book.</p>
+            <p>Now try a buy for 10 lots at 101 against the original book. An immediate-or-cancel (IOC) order fills 9 lots and cancels 1. A fill-or-kill (FOK) order cancels all 10 because only 9 can trade at its limit. Market orders use the available prices under the venue’s rules. The bid–ask spread is the difference between the best resting buy and sell prices when both exist.</p>
+          </details>
+        </section>
+      </section>
+
+      <section class="section" id="portfolio" aria-labelledby="portfolio-title">
+        <h2 id="portfolio-title">Make the results reproducible</h2>
+        <p class="intro">A portfolio benchmark should give someone enough information to run it, interpret the tail, and ask about a real trade-off in an interview.</p>
+        <ul class="evidence">
+          <li><strong>Workload and boundary.</strong> Record the operation, input mix, arrival rate, sample count, warmup, hardware, OS, and JVM settings.</li>
+          <li><strong>Before and after.</strong> Include percentile distributions, allocation data, a relevant profile, and CPU cost at comparable load.</li>
+          <li><strong>Correctness and recovery.</strong> Include order-book fixtures, replay instructions, and the rules for queue saturation and journal durability.</li>
+        </ul>
+        <details>
+          <summary>Practice an interview walkthrough</summary>
+          <dl class="comparison">
+            <div><dt>Core Java and concurrency</dt><dd>What makes a published slot safe to read, and when can the producer reuse it? Point to the ordering test and the CPU cost of your chosen wait policy.</dd></div>
+            <div><dt>Coding and data structures</dt><dd>Show how you find and unlink an order by ID. Explain how integer ticks represent prices and what your preallocated book does when it fills.</dd></div>
+            <div><dt>Systems and JVM debugging</dt><dd>Pick a p99.9 regression. Show which profile, GC log, or scheduler evidence helped distinguish a pause from a queueing delay.</dd></div>
+            <div><dt>Architecture and recovery</dt><dd>Trace an order from decode through reply, then describe what survives a crash before or after acknowledgment. Demonstrate the replay.</dd></div>
+          </dl>
+        </details>
+      </section>
+
+      <section class="section" id="references" aria-labelledby="references-title">
+        <h2 id="references-title">References by phase</h2>
+        <ul class="references">
+          <li><strong>Measurement</strong><a href="https://github.com/openjdk/jmh">OpenJDK JMH</a> · <a href="https://github.com/HdrHistogram/HdrHistogram">HdrHistogram</a> · <a href="https://github.com/async-profiler/async-profiler">async-profiler</a> · <a href="https://docs.oracle.com/en/java/javase/25/vm/java-hotspot-virtual-machine-performance-enhancements.html">HotSpot compilation and escape analysis</a></li>
+          <li><strong>Hardware and memory</strong><a href="https://docs.kernel.org/kernel-hacking/false-sharing.html">False sharing</a> · <a href="https://openjdk.org/jeps/318">Epsilon GC</a> · <a href="https://openjdk.org/jeps/439">Generational ZGC</a> · <a href="https://openjdk.org/jeps/454">Foreign Function &amp; Memory API</a> · <a href="https://github.com/aeron-io/agrona">Agrona</a></li>
+          <li><strong>Concurrency and messaging</strong><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/VarHandle.html">VarHandle</a> · <a href="https://lmax-exchange.github.io/disruptor/user-guide/">LMAX Disruptor</a> · <a href="https://github.com/aeron-io/simple-binary-encoding">SBE</a> · <a href="https://github.com/aeron-io/Aeron/wiki/Channel-Configuration">Aeron channels</a> · <a href="https://github.com/OpenHFT/Chronicle-Queue">Chronicle Queue</a> · <a href="https://github.com/artiofix/artio">Artio</a> · <a href="https://github.com/quickfix-j/quickfixj">QuickFIX/J</a></li>
+          <li><strong>Linux and networking</strong><a href="https://man7.org/linux/man-pages/man1/perf-stat.1.html">perf stat</a> · <a href="https://man7.org/linux/man-pages/man1/taskset.1.html">taskset</a> · <a href="https://docs.kernel.org/admin-guide/kernel-parameters.html">Linux kernel parameters</a> · <a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Tuning-Onload">AMD Onload tuning</a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell footer"><a href="../">← Back to the learning directory</a></footer>
+
+  <script>
+    const controls = document.querySelector('#latency-controls');
+    const slowInput = document.querySelector('#slow');
+    const slowCount = document.querySelector('#slow-count');
+    const mean = document.querySelector('#mean');
+    const p99 = document.querySelector('#p99');
+    const p999 = document.querySelector('#p999');
+    const result = document.querySelector('#result');
+    const format = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+    const sampleCount = 1000;
+    const fastTime = 20;
+    const slowTime = 5000;
+
+    function updateLab() {
+      const slow = slowInput.valueAsNumber;
+      const fast = sampleCount - slow;
+      const p99Rank = Math.ceil(0.99 * sampleCount);
+      const p999Rank = Math.ceil(0.999 * sampleCount);
+      const p999IsFast = p999Rank <= fast;
+
+      slowCount.textContent = slow;
+      mean.textContent = format.format((fast * fastTime + slow * slowTime) / sampleCount);
+      p99.textContent = format.format(p99Rank <= fast ? fastTime : slowTime);
+      p999.textContent = format.format(p999IsFast ? fastTime : slowTime);
+      result.textContent = `${fast} fast updates fill ranks 1–${format.format(fast)}. Rank ${p999Rank} (p99.9) is a ${p999IsFast ? 'fast' : 'slow'} update.`;
+    }
+
+    slowInput.addEventListener('input', updateLab);
+    controls.addEventListener('reset', () => requestAnimationFrame(updateLab));
+    updateLab();
+    controls.hidden = false;
+  </script>
+</body>
+</html>
