@@ -3,33 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#122c26">
-  <meta name="description" content="An interactive CPU cache and branch prediction lesson for Java developers, with four trading-system labs.">
+  <meta name="theme-color" content="#101916">
+  <meta name="description" content="Trace CPU cache hits, false sharing, Java data layouts, and branch prediction in interactive labs.">
   <title>CPU Caches, Cache Lines, False Sharing &amp; Branch Prediction</title>
   <style>
     :root {
-      color-scheme: light;
-      --paper: #f6f5ed;
-      --white: #fffef8;
-      --ink: #16302a;
-      --muted: #4d6158;
-      --rule: #ced6c9;
-      --forest: #122c26;
-      --deep: #0e231e;
-      --lime: #def78f;
-      --green: #dcebc9;
-      --green-ink: #285225;
-      --red: #f8ddd3;
-      --red-ink: #8f3726;
-      --blue: #deebef;
-      --blue-ink: #284f61;
+      color-scheme: dark;
+      --canvas: #0e1714;
+      --surface: #16231e;
+      --inset: #101b17;
+      --raised: #203129;
+      --ink: #eef5ee;
+      --muted: #afc2b6;
+      --rule: #344b40;
+      --control: #668476;
+      --accent: #def79a;
+      --on-accent: #172315;
+      --focus: #94dbff;
+      --green: #203c2b;
+      --green-ink: #bceaa9;
+      --green-rule: #547b5e;
+      --red: #462925;
+      --red-ink: #ffc1b3;
+      --red-rule: #a8685d;
+      --blue: #1e3643;
+      --blue-ink: #b2dceb;
+      --blue-rule: #5b8798;
+      --payload: #9bc981;
+      --overhead: #81a8b8;
       --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
     a { color: inherit; text-underline-offset: .2em; }
-    :focus-visible { outline: 3px solid #236ac1; outline-offset: 4px; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    ::selection { background: var(--accent); color: var(--on-accent); }
     button, input { font: inherit; }
     button { cursor: pointer; }
     button:disabled { cursor: default; opacity: .54; }
@@ -37,53 +46,52 @@
     h2, h3 { line-height: 1.12; letter-spacing: -.03em; }
     code { font: .91em var(--mono); overflow-wrap: anywhere; }
     .wrap { width: min(100% - 3rem, 73rem); margin-inline: auto; }
-    .skip { position: fixed; z-index: 10; top: .5rem; left: .5rem; padding: .6rem 1rem; background: white; transform: translateY(-150%); }
+    .skip { position: fixed; z-index: 10; top: .5rem; left: .5rem; padding: .6rem 1rem; background: var(--accent); color: var(--on-accent); transform: translateY(-150%); }
     .skip:focus { transform: none; }
-    .site-bar { background: var(--white); border-bottom: 1px solid var(--rule); }
+    .site-bar { background: var(--surface); border-bottom: 1px solid var(--rule); }
     .site-bar nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .85rem; min-height: 3.65rem; padding-block: .4rem; font-size: .83rem; }
     .brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 800; text-decoration: none; }
-    .brand-icon { width: 1.05rem; height: 1.05rem; border: 1px solid var(--ink); display: grid; place-items: center; transform: rotate(-8deg); }
-    .brand-icon::after { content: ""; width: .48rem; height: .48rem; background: var(--ink); }
+    .brand-icon { width: 1.05rem; height: 1.05rem; border: 1px solid var(--accent); display: grid; place-items: center; transform: rotate(-8deg); }
+    .brand-icon::after { content: ""; width: .48rem; height: .48rem; background: var(--accent); }
     .crumb, .muted { color: var(--muted); }
-    .hero { background: var(--forest); color: var(--white); }
+    .hero { background: radial-gradient(ellipse at 78% 0%, #243c2b, transparent 72%), var(--canvas); color: var(--ink); }
     .hero-inner { display: grid; grid-template-columns: 1.28fr 1fr; gap: clamp(2rem, 5vw, 5rem); align-items: center; padding-block: clamp(3rem, 6.2vw, 6rem); }
     .eyebrow, .label { font: 700 .72rem/1.35 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
-    .hero .eyebrow { color: var(--lime); margin-bottom: 1.15rem; }
+    .hero .eyebrow { color: var(--accent); margin-bottom: 1.15rem; }
     h1 { max-width: 13ch; font-size: clamp(2.65rem, 5.45vw, 5.25rem); line-height: .99; letter-spacing: -.065em; }
-    h1 span { display: block; color: var(--lime); }
-    .hero .lead { color: #e1eae0; margin-top: 1.35rem; max-width: 48ch; font-size: clamp(1rem, 1.6vw, 1.18rem); }
-    .hero .prereq { color: #bdcec1; margin-top: .75rem; font-size: .86rem; }
-    .hero a:focus-visible { outline-color: var(--lime); }
-    .hero-cta { background: var(--lime); color: var(--forest); display: inline-flex; gap: .8rem; align-items: center; margin-top: 1.45rem; padding: .62rem .95rem; font-weight: 780; font-size: .9rem; border-radius: .35rem; text-decoration: none; }
-    .hero-cta:hover { background: white; }
-    .chip { background-color: var(--deep); background-image: linear-gradient(#233a34 1px, transparent 1px), linear-gradient(90deg, #233a34 1px, transparent 1px); background-size: 23px 23px; padding: clamp(.85rem, 2.2vw, 1.6rem); border: 1px solid #567065; border-radius: .85rem; }
-    .chip .label { color: #c7d8ca; margin-bottom: .85rem; }
+    h1 span { display: block; color: var(--accent); }
+    .hero .lead { margin-top: 1.35rem; max-width: 48ch; font-size: clamp(1rem, 1.6vw, 1.18rem); }
+    .hero .prereq { color: var(--muted); margin-top: .75rem; font-size: .86rem; }
+    .hero-cta { background: var(--accent); color: var(--on-accent); display: inline-flex; gap: .8rem; align-items: center; margin-top: 1.45rem; padding: .62rem .95rem; font-weight: 780; font-size: .9rem; border-radius: .35rem; text-decoration: none; }
+    .hero-cta:hover { background: var(--ink); }
+    .chip { background-color: var(--canvas); background-image: linear-gradient(#21312a 1px, transparent 1px), linear-gradient(90deg, #21312a 1px, transparent 1px); background-size: 23px 23px; padding: clamp(.85rem, 2.2vw, 1.6rem); border: 1px solid var(--control); border-radius: .85rem; }
+    .chip .label { color: var(--muted); margin-bottom: .85rem; }
     .chip-cores, .chip-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; text-align: center; }
-    .chip-core { padding: .6rem; border: 1px solid #82998b; border-radius: .4rem; background: #1a3730; }
+    .chip-core { padding: .6rem; border: 1px solid var(--control); border-radius: .4rem; background: var(--surface); }
     .chip-core > strong { display: block; font: 700 .77rem/1.4 var(--mono); margin-bottom: .4rem; }
-    .chip-layer { padding: .32rem .35rem; border-radius: .22rem; color: var(--forest); font: 750 clamp(.67rem, 1.2vw, .88rem)/1.4 var(--mono); }
+    .chip-layer { padding: .32rem .35rem; border: 1px solid var(--rule); border-radius: .22rem; font: 750 clamp(.67rem, 1.2vw, .88rem)/1.4 var(--mono); }
     .chip-layer + .chip-layer { margin-top: .28rem; }
-    .chip-l1 { background: var(--lime); }
-    .chip-l2 { background: #b9d6a3; }
-    .chip-l3 { background: #c3d8dd; }
-    .chip-ram { background: #e2ddd1; }
-    .chip-links span { height: .85rem; width: 1px; background: #859f91; margin-inline: auto; }
-    .chip-ram-link { height: .85rem; width: 1px; background: #859f91; margin-inline: auto; }
+    .chip-l1 { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .chip-l2 { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
+    .chip-l3 { background: var(--blue); color: var(--blue-ink); border-color: var(--blue-rule); }
+    .chip-ram { background: var(--raised); }
+    .chip-links span, .chip-ram-link { height: .85rem; width: 1px; background: var(--control); margin-inline: auto; }
     .chip-shared { text-align: center; }
-    .chip figcaption { color: #bed0c3; margin-top: .85rem; font-size: .81rem; }
-    .section-nav { position: sticky; top: 0; z-index: 3; background: var(--white); border-bottom: 1px solid var(--rule); }
+    .chip figcaption { color: var(--muted); margin-top: .85rem; font-size: .81rem; }
+    .section-nav { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--rule); }
     .section-nav .wrap { display: flex; gap: .25rem .4rem; align-items: center; flex-wrap: wrap; padding-block: .45rem; }
     .section-nav a { padding: .35rem .6rem; font-weight: 700; font-size: .82rem; text-decoration: none; border-radius: .25rem; }
     .section-nav a:first-child { margin-left: -.6rem; }
-    .section-nav a:hover { background: var(--green); text-decoration: underline; }
+    .section-nav a:hover { background: var(--raised); color: var(--accent); text-decoration: underline; }
     .lesson { padding-block: clamp(2.7rem, 6.4vw, 5rem); border-bottom: 1px solid var(--rule); scroll-margin-top: 4.5rem; }
     .section-head { display: grid; grid-template-columns: 1fr 1.03fr; gap: 1rem 2.6rem; align-items: end; margin-bottom: 1.45rem; }
     .section-head .eyebrow { color: var(--green-ink); margin-bottom: .5rem; }
     h2 { font-size: clamp(1.95rem, 4.3vw, 3.45rem); }
     h3 { font-size: 1.24rem; }
-    .section-head > p { max-width: 67ch; }
+    .section-head > p { max-width: 67ch; color: var(--muted); }
+    .section-head strong { color: var(--ink); }
     .foundation { display: grid; grid-template-columns: 1fr 1.03fr; gap: 1rem; align-items: stretch; }
-    .card, .lab { border: 1px solid var(--rule); border-radius: .8rem; background: var(--white); }
+    .card, .lab { border: 1px solid var(--rule); border-radius: .8rem; background: var(--surface); }
     .card { padding: clamp(1rem, 2.6vw, 1.6rem); }
     .card h3 { margin-bottom: .65rem; }
     .levels { display: grid; gap: .5rem; font-size: .91rem; }
@@ -92,8 +100,18 @@
     .levels dd, .stats dd { margin: 0; }
     .line-card > p { font-size: .92rem; margin-top: .7rem; }
     .byte-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .2rem; }
-    .byte-row span { display: grid; min-height: 2.45rem; place-items: center; border: 1px solid #99b886; border-radius: .22rem; background: var(--green); color: var(--green-ink); font: 750 .73rem/1 var(--mono); }
-    .line-card .byte-row span:first-child { background: var(--forest); color: var(--white); }
+    .byte-row span { display: grid; min-height: 2.45rem; place-items: center; border: 1px solid var(--green-rule); border-radius: .22rem; background: var(--green); color: var(--green-ink); font: 750 .73rem/1 var(--mono); }
+    .line-card .byte-row span:first-child { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .lookup { margin-top: 1rem; }
+    .lookup-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; padding: 0; margin: 0; list-style: none; }
+    .lookup-level { display: grid; gap: .3rem; align-content: start; min-width: 0; padding: .65rem; border: 1px solid var(--rule); border-radius: .35rem; background: var(--inset); }
+    .lookup-level b { font: 750 .9rem/1.4 var(--mono); }
+    .lookup-level small { color: var(--muted); overflow-wrap: anywhere; }
+    .lookup-state { justify-self: start; background: var(--raised); border-radius: .2rem; padding: .12rem .35rem; color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .lookup-level[data-result="miss"] .lookup-state { background: var(--red); color: var(--red-ink); }
+    .lookup-level[data-result="served"] { border-color: var(--green-rule); }
+    .lookup-level[data-result="served"] .lookup-state { background: var(--green); color: var(--green-ink); }
+    .lookup .readout { min-height: 0; }
     .lab { overflow: hidden; }
     .lab-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .85rem 1.2rem; align-items: end; padding: clamp(.85rem, 2.6vw, 1.4rem); border-bottom: 1px solid var(--rule); }
     .lab-head h3 { margin-bottom: .25rem; }
@@ -103,17 +121,17 @@
     .seg legend { margin-bottom: .3rem; padding: 0; color: var(--muted); }
     .seg label { position: relative; display: inline-flex; cursor: pointer; }
     .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .seg span, button { border: 1px solid #aab8a9; border-radius: .35rem; background: var(--white); color: var(--ink); padding: .45rem .68rem; min-height: 2.5rem; font-size: .84rem; font-weight: 700; }
+    .seg span, button { border: 1px solid var(--control); border-radius: .35rem; background: var(--inset); color: var(--ink); padding: .45rem .68rem; min-height: 2.5rem; font-size: .84rem; font-weight: 700; }
     .seg span { display: inline-flex; align-items: center; }
-    .seg input:checked + span, .primary { border-color: var(--forest); background: var(--forest); color: white; }
-    .seg input:focus-visible + span { outline: 3px solid #236ac1; outline-offset: 3px; }
-    .seg span:hover, button:not(:disabled):hover { border-color: var(--forest); box-shadow: inset 0 0 0 1px var(--forest); }
-    button.primary:not(:disabled):hover { background: #254d3e; }
+    .seg input:checked + span, button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+    .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .seg span:hover, button:not(:disabled):hover { border-color: var(--accent); }
+    button.primary:not(:disabled):hover { background: var(--ink); }
     .controls { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
     .controls label { display: flex; align-items: center; gap: .4rem; font-size: .84rem; font-weight: 680; min-height: 2.5rem; }
-    input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--forest); }
+    input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
     .stats { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .75rem; }
-    .stats > div { padding: .6rem .65rem; border-radius: .35rem; border: 1px solid var(--rule); background: var(--paper); min-width: 0; }
+    .stats > div { padding: .6rem .65rem; border-radius: .35rem; border: 1px solid var(--rule); background: var(--inset); min-width: 0; }
     .stats dt { font-size: .77rem; line-height: 1.25; color: var(--muted); }
     .stats dd { margin-top: .22rem; font: 750 clamp(1.12rem, 2.8vw, 1.65rem)/1.05 var(--mono); letter-spacing: -.05em; }
     .stats dd small { font: 600 .69rem/1.2 system-ui, sans-serif; color: var(--muted); letter-spacing: 0; }
@@ -121,34 +139,36 @@
     .lab-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; margin-top: .65rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
     .legend { display: flex; flex-wrap: wrap; gap: .3rem .85rem; color: var(--muted); font-size: .75rem; }
     .legend span { display: inline-flex; align-items: center; gap: .3rem; }
-    .swatch { display: inline-block; width: .75rem; height: .75rem; border: 1px solid #829688; border-radius: .16rem; background: var(--paper); }
-    .swatch.green { background: var(--green); }
-    .swatch.blue { background: var(--blue); }
-    .swatch.red { background: var(--red); }
+    .swatch { display: inline-block; width: .75rem; height: .75rem; border: 1px solid var(--control); border-radius: .16rem; background: var(--raised); }
+    .swatch.green { background: var(--green); border-color: var(--green-rule); }
+    .swatch.blue { background: var(--blue); border-color: var(--blue-rule); }
+    .swatch.red { background: var(--red); border-color: var(--red-rule); }
+    .bar .payload, .swatch.payload { background: var(--payload); }
+    .bar .overhead, .swatch.overhead { background: var(--overhead); }
     .after { margin-top: 1rem; }
-    details { border: 1px solid var(--rule); border-radius: .45rem; background: var(--white); }
+    details { border: 1px solid var(--rule); border-radius: .45rem; background: var(--surface); }
     details + details { margin-top: .5rem; }
     summary { cursor: pointer; padding: .75rem .95rem; font-weight: 730; }
     details p { padding: 0 .95rem .85rem; max-width: 88ch; font-size: .9rem; }
     details p + p { margin-top: -.3rem; }
-    details pre { margin: 0 .95rem .85rem; padding: .65rem .75rem; border-radius: .3rem; background: var(--paper); overflow: auto; }
+    details pre { margin: 0 .95rem .85rem; padding: .65rem .75rem; border-radius: .3rem; background: var(--inset); overflow: auto; }
     details pre code { overflow-wrap: normal; font-size: .81rem; }
     .noscript { margin: .7rem 0; padding: .7rem; background: var(--blue); border-radius: .35rem; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
     .sharing-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.4rem, .68fr) minmax(0, 1fr); gap: clamp(.25rem, 2vw, 1rem); align-items: center; }
-    .core { background: var(--paper); border: 1px solid var(--rule); border-radius: .55rem; padding: clamp(.42rem, 1.8vw, .95rem); min-width: 0; }
-    .core[data-writing="true"] { border-color: #67865b; background: #eef4df; }
+    .core { background: var(--inset); border: 1px solid var(--rule); border-radius: .55rem; padding: clamp(.42rem, 1.8vw, .95rem); min-width: 0; }
+    .core[data-writing="true"] { border-color: var(--green-rule); background: var(--green); }
     .core-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .15rem .65rem; margin-bottom: .48rem; }
     .core-title span { font-size: .73rem; color: var(--muted); }
-    .counter { border: 1px solid var(--rule); background: var(--white); border-radius: .28rem; padding: .26rem .4rem; font: 700 clamp(.64rem, 1.9vw, .93rem)/1.45 var(--mono); overflow-wrap: anywhere; }
+    .counter { border: 1px solid var(--rule); background: var(--surface); border-radius: .28rem; padding: .26rem .4rem; font: 700 clamp(.64rem, 1.9vw, .93rem)/1.45 var(--mono); overflow-wrap: anywhere; }
     .core-rows { display: grid; gap: .23rem; margin-top: .5rem; }
     .cache-state { display: flex; align-items: center; gap: .28rem; font: 700 .69rem/1.4 var(--mono); color: var(--muted); }
-    .cache-state b { padding: .15rem .3rem; border-radius: .2rem; background: #e5e7de; color: var(--ink); }
+    .cache-state b { padding: .15rem .3rem; border-radius: .2rem; background: var(--raised); color: var(--ink); }
     .cache-state[data-state="M"] b { background: var(--green); color: var(--green-ink); }
     .cache-state[data-invalidated="true"] b { background: var(--red); color: var(--red-ink); }
     .bus { text-align: center; color: var(--muted); font: 700 clamp(.52rem, 1.3vw, .73rem)/1.25 var(--mono); overflow-wrap: anywhere; }
-    .bus-track { position: relative; height: 2px; background: #a6b7aa; margin: .65rem .15rem; }
-    .bus-packet { display: none; position: absolute; top: 50%; width: 1.45rem; transform: translate(-50%, -50%); background: var(--forest); color: white; border-radius: .25rem; font: 800 1rem/1.15 system-ui, sans-serif; }
+    .bus-track { position: relative; height: 2px; background: var(--control); margin: .65rem .15rem; }
+    .bus-packet { display: none; position: absolute; top: 50%; width: 1.45rem; transform: translate(-50%, -50%); background: var(--accent); color: var(--on-accent); border-radius: .25rem; font: 800 1rem/1.15 system-ui, sans-serif; }
     .bus[data-dir="right"] .bus-packet, .bus[data-dir="left"] .bus-packet { display: block; }
     .bus[data-dir="right"] .bus-packet { left: 85%; }
     .bus[data-dir="left"] .bus-packet { left: 15%; }
@@ -159,25 +179,25 @@
     .sharing-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-top: .75rem; }
     .sharing-map[data-padded="false"] .layout-line:first-child { grid-column: 1 / -1; }
     .layout-line { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .18rem; }
-    .layout-line span { min-height: 1.45rem; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: .18rem; background: var(--paper); font: 700 clamp(.53rem, 1.4vw, .72rem)/1 var(--mono); }
+    .layout-line span { min-height: 1.45rem; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: .18rem; background: var(--inset); font: 700 clamp(.53rem, 1.4vw, .72rem)/1 var(--mono); }
     .layout-line span.bid { background: var(--green); color: var(--green-ink); }
     .layout-line span.ask { background: var(--blue); color: var(--blue-ink); }
     .layout-caption { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); }
     .memory-controls { margin-bottom: .75rem; }
     .memory-stage { display: grid; grid-template-columns: 1.3fr .8fr; align-items: start; gap: clamp(.9rem, 2.5vw, 1.6rem); }
     .ram { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .28rem; margin: .5rem 0 0; padding: 0; list-style: none; }
-    .ram li { border: 1px solid var(--rule); border-radius: .23rem; background: var(--paper); padding: .27rem .18rem; min-height: 3.25rem; text-align: center; color: var(--muted); font: 650 .62rem/1.25 var(--mono); }
-    .ram li[data-kind="hit"] { background: var(--green); color: var(--green-ink); border-color: #a5bb93; }
-    .ram li[data-kind="miss"] { background: var(--red); color: var(--red-ink); border-color: #d2a390; }
-    .ram li[data-kind="ahead"] { background: var(--blue); color: var(--blue-ink); border-style: dashed; border-color: #7392a0; }
-    .ram li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--forest); }
+    .ram li { border: 1px solid var(--rule); border-radius: .23rem; background: var(--inset); padding: .27rem .18rem; min-height: 3.25rem; text-align: center; color: var(--muted); font: 650 .62rem/1.25 var(--mono); }
+    .ram li[data-kind="hit"] { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
+    .ram li[data-kind="miss"] { background: var(--red); color: var(--red-ink); border-color: var(--red-rule); }
+    .ram li[data-kind="ahead"] { background: var(--blue); color: var(--blue-ink); border-style: dashed; border-color: var(--blue-rule); }
+    .ram li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
     .ram li.arrive { animation: arrive .35s ease-out; }
     @keyframes arrive { from { transform: scale(.91); } to { transform: scale(1); } }
-    .ram li[data-used="false"] { color: #59665b; }
+    .ram li[data-used="false"] { color: var(--muted); border-style: dotted; }
     .ram li b { display: block; font-size: clamp(.56rem, 1.15vw, .73rem); margin-top: .1rem; }
     .ram-status { display: block; min-height: 1.25em; margin-top: .1rem; }
     .ram + .legend { margin-top: .5rem; }
-    .memory-aside { padding: .8rem; border: 1px solid var(--rule); border-radius: .45rem; background: var(--paper); }
+    .memory-aside { padding: .8rem; border: 1px solid var(--rule); border-radius: .45rem; background: var(--inset); }
     .memory-aside p { font-size: .85rem; }
     .memory-aside .label { margin-bottom: .45rem; }
     .memory-aside .readout { margin-top: .45rem; min-height: 4.3em; }
@@ -187,41 +207,41 @@
     .footprint { display: grid; gap: .6rem; }
     .bar-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; font-size: .87rem; margin-bottom: .15rem; }
     .bar-label strong { font: 750 .88rem/1.25 var(--mono); }
-    .bar { height: .8rem; display: flex; background: var(--paper); overflow: hidden; border: 1px solid var(--rule); border-radius: .25rem; }
+    .bar { height: .8rem; display: flex; background: var(--inset); overflow: hidden; border: 1px solid var(--rule); border-radius: .25rem; }
     .bar span { display: block; }
-    .bar .payload { background: #82a964; }
-    .bar .overhead { background: #b7ced6; }
     .layout-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: .9rem; }
-    .layout-model { min-width: 0; border: 1px solid var(--rule); border-radius: .45rem; padding: clamp(.65rem, 2vw, .95rem); background: var(--paper); }
+    .layout-model { min-width: 0; border: 1px solid var(--rule); border-radius: .45rem; padding: clamp(.65rem, 2vw, .95rem); background: var(--inset); }
     .layout-model h4 { margin: 0 0 .5rem; font-size: .92rem; }
     .layout-model .layout-note { margin-top: .4rem; }
     .layout-model .row-label { margin-block: .4rem .15rem; }
-    .layout-model .reference-row span { background: var(--blue); color: var(--blue-ink); }
-    .layout-model .byte-row span { min-height: 1.75rem; font-size: .63rem; background: #e7e8dd; color: #405149; border-color: #b3bcae; }
-    .layout-model .byte-row .used { background: var(--green); color: var(--green-ink); border-color: #a0b78d; }
+    .layout-model .byte-row span { min-height: 1.75rem; font-size: .63rem; background: var(--raised); color: var(--muted); border-color: var(--rule); }
+    .layout-model .reference-row span { background: var(--blue); color: var(--blue-ink); border-color: var(--blue-rule); }
+    .layout-model .byte-row .used { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
     .layout-model p { font-size: .77rem; color: var(--muted); }
     .util { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; margin-top: .6rem; }
     .util strong { font: 750 1.24rem/1.2 var(--mono); }
     .util span { font-size: .77rem; }
     .price-track { display: grid; grid-template-columns: repeat(16, minmax(0,1fr)); gap: .25rem; list-style: none; padding: 0; margin: .5rem 0 .7rem; }
-    .price-track li { text-align: center; border: 1px solid var(--rule); background: var(--paper); border-radius: .23rem; padding: .3rem .05rem; font: 700 .72rem/1.2 var(--mono); }
+    .price-track li { text-align: center; border: 1px solid var(--rule); background: var(--inset); border-radius: .23rem; padding: .3rem .05rem; font: 700 .72rem/1.2 var(--mono); }
     .price-track li span { display: block; font-size: .66rem; margin-top: .12rem; }
     .price-track li[data-kind="hit"] { background: var(--green); color: var(--green-ink); }
     .price-track li[data-kind="miss"] { background: var(--red); color: var(--red-ink); }
-    .price-track li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--forest); }
+    .price-track li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
     .pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; padding: 0; margin: 0; list-style: none; }
-    .pipeline li { border: 1px solid var(--rule); padding: .45rem .35rem; border-radius: .3rem; background: var(--paper); text-align: center; }
+    .pipeline li { border: 1px solid var(--rule); padding: .45rem .35rem; border-radius: .3rem; background: var(--inset); text-align: center; }
     .pipeline b { display: block; font-size: .76rem; }
     .pipeline span { display: block; font-size: .77rem; color: var(--muted); }
-    .pipeline[data-flush="true"] .speculative { background: var(--red); color: var(--red-ink); border-color: #cb9b89; }
+    .pipeline[data-flush="true"] .speculative { background: var(--red); color: var(--red-ink); border-color: var(--red-rule); }
     .pipeline[data-flush="true"] .speculative span { color: var(--red-ink); }
     .flush { animation: flush .42s ease-out; }
-    @keyframes flush { 35% { transform: translateY(-.25rem); opacity: .42; } }
+    @keyframes flush { 35% { transform: translateY(-.25rem); } }
     .branch-stage .readout { min-height: 2.8em; }
+    .branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: .8rem; }
+    .branch-stage > .legend { margin-top: .5rem; }
     .predictor { margin-top: .8rem; }
     .predictor .label { color: var(--muted); margin-bottom: .3rem; }
-    .predictor .pipeline li[aria-current="true"] { background: var(--forest); color: var(--white); border-color: var(--forest); }
-    .predictor .pipeline li[aria-current="true"] span { color: var(--lime); }
+    .predictor .pipeline li[aria-current="true"] { background: var(--green); color: var(--green-ink); border-color: var(--accent); }
+    .predictor .pipeline li[aria-current="true"] span { color: var(--green-ink); }
     .game-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
     .game-actions .label { margin-right: .15rem; }
     .bench { margin-block: clamp(2.2rem, 5vw, 4rem); }
@@ -242,13 +262,16 @@
       .section-nav a { padding-inline: .38rem; }
       .section-nav a:first-child { margin-left: -.38rem; }
       .lesson { scroll-margin-top: 6rem; }
-      .pipeline { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .pipeline, .lookup-levels { grid-template-columns: repeat(2, minmax(0,1fr)); }
     }
     @media (max-width: 430px) {
       .layout-compare { grid-template-columns: 1fr; }
       .stats > div { padding-inline: .4rem; }
       .stats dd small { display: block; margin-top: .18rem; }
       .sharing-grid { grid-template-columns: minmax(0, 1fr) 4.1rem minmax(0, 1fr); }
+    }
+    @media (max-width: 360px) {
+      .sharing-map { grid-template-columns: minmax(0, 1fr); }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -319,15 +342,44 @@
             <div class="byte-row" aria-hidden="true"><span>0</span><span>8</span><span>16</span><span>24</span><span>32</span><span>40</span><span>48</span><span>56</span></div>
             <p>The numbers are byte offsets in one line. Say <code>prices[0]</code> starts at byte address 128, a multiple of 64. Reading it can bring bytes 128–191 into cache. <code>prices[7]</code> starts at 184 and shares that line. <code>prices[8]</code> starts at 192, in the next line.</p>
             <p>Reading neighboring values is <strong>spatial locality</strong>. Reading the same value again soon is <strong>temporal locality</strong>. The example aligns the first price to a line boundary. A real Java array has a header before its values.</p>
-            <p>A <strong>hit</strong> finds the line at the cache level being checked. A <strong>miss</strong> can be served by another level. A full cache may evict an old line to make room.</p>
+            <p>A <strong>hit</strong> finds the line at the cache level being checked. A <strong>miss</strong> sends the request farther. When a cache needs room for another line, it can <strong>evict</strong> a line it already holds.</p>
           </figure>
+        </div>
+        <div class="lab lookup">
+          <div class="lab-head">
+            <div><h3>Where does this load get its data?</h3><p>Try <code>prices[8]</code> twice. Then load <code>prices[24]</code> and predict where <code>prices[31]</code> will hit.</p></div>
+            <div class="controls" id="lookup-controls" role="group" aria-label="Load an array element" hidden>
+              <button type="button" data-load-price="0">prices[0]</button>
+              <button type="button" data-load-price="8">prices[8]</button>
+              <button type="button" data-load-price="16">prices[16]</button>
+              <button type="button" data-load-price="24">prices[24]</button>
+              <button type="button" data-load-price="31">prices[31]</button>
+              <button type="button" id="lookup-reset">Reset</button>
+            </div>
+          </div>
+          <div class="lab-body">
+            <ol class="lookup-levels" id="lookup-levels" role="list" aria-label="Cache levels and main memory">
+              <li class="lookup-level"><b>L1 data</b><span class="lookup-state" hidden></span><small>Holds A</small></li>
+              <li class="lookup-level"><b>L2</b><span class="lookup-state" hidden></span><small>Holds A, B</small></li>
+              <li class="lookup-level"><b>L3</b><span class="lookup-state" hidden></span><small>Holds A, B, C</small></li>
+              <li class="lookup-level"><b>RAM</b><span class="lookup-state" hidden></span><small>Holds A, B, C, D</small></li>
+            </ol>
+            <p class="readout" id="lookup-readout" role="status">The four lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Start with the line contents shown above.</p>
+          </div>
+        </div>
+        <div class="after">
+          <details>
+            <summary>Why can one load miss L1 and hit L2?</summary>
+            <p>At reset, line B is in L2 and absent from L1. The first read of <code>prices[8]</code> misses L1, hits L2, and fills L1 with the whole line. Reading it again hits in L1. The first read of <code>prices[24]</code> after reset reaches RAM for line D. In the model, the line comes back through all three caches, so <code>prices[31]</code> then hits in L1. The lookup labels describe the check before the fill. Each “Holds” list shows the contents after it.</p>
+            <p>This is a one-core read model, with no evictions or prefetching. Real CPUs can differ in which levels keep a copy and where a request is served. The next lab adds a second core that can have a newer copy of a line. <a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/cpu-metrics-reference.html">Intel’s cache hit and miss definitions</a></p>
+          </details>
         </div>
       </section>
 
       <section id="false-sharing" class="lesson" aria-labelledby="sharing-title">
         <header class="section-head">
           <div><p class="eyebrow">Coherence simulator</p><h2 id="sharing-title">Two counters, one cache line</h2></div>
-          <p>Core 1 records bid updates and Core 2 records ask updates. Each thread owns its counter, but a core needs write permission for the <em>whole line</em>. When independent fields share that line, alternating writes can force repeated ownership transfers. This is <strong>false sharing</strong>.</p>
+          <p>Core 1 counts bid (buy) updates and Core 2 counts ask (sell) updates. Each thread owns its counter, but a core needs write permission for the <em>whole line</em>. When independent fields share that line, alternating writes can force repeated ownership transfers. This is <strong>false sharing</strong>.</p>
         </header>
         <div class="lab">
           <div class="lab-head">
@@ -389,7 +441,7 @@
             <p>With one line, Core 1 first obtains ownership and writes (M/I). Core 2 then requests ownership. Core 1 gives up its modified copy and marks it Invalid (I/M). Core 1's next write reverses the transfer (M/I). With separate lines, Core 1 stays M on A while Core 2 stays M on B after their first writes.</p>
             <p>In this model each cold acquisition or handoff costs 4 ticks and a local write costs 1 tick. With one write per turn, the shared layout reaches 3 ÷ 12 × 100 = 25 after three writes. The padded layout reaches 3 ÷ 9 × 100 ≈ 33.3 and approaches 100 as the initial acquisitions fade. Real cores can overlap work and coherence costs vary.</p>
             <p>Now give each core four writes per turn. On a shared line, predict how many peer invalidations occur in eight writes. There is one handoff, after Core 1’s fourth write. Each core pays 4 ticks for its first write and 1 tick each for its next three, for 14 ticks total. On write nine, the shared layout pays for another handoff. In the padded layout, Core 1 still owns its line.</p>
-            <p>MESI stands for Modified (dirty, sole valid cache copy), Exclusive (clean, sole valid cache copy), Shared (clean and possibly cached by peers), and Invalid. The cold, write-only trace shows M and I. The newer data can come from the old owner via the coherence interconnect. <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/fast-core-to-core-communications.html">Intel’s coherence overview</a></p>
+            <p>MESI stands for Modified (dirty, sole valid cache copy), Exclusive (clean, sole valid cache copy), Shared (clean and possibly cached by peers), and Invalid. The cold, write-only trace shows M and I. When Core 2 gets the line, the data includes Core 1’s latest bid count and the ask count Core 2 is about to change. The newer copy can come from the old owner via the coherence interconnect. <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/fast-core-to-core-communications.html">Intel’s coherence overview</a></p>
           </details>
           <details>
             <summary>Pad the counters in Java</summary>
@@ -428,7 +480,7 @@ final class Counters {
             </div>
             <div class="memory-stage">
               <div>
-                <p class="label">RAM block addresses · low to high</p>
+                <p class="label">RAM block numbers · low to high</p>
                 <ol id="ram" class="ram" role="list" aria-label="64-byte RAM blocks">
                   <li>00<b>0–7</b></li><li>01<b>8–15</b></li><li>02<b>16–23</b></li><li>03<b>24–31</b></li>
                 </ol>
@@ -453,7 +505,7 @@ final class Counters {
         <div class="after">
           <details>
             <summary>Check the cache trace by hand</summary>
-            <p><strong>Primitive array.</strong> <code>prices[0]</code> misses and brings in prices 0–7. Prices 1–7 hit in that line. <code>prices[8]</code> misses on the next line. The consecutive line requests trigger <strong>hardware prefetching</strong>, which fetches block 02 before the program asks for it. The first probe of block 02 hits, and the stream fetches block 03 ahead too. The scan has 30 hits and 2 demand misses. Turn prefetch off for 28 hits and 4 demand misses. Both runs fetch four lines overall.</p>
+            <p><strong>Primitive array.</strong> <code>prices[0]</code> misses and brings in prices 0–7. Prices 1–7 hit in that line. <code>prices[8]</code> misses on the next line. The consecutive line requests trigger <strong>hardware prefetching</strong>, which fetches block 02 before the program asks for it. The first probe of block 02 hits, and the stream fetches block 03 ahead too. The scan has 30 hits and 2 <strong>demand misses</strong>, where the program asks for a line the model cache lacks. Turn prefetch off for 28 hits and 4 demand misses. Both runs fetch four lines overall.</p>
             <p><strong>ArrayList.</strong> Blocks 00 and 01 each hold 16 four-byte references in this aligned model. Two reference probes miss and 30 hit, while all 32 price probes miss on scattered <code>Order</code> lines. A core can calculate the next reference slot directly from its index.</p>
             <p><strong>LinkedList.</strong> The node and its order share a line in this model, giving 32 node misses and 32 price hits. Compare the two object layouts. Even with fewer misses here, the linked walk has to read the current node to learn the next node’s address. This dependency is called <strong>pointer chasing</strong>. Hit count alone cannot tell you which scan completes faster.</p>
             <p>The lab starts with an empty cache, keeps every fetched line, and models prefetch only for the primitive stream. It omits headers from the map to make line boundaries easy to see. Real JVM allocations can put a node and its order on different lines or cluster several orders together. <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/ArrayList.java">OpenJDK ArrayList</a> · <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/LinkedList.java">OpenJDK LinkedList</a> · <a href="https://cdrdv2-public.intel.com/814198/248966-Optimization-Reference-Manual-V1-049.pdf">Intel optimization manual, §9.2</a></p>
@@ -464,7 +516,7 @@ final class Counters {
       <section id="order-book" class="lesson" aria-labelledby="book-title">
         <header class="section-head">
           <div><p class="eyebrow">Trading-system example</p><h2 id="book-title">Lay out 10,000 price levels</h2></div>
-          <p>A trading engine scans one side of an order book. Each level holds a price in ticks and the total size at that price in lots. Counting levels above a price needs only prices. Summing <code>price × size</code> across all levels needs both fields.</p>
+          <p>A trading engine scans one side of an order book. Each level holds a price in ticks (minimum price increments) and a total size in lots (units of quantity). Counting levels at or above a threshold needs only prices. Summing <code>price × size</code> across all levels needs both fields.</p>
         </header>
         <div class="lab">
           <div class="lab-head">
@@ -488,7 +540,7 @@ final class Counters {
                 <div class="bar-label"><span>SoA · two <code>long[]</code> arrays</span><strong>160,032 B</strong></div>
                 <div class="bar" aria-hidden="true"><span class="payload" style="width:44.4425%"></span><span class="overhead" style="width:.0089%"></span></div>
               </div>
-              <div class="legend"><span><i class="swatch" style="background:#82a964" aria-hidden="true"></i>160,000 B of price and size data</span><span><i class="swatch" style="background:#b7ced6" aria-hidden="true"></i>Headers, alignment, references</span></div>
+              <div class="legend"><span><i class="swatch payload" aria-hidden="true"></i>160,000 B of price and size data</span><span><i class="swatch overhead" aria-hidden="true"></i>Headers, alignment, references</span></div>
             </div>
             <div class="layout-compare">
               <div class="layout-model">
@@ -541,7 +593,7 @@ static long total(long[] prices, long[] sizes) {
     }
     return sum;
 }</code></pre>
-            <p>For 3 lots at 100 ticks and 5 lots at 101 ticks, both layouts give <strong>805 tick-lots</strong>. The object layout keeps the two fields together when you inspect or update one level. With parallel arrays, inserts, removals, and reordering must keep both fields at the same index. Compare the layout against the mix of scans and updates your engine actually does.</p>
+            <p>For 3 lots at 100 ticks and 5 lots at 101 ticks, both layouts give <strong>805 tick-lots</strong>. Each <code>Order</code> record bundles one price level, so callers can pass the two fields around together. With parallel arrays, inserts, removals, and reordering must keep both fields at the same index. Compare the layout against the mix of scans and updates your engine actually does.</p>
           </details>
         </div>
       </section>
@@ -549,7 +601,7 @@ static long total(long[] prices, long[] sizes) {
       <section id="branch-prediction" class="lesson" aria-labelledby="branch-title">
         <header class="section-head">
           <div><p class="eyebrow">Branch prediction game</p><h2 id="branch-title">Guess which prices pass</h2></div>
-          <p>A price filter keeps a level when <code>price &gt;= 100</code>. If the compiled code has a branch, the CPU must choose whether to run the “keep” instructions or skip them. A <strong>pipeline</strong> overlaps work on several instructions, so the CPU guesses which path to start before it knows the answer. A wrong guess discards the unfinished work from that path and restarts on the correct one.</p>
+          <p>A price filter keeps a level when <code>price &gt;= 100</code>. If the compiled code has a branch, the CPU must choose whether to run the “keep” instructions or skip them. A <strong>pipeline</strong> overlaps work on several instructions, so the CPU guesses which path to start before it knows the answer. A wrong guess discards the work from that path and restarts on the correct one.</p>
         </header>
         <div class="lab">
           <div class="lab-head">
@@ -561,6 +613,14 @@ static long total(long[] prices, long[] sizes) {
             </fieldset>
           </div>
           <div class="lab-body branch-stage">
+            <div class="branch-actions" id="branch-actions" hidden>
+              <div class="game-actions" id="game-controls" role="group" aria-label="Your prediction">
+                <span class="label">Your guess</span>
+                <button class="primary" type="button" id="guess-keep">Keep</button>
+                <button class="primary" type="button" id="guess-reject">Reject</button>
+              </div>
+              <div class="controls"><button type="button" id="branch-run">Run CPU</button><button type="button" id="branch-step">Step CPU</button><button type="button" id="branch-reset">Reset</button></div>
+            </div>
             <p class="label" id="branch-progress">Next price · 1 of 16</p>
             <ol class="price-track" id="price-track" role="list" aria-label="Price filter outcomes"></ol>
             <ol class="pipeline" id="pipeline" role="list" aria-label="Pipeline trace">
@@ -584,15 +644,7 @@ static long total(long[] prices, long[] sizes) {
               <div><dt>Your correct guesses</dt><dd id="game-score">—</dd></div>
             </dl>
             <p class="readout" id="branch-readout">The toy CPU starts at strongly reject. A guess reveals the current price and lets both predictions be scored.</p>
-            <div class="lab-footer">
-              <div class="game-actions" id="game-controls" hidden>
-                <span class="label">Your guess</span>
-                <button class="primary" type="button" id="guess-keep">Keep</button>
-                <button class="primary" type="button" id="guess-reject">Reject</button>
-              </div>
-              <div class="controls" id="branch-controls" hidden><button type="button" id="branch-run">Run CPU</button><button type="button" id="branch-step">Step CPU</button><button type="button" id="branch-reset">Reset</button></div>
-              <div class="legend"><span>✓ CPU correct</span><span>× Pipeline flushed</span></div>
-            </div>
+            <div class="legend"><span>✓ CPU correct</span><span>× Pipeline flushed</span></div>
             <p class="sr-only" role="status" id="branch-announcement"></p>
           </div>
         </div>
@@ -616,7 +668,7 @@ static long total(long[] prices, long[] sizes) {
       </section>
       <footer class="bench">
         <h2>Take the model to a benchmark</h2>
-        <p>Keep the workload fixed and change one thing at a time. Measure the Java code after warm-up.</p>
+        <p>A data cache miss, a cache-line handoff, and a branch misprediction can each stall a hot loop for different reasons. Keep the workload fixed, change one thing at a time, and measure the Java code after warm-up.</p>
         <ul>
           <li>For the counters, verify field layout and run on separate physical cores. Where supported, <code>perf c2c</code> can help locate contended cache lines.</li>
           <li>For the order book, allocate both layouts before timing, scan the same prices and sizes, and return the result from the benchmark. Try sizes that fit in cache and sizes that exceed it.</li>
@@ -635,6 +687,62 @@ static long total(long[] prices, long[] sizes) {
     const write = (id, value) => { byId(id).textContent = value; };
     const selected = (group) => document.querySelector('input[name="' + group + '"]:checked').value;
     const format = new Intl.NumberFormat("en-US");
+
+    {
+      const lookup = byId("lookup-levels");
+      const levels = [...lookup.children].map((tile) => ({
+        tile,
+        name: tile.querySelector("b").textContent,
+        state: tile.querySelector(".lookup-state"),
+        contents: tile.querySelector("small")
+      }));
+      let linesByLevel;
+
+      function render(source = -1) {
+        levels.forEach(({ tile, state, contents }, index) => {
+          state.hidden = source === -1;
+          tile.dataset.result = "";
+          if (index < source) {
+            tile.dataset.result = "miss";
+            state.textContent = "Miss → filled";
+          } else if (index === source) {
+            tile.dataset.result = "served";
+            state.textContent = index === levels.length - 1 ? "Read from RAM" : "Hit";
+          } else {
+            state.textContent = "Skipped";
+          }
+          contents.textContent = "Holds " + [...linesByLevel[index]].sort().join(", ");
+        });
+      }
+
+      function reset() {
+        linesByLevel = ["A", "AB", "ABC", "ABCD"].map((lines) => new Set(lines));
+        render();
+        write("lookup-readout", "The four lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Start with the line contents shown above.");
+      }
+
+      function loadPrice(index) {
+        const lineIndex = Math.floor(index / 8);
+        const line = "ABCD"[lineIndex];
+        const source = linesByLevel.findIndex((lines) => lines.has(line));
+        const address = 128 + 8 * index;
+        const start = 128 + 64 * lineIndex;
+
+        for (let level = 0; level < source; level++) linesByLevel[level].add(line);
+        render(source);
+        const misses = levels.slice(0, source).map(({ name }) => name).join(", ");
+        const result = source === 0 ? "L1 already holds it." :
+          "Miss at " + misses + ". " + levels[source].name + " supplies the line and L1 now holds a copy.";
+        write("lookup-readout", "prices[" + index + "] starts at byte " + address + " in line " +
+          line + " (bytes " + start + "–" + (start + 63) + "). " + result);
+      }
+
+      byId("lookup-controls").querySelectorAll("[data-load-price]").forEach((button) => {
+        button.addEventListener("click", () => loadPrice(Number(button.dataset.loadPrice)));
+      });
+      byId("lookup-reset").addEventListener("click", reset);
+      reset();
+    }
 
     function animate(element, className) {
       element.className = element.className.replace(/\b(fly-left|fly-right|arrive|flush)\b/g, "").trim();
@@ -749,6 +857,8 @@ static long total(long[] prices, long[] sizes) {
         const handoff = previous !== -1 && previous !== writer;
         const cost = previous === writer ? 1 : 4;
         const direction = handoff ? (writer === 0 ? "left" : "right") : "none";
+        const carried = handoff ? " The 64-byte line carries bidCounter=" + format.format(counts[0]) +
+          " and askCounter=" + format.format(counts[1]) + " before this write." : "";
         owners[lineIndex] = writer;
         counts[writer]++;
         writes++;
@@ -768,7 +878,7 @@ static long total(long[] prices, long[] sizes) {
         let detail = "It already owns line " + line + " in M.";
         if (handoff) detail = "It requests line " + line + ". Core " + (previous + 1) + " changes M → I and the writer gets M.";
         if (previous === -1) detail = "It acquires line " + line + " and changes I → M.";
-        write("sharing-readout", action + detail + " +" + cost + " model " + (cost === 1 ? "tick." : "ticks."));
+        write("sharing-readout", action + detail + " +" + cost + " model " + (cost === 1 ? "tick." : "ticks.") + carried);
         renderCoreStates(writer, handoff ? previous : -1, lineIndex);
         renderMetrics();
       }
@@ -1067,8 +1177,8 @@ static long total(long[] prices, long[] sizes) {
       reset();
     }
 
-    ["sharing-mode", "sharing-controls", "memory-mode", "memory-controls", "book-controls", "branch-mode",
-      "predictor", "game-controls", "branch-controls"].forEach((id) => { byId(id).hidden = false; });
+    ["lookup-controls", "sharing-mode", "sharing-controls", "memory-mode", "memory-controls", "book-controls", "branch-mode",
+      "predictor", "branch-actions"].forEach((id) => { byId(id).hidden = false; });
   </script>
 </body>
 </html>
