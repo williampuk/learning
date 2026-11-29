@@ -157,7 +157,7 @@
           <div class="modules">
             <article>
               <p class="weeks">Weeks 5–7</p>
-              <h4>CPU caches, false sharing, and branch prediction</h4>
+              <h4><a href="./cpu-caches/">CPU Caches, Cache Lines, False Sharing &amp; Branch Prediction</a></h4>
               <p>Have two threads update separate <code>volatile long</code> counters on different cores. Compare counters on one cache line, often 64 bytes, with counters padded onto separate lines. <strong>False sharing</strong> occurs when writes to independent counters make cores exchange ownership of their shared line.</p>
               <div class="cache-example" aria-label="Shared versus separate cache lines">
                 <div><span>One line</span><code>[ A · B ]</code></div>
