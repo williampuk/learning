@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn to measure tail latency, spot coordinated omission, and write a JVM microbenchmark with JMH.">
+  <title>Tail Latency, Coordinated Omission &amp; JMH</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101520;
+      --panel: #181f2d;
+      --well: #101722;
+      --line: #3a495e;
+      --ink: #edf2fa;
+      --muted: #b8c6d8;
+      --lime: #cef18c;
+      --cyan: #8fdbff;
+      --amber: #ffd089;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-family: system-ui, sans-serif;
+      line-height: 1.6;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; color: var(--ink); background: var(--bg); }
+    p, h1, h2, h3, ol, ul, dl, dd, figure { margin: 0; }
+    h1, h2, h3 { line-height: 1.12; }
+    a { color: var(--cyan); text-underline-offset: .22em; }
+    a:hover { color: var(--lime); }
+    :focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+    .shell { width: min(71rem, calc(100% - 2rem)); margin-inline: auto; }
+    .skip { position: absolute; z-index: 1; top: .5rem; left: .5rem; padding: .5rem; background: var(--well); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .top { border-bottom: 1px solid var(--line); background: #0c111a; }
+    .top a, .jump a, footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .top a { min-height: 3.4rem; }
+    .hero { padding-block: clamp(2.4rem, 6vw, 5rem); border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 84% 0%, #263e4e, transparent 68%); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 2rem; align-items: end; }
+    .kicker { color: var(--lime); font: 650 .76rem/1.5 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    h1 { margin: .6rem 0 1rem; font-size: clamp(2.45rem, 6.1vw, 5.2rem); letter-spacing: -.062em; line-height: 1.01; }
+    h1 span { color: var(--lime); }
+    .hero p:not(.kicker) { max-width: 58ch; }
+    .prereq { margin-top: .8rem; color: var(--muted); font-size: .92rem; }
+    .hero-stats { padding: 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--well); }
+    .hero-stats figcaption { color: var(--muted); font-size: .86rem; }
+    .hero-stats dl { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .55rem; }
+    .hero-stats dl div + div { border-left: 1px solid var(--line); padding-left: .65rem; }
+    .hero-stats dd { color: var(--lime); font: 650 clamp(1.05rem, 3vw, 1.55rem)/1.55 var(--mono); white-space: nowrap; }
+    .jump { display: flex; flex-wrap: wrap; gap: 0 1.5rem; border-bottom: 1px solid var(--line); font-size: .92rem; }
+    section { padding-block: clamp(2.4rem, 6vw, 4.25rem); border-bottom: 1px solid var(--line); }
+    h2 { margin-bottom: .7rem; font-size: clamp(1.9rem, 4vw, 3.15rem); letter-spacing: -.046em; }
+    h3 { font-size: clamp(1.1rem, 2vw, 1.35rem); letter-spacing: -.017em; }
+    .lede, .note, section > p { max-width: 78ch; }
+    .lede, .note, .muted, figcaption { color: var(--muted); }
+    section > p + p { margin-top: .7rem; }
+    .note { margin-top: 1rem; padding-left: .85rem; border-left: 2px solid var(--lime); }
+    .panel { margin-top: 1.25rem; padding: clamp(.85rem, 2.7vw, 1.55rem); border: 1px solid var(--line); border-radius: .9rem; background: var(--panel); }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(.8rem, 2vw, 1.3rem); }
+    .well { min-width: 0; padding: clamp(.7rem, 2vw, 1rem); border: 1px solid var(--line); border-radius: .65rem; background: var(--well); }
+    button, input { font: inherit; }
+    button { min-height: 2.75rem; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: #243246; color: var(--ink); cursor: pointer; }
+    button:hover { border-color: var(--cyan); }
+    button:disabled { opacity: .48; cursor: default; }
+    button.primary { border-color: var(--lime); background: var(--lime); color: #111a0c; font-weight: 700; }
+    input { accent-color: var(--lime); }
+    input[type="range"] { display: block; width: 100%; min-height: 2.75rem; margin: 0; }
+    input[type="range"]:focus-visible { outline-offset: 0; }
+    label { cursor: pointer; }
+    fieldset { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+    legend, .control-label { margin-bottom: .35rem; font-weight: 700; }
+    .option { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; min-height: 2.75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--well); font-size: .9rem; }
+    .option:has(:checked) { border-color: var(--lime); }
+    .option input { flex: none; width: 1rem; height: 1rem; margin: 0; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .7rem; }
+    .label-row, .scale, .heading-row { display: flex; justify-content: space-between; align-items: center; gap: .65rem; }
+    .scale { color: var(--muted); font: .75rem/1.3 var(--mono); }
+    .scale span:first-child, .scale span:last-child { white-space: nowrap; }
+    .scale span:nth-child(2) { text-align: center; }
+    .jam-track { position: relative; height: .28rem; margin-block: .1rem .35rem; border-radius: .5rem; background: var(--line); }
+    .jam-track span { position: absolute; inset: 0 auto 0 13.333%; width: 33.333%; background: var(--amber); }
+    .airport-body { margin-top: 1.1rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-top: .7rem; color: var(--muted); font-size: .8rem; }
+    .legend span::before { display: inline-block; width: .62rem; height: .62rem; margin-right: .32rem; border: 1px solid #647790; border-radius: .15rem; content: ""; }
+    .legend .done::before { background: var(--cyan); }
+    .legend .waiting::before { background: var(--amber); }
+    .passengers { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; margin-top: .8rem; }
+    .passengers span { aspect-ratio: 1; border: 1px solid #647790; border-radius: .19rem; }
+    .passengers [data-state="done"] { border-color: var(--cyan); background: var(--cyan); }
+    .passengers [data-state="waiting"] { border-color: var(--amber); background: var(--amber); }
+    .counts { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-top: .6rem; color: var(--muted); font-size: .85rem; }
+    .counts b { color: var(--ink); font-family: var(--mono); }
+    .status { margin-top: .7rem; color: var(--muted); font-size: .88rem; }
+    output, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    output { color: var(--lime); white-space: nowrap; }
+    .bars { display: grid; gap: .72rem; margin-block: .75rem .5rem; }
+    .bar { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); align-items: center; gap: .5rem; }
+    .bar dt { color: var(--muted); font: .8rem/1.4 var(--mono); }
+    .bar dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+    .track { height: .65rem; border-radius: .25rem; background: #344154; }
+    .track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--cyan); }
+    .bar.tail .track span { background: var(--lime); }
+    .bar .num { min-width: 7ch; text-align: right; font-size: .86rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: .7rem; font-size: .9rem; }
+    th, td { padding: .48rem .4rem; border-bottom: 1px solid var(--line); text-align: left; }
+    th { font-weight: 650; }
+    td { color: var(--muted); }
+    caption { text-align: left; color: var(--muted); font-size: .84rem; }
+    details { margin-top: .9rem; }
+    summary { width: fit-content; padding-block: .42rem; color: var(--cyan); font-weight: 700; cursor: pointer; }
+    details p { margin-top: .35rem; color: var(--muted); }
+    code { font: .91em/1.5 var(--mono); overflow-wrap: anywhere; }
+    pre { max-width: 100%; margin: .6rem 0 0; padding: .8rem; overflow: auto; border: 1px solid var(--line); border-radius: .45rem; background: #0b111a; tab-size: 4; }
+    pre code { font: .82rem/1.55 var(--mono); overflow-wrap: normal; }
+    .code-line { display: block; color: var(--muted); white-space: pre; }
+    .code-line.is-active { color: var(--ink); background: #284058; }
+    .code-line.is-eliminated { color: var(--amber); text-decoration: line-through; }
+    .step-controls { display: flex; flex-wrap: wrap; gap: .45rem; margin: .85rem 0; }
+    .step-controls [aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+    .step-explanation { margin: 0 0 .95rem; min-height: 3.2em; color: var(--muted); }
+    .lane-result { margin-top: .65rem; color: var(--lime); font: .82rem/1.55 var(--mono); }
+    .lane-result.bad { color: var(--amber); }
+    .fx-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; margin-top: .8rem; align-items: start; }
+    .fx-grid:has(figure[hidden]) { grid-template-columns: minmax(0, 1fr); }
+    #fx-chart { display: block; width: 100%; height: 16rem; }
+    .fx-stats { display: grid; gap: .4rem; }
+    .fx-stats div { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
+    .fx-stats dt { color: var(--muted); font-size: .87rem; }
+    .fx-stats dd { color: var(--lime); text-align: right; font-family: var(--mono); }
+    .chart-key { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .55rem 0 0; list-style: none; font-size: .82rem; }
+    .chart-key li { display: flex; align-items: center; gap: .35rem; }
+    .chart-key li::before { width: .85rem; border-top: 2px solid var(--lime); content: ""; }
+    .chart-key .worker::before { border-top: 2px dashed var(--cyan); }
+    .chart-key .deadline::before { border-top: 2px dashed var(--amber); }
+    .lab-task { margin-top: .9rem; color: var(--muted); }
+    .lab-task strong { color: var(--ink); }
+    #airport-live .lab-task { margin-bottom: .7rem; }
+    .checklist { max-width: 78ch; margin-top: .7rem; padding-left: 1.25rem; color: var(--muted); }
+    .checklist li + li { margin-top: .35rem; }
+    .quiz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; padding: 0; margin-block: 1rem 1.4rem; list-style: none; }
+    .quiz pre { margin-bottom: .45rem; }
+    .files > details { margin-top: .55rem; padding: .4rem .75rem .65rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--well); }
+    .files summary code { color: inherit; }
+    .copy-status { margin-left: .45rem; color: var(--muted); font-size: .84rem; }
+    .sources { margin-top: 1.15rem; color: var(--muted); font-size: .9rem; }
+    footer { padding-block: 1.2rem 2rem; }
+    @media (max-width: 760px) {
+      .hero-grid, .fx-grid, .airport-body, .quiz { grid-template-columns: minmax(0, 1fr); }
+      .hero-grid { gap: 1.3rem; }
+      .hero-stats { max-width: 24rem; }
+    }
+    @media (max-width: 530px) {
+      .split { grid-template-columns: minmax(0, 1fr); }
+      .passengers { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
+      .step-controls button { flex: 1 0 42%; }
+      #fx-chart { height: 13.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top"><div class="shell"><a href="../#measurement">← Low-latency Java roadmap</a></div></header>
+  <main id="main">
+    <header class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <p class="kicker">Weeks 1–2 · Measure and profile</p>
+          <h1><span>Tail Latency,</span><br>Coordinated Omission &amp; JMH</h1>
+          <p>How can a pricing service look fast while hundreds of quotes miss their deadline? Learn where to start the clock, how to read the slow end of a distribution, and how to benchmark a small Java operation.</p>
+          <p class="prereq">You should be comfortable reading Java methods and running a Maven build. No performance or trading background is assumed. One second is 1,000 milliseconds (ms). One millisecond is 1,000 microseconds (µs), and one microsecond is 1,000 nanoseconds (ns).</p>
+        </div>
+        <figure class="hero-stats">
+          <figcaption>Same simulated minute of FX quotes</figcaption>
+          <dl>
+            <div><dt>p50</dt><dd>10 µs</dd></div>
+            <div><dt>p99.99</dt><dd>14.615 ms</dd></div>
+          </dl>
+        </figure>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="jump" aria-label="On this page">
+        <a href="#airport">Airport queue</a>
+        <a href="#jmh">JMH walkthrough</a>
+        <a href="#fx">FX pricing lab</a>
+        <a href="#practice">Quiz &amp; Java exercise</a>
+      </nav>
+
+      <section id="airport" aria-labelledby="airport-title">
+        <h2 id="airport-title">A five-second jam at airport security</h2>
+        <p class="lede">Latency is the time from joining the line to clearing security. A mean spreads a delay across everyone. With 99 scans at 20 ms and one at 5,020 ms, the mean is 70 ms, even though one passenger waits over five seconds. The <strong>tail</strong> is the slow end of the distribution.</p>
+        <p>To find a percentile, sort times from fastest to slowest and round up to the requested rank. Here <strong>p50</strong> is the 50th time out of 100 and <strong>p99</strong> is the 99th. At <strong>p99.99</strong>, 99.99 rounds up to rank 100, the maximum. Among 10,000 samples, p99.99 leaves one rank above it. Use more samples and repeat the run to learn how stable that part of the tail is.</p>
+
+        <div class="panel" id="airport-panel">
+          <h3>Airport Security Queue</h3>
+          <p class="muted">One scanner takes 20 ms per passenger. Plan for 100 passengers, one every 100 ms. The scanner is jammed from 2 to 7 seconds.</p>
+          <div id="airport-live" hidden>
+            <p class="lab-task"><strong>Jump into the jam</strong> and switch arrival models. Predict when the first slow measurement will appear, then jump to the first clearances.</p>
+            <fieldset>
+              <legend>Arrival model</legend>
+              <div class="split">
+                <label class="option"><input type="radio" name="loop" value="closed"> Closed-loop · Next arrival waits for clearance</label>
+                <label class="option"><input type="radio" name="loop" value="open" checked> Open-loop · Arrivals keep their schedule</label>
+              </div>
+            </fieldset>
+            <div class="label-row"><label class="control-label" for="airport-time">Simulation time</label><output id="airport-clock" aria-live="off">15.00 s</output></div>
+            <input type="range" id="airport-time" min="0" max="15000" step="20" value="15000">
+            <div class="jam-track" aria-hidden="true"><span></span></div>
+            <div class="scale"><span>0 s</span><span>Jam 2–7 s</span><span>15 s</span></div>
+            <div class="controls">
+              <button class="primary" type="button" id="airport-play">Replay at 2×</button>
+              <button type="button" id="airport-reset">Reset timeline</button>
+              <button type="button" data-airport-time="5000">Mid-jam · 5 s</button>
+              <button type="button" data-airport-time="7040">First clearances · 7.04 s</button>
+            </div>
+            <div class="split airport-body">
+              <div class="well">
+                <div class="heading-row"><h3>Passengers</h3><span class="num muted" id="scanner-state">Scanner ready</span></div>
+                <div class="passengers" id="passengers" aria-hidden="true"></div>
+                <div class="legend" aria-hidden="true"><span class="done">Cleared</span><span class="waiting">In system</span><span>Yet to arrive</span></div>
+                <div class="counts"><span><b id="airport-done">100</b> cleared</span><span><b id="airport-waiting">0</b> in system</span><span><b id="airport-remaining">0</b> yet to arrive</span></div>
+                <p class="status">Oldest passenger still in the system <span class="num" id="airport-oldest">—</span></p>
+              </div>
+              <div class="well">
+                <h3>Time from arrival to clearance</h3>
+                <p class="muted">Completed passengers only</p>
+                <dl class="bars">
+                  <div class="bar"><dt>Mean</dt><dd><span class="track" aria-hidden="true"><span id="bar-mean"></span></span><span class="num" id="airport-mean"></span></dd></div>
+                  <div class="bar"><dt>p50</dt><dd><span class="track" aria-hidden="true"><span id="bar-p50"></span></span><span class="num" id="airport-p50"></span></dd></div>
+                  <div class="bar tail"><dt>p99</dt><dd><span class="track" aria-hidden="true"><span id="bar-p99"></span></span><span class="num" id="airport-p99"></span></dd></div>
+                  <div class="bar tail"><dt>p99.99</dt><dd><span class="track" aria-hidden="true"><span id="bar-p9999"></span></span><span class="num" id="airport-p9999"></span></dd></div>
+                </dl>
+                <div class="scale" aria-hidden="true"><span>0 ms</span><span>5,020 ms</span></div>
+                <p class="status" id="airport-reading" role="status"></p>
+              </div>
+            </div>
+          </div>
+          <details id="airport-results" open>
+            <summary>Compare both timelines</summary>
+            <p><strong>At 5 s</strong>, 31 passengers are in the open-loop queue versus one in the closed loop. Both show p99 of 20 ms because the only completed scans happened before the jam. The oldest unfinished passenger has already been waiting three seconds.</p>
+            <p><strong>At 7.04 s</strong>, two slow scans have finished in the open loop. The first passenger arrives at 2.00 s and clears at 7.02 s, for 5.02 s of latency. The second arrives at 2.10 s and clears at 7.04 s, for 4.94 s. In the closed loop, the second passenger only arrives at 7.02 s and clears at 7.04 s, recording 20 ms.</p>
+            <p><strong>After all 100 clear</strong>, p99.99 selects the same maximum in both runs. p99 separates them because the open loop recorded the waits behind the first jammed passenger.</p>
+            <table>
+              <caption>Completed-run latency in milliseconds</caption>
+              <thead><tr><th scope="col">Arrivals</th><th scope="col">Mean</th><th scope="col">p50</th><th scope="col">p99</th><th scope="col">p99.99</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Closed-loop</th><td>70</td><td>20</td><td>20</td><td>5,020</td></tr>
+                <tr><th scope="row">Open-loop</th><td>1,607.6</td><td>1,020</td><td>4,940</td><td>5,020</td></tr>
+              </tbody>
+            </table>
+          </details>
+        </div>
+
+        <p class="note"><strong>Coordinated omission</strong> occurs here because the closed-loop generator slows down with the scanner. Each arrival needs the previous clearance and at least 100 ms between arrivals, so the measurements omit waits a fixed schedule would have created. The open-loop run records 63 passengers above 20 ms compared with one in the closed-loop run. A closed loop can model a client that really does wait for each response. For independently arriving traffic, measure from the intended send time and account for late sends, drops, and timeouts. <a href="https://github.com/giltene/wrk2#readme">wrk2’s worked explanation</a></p>
+      </section>
+
+      <section id="jmh" aria-labelledby="jmh-title">
+        <h2 id="jmh-title">Can the JVM delete the work you timed?</h2>
+        <p class="lede">Suppose you want to compare two implementations of a price calculation in a Spring Boot service. The OpenJDK Java Microbenchmark Harness (JMH) runs a small Java operation repeatedly so you can compare its cost. Here <code>mix</code> is a stand-in for that calculation. It computes an integer without changing any state, so the JVM’s just-in-time (JIT) compiler can remove it if the result is never used.</p>
+        <div class="panel" id="jit-panel">
+          <h3>Follow the same computation through two benchmarks</h3>
+          <div class="step-controls" id="jit-controls" aria-label="Walkthrough steps" role="group" hidden>
+            <button type="button" data-step="0" aria-pressed="true">1. Time work</button>
+            <button type="button" data-step="1" aria-pressed="false">2. Warm up</button>
+            <button type="button" data-step="2" aria-pressed="false">3. Optimize</button>
+            <button type="button" data-step="3" aria-pressed="false">4. Read scores</button>
+          </div>
+          <p class="step-explanation" id="jit-explanation" role="status">Both call <code>mix(cents)</code>. The manual loop brackets a batch with <code>System.nanoTime()</code>. JMH invokes one operation per call to the benchmark method.</p>
+          <div class="split">
+            <div class="well">
+              <h3>Naive <code>nanoTime()</code> loop</h3>
+              <pre tabindex="0"><code><span class="code-line" data-at="0 3">long start = System.nanoTime();</span><span class="code-line" data-at="0 3">for (int i = 0; i &lt; runs; i++) {</span><span class="code-line" data-at="0 2" id="discarded-line">    mix(cents); // result discarded</span><span class="code-line">}</span><span class="code-line" data-at="0 3">long elapsed = System.nanoTime() - start;</span><span class="code-line" data-at="3">double nsPerOp = (double) elapsed / runs;</span></code></pre>
+              <p class="lane-result bad" id="jit-naive">mix → unused result</p>
+            </div>
+            <div class="well">
+              <h3>OpenJDK JMH</h3>
+              <pre tabindex="0"><code><span class="code-line" data-at="1">@Warmup(iterations = 3, time = 1)</span><span class="code-line" data-at="1 3">@Measurement(iterations = 3, time = 1)</span><span class="code-line" data-at="1">@Fork(2)</span><span class="code-line">public class QuoteBench {</span><span class="code-line">    @Benchmark</span><span class="code-line">    public void mixPrice(Price input, Blackhole bh) {</span><span class="code-line" data-at="0 2">        bh.consume(mix(input.cents));</span><span class="code-line">    }</span><span class="code-line">}</span></code></pre>
+              <p class="lane-result" id="jit-jmh">mix → Blackhole consumes result</p>
+            </div>
+          </div>
+          <details id="jit-summary" open>
+            <summary>What each JMH annotation does</summary>
+            <ul class="checklist">
+              <li><code>@Benchmark</code> marks the method JMH calls repeatedly. The harness handles the timing loop.</li>
+              <li><code>@Warmup</code> runs three one-second iterations before measurement in this lab. These give frequently executed code time to compile, and their timings are excluded from the score.</li>
+              <li><code>@Measurement</code> collects three one-second iterations per process. An iteration contains many calls and contributes one timing result.</li>
+              <li><code>@Fork(2)</code> repeats the experiment in two fresh JVM processes. Each has its own warmup and compilation history.</li>
+              <li><code>@State</code> and <code>@Param</code> supply the price at runtime. JMH runs each listed price as a separate case. <code>Blackhole.consume()</code> keeps the result live. For one result, returning it from the benchmark method also works.</li>
+            </ul>
+          </details>
+        </div>
+
+        <p class="note">This lab’s JMH score is mean nanoseconds per operation. Use it to compare Java methods under the same inputs and settings. To find out whether clients meet a deadline, measure the whole request path under a representative arrival schedule. The FX lab shows what the queue contributes.</p>
+      </section>
+
+      <section id="fx" aria-labelledby="fx-title">
+        <h2 id="fx-title">What a 20 ms stall does to FX quotes</h2>
+        <p class="lede">A foreign-exchange (FX) pricing service turns each market update, or tick, into a quote. At 10,000 evenly spaced ticks per second, a tick arrives every 100 µs. One worker takes 10 µs to publish a quote and stalls once during the minute, just before starting a tick. A quote that takes <strong>more than 1 ms</strong> from scheduled arrival to publication counts as stale in this lab.</p>
+
+        <div class="panel">
+          <div id="fx-controls" hidden>
+            <div class="label-row"><label class="control-label" for="stall">Worker stall duration <span class="muted">(log scale)</span></label><output id="stall-value" for="stall" aria-live="off">20 ms</output></div>
+            <input type="range" id="stall" min="0" max="120" value="60" aria-describedby="stall-help">
+            <div class="scale" id="stall-help"><span>313 µs</span><span>10 steps doubles duration</span><span>1.28 s</span></div>
+            <div class="controls">
+              <button type="button" id="fx-double">Double stall</button>
+              <button type="button" id="fx-reset">Reset to 20 ms</button>
+            </div>
+            <p class="lab-task"><strong>Predict the miss count at twice the stall.</strong> Double it, then move the slider farther right until p99.9 changes.</p>
+          </div>
+
+          <div class="fx-grid">
+            <figure class="well" id="fx-figure" hidden>
+              <h3>HdrHistogram percentile plot</h3>
+              <canvas id="fx-chart" role="img" aria-label="Percentile plot comparing scheduled-to-publish latency and worker-only time, with a 1 ms deadline" aria-describedby="fx-chart-note"></canvas>
+              <ul class="chart-key"><li>Scheduled arrival to publish</li><li class="worker">Worker start to publish</li><li class="deadline">1 ms deadline</li></ul>
+              <figcaption id="fx-chart-note" class="status">Each vertical grid step multiplies latency by ten. Moving from p99 to p99.9 makes the share above that rank ten times smaller. The worker-only clock sees 10 µs at every percentile because the modeled stall happens before work starts. The table reports the scheduled-arrival clock.</figcaption>
+            </figure>
+            <div class="well" id="fx-summary">
+              <h3>One minute · 600,000 ticks</h3>
+              <dl class="fx-stats">
+                <div><dt>Arrive during stall</dt><dd id="fx-during">200</dd></div>
+                <div><dt>Delayed beyond 10 µs</dt><dd id="fx-delayed">223</dd></div>
+                <div><dt>Stale above 1 ms</dt><dd id="fx-stale">212 (0.0353%)</dd></div>
+              </dl>
+              <table>
+                <caption>Scheduled arrival to publish</caption>
+                <thead><tr><th scope="col">Percentile</th><th scope="col">Latency</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">p50</th><td id="fx-p50">10 µs</td></tr>
+                  <tr><th scope="row">p99</th><td id="fx-p99">10 µs</td></tr>
+                  <tr><th scope="row">p99.9</th><td id="fx-p999">10 µs</td></tr>
+                  <tr><th scope="row">p99.99</th><td id="fx-p9999">14.615 ms</td></tr>
+                  <tr><th scope="row">p99.999</th><td id="fx-p99999">19.471 ms</td></tr>
+                  <tr><th scope="row">Max</th><td id="fx-max">20.015 ms</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p class="status" id="fx-reading" role="status">A 99.99% on-time target allows 60 misses in 600,000 ticks. This run misses the target by 152 quotes.</p>
+          <details>
+            <summary>Work through the first three quotes</summary>
+            <p>Take the start of the 20 ms stall as time zero. Each tick waits until both it has arrived and the worker is free.</p>
+            <table>
+              <caption>Times in µs at the default 20 ms stall</caption>
+              <thead><tr><th scope="col">Tick</th><th scope="col">Due</th><th scope="col">Start</th><th scope="col">Publish</th><th scope="col">Elapsed</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">1</th><td>0</td><td>20,000</td><td>20,010</td><td>20,010</td></tr>
+                <tr><th scope="row">2</th><td>100</td><td>20,010</td><td>20,020</td><td>19,920</td></tr>
+                <tr><th scope="row">3</th><td>200</td><td>20,020</td><td>20,030</td><td>19,830</td></tr>
+              </tbody>
+            </table>
+            <p>For tick 2, the worker clock reads 20,020 − 20,010 = 10 µs. The tick-to-quote clock reads 20,020 − 100 = 19,920 µs. As the worker clears the backlog, each successive tick arrives 100 µs later but publishes only 10 µs later, reducing latency by 90 µs.</p>
+            <p>The first 212 quotes take more than 1,000 µs. Of these, 200 arrive during the stall and 12 arrive while the worker catches up. p99.9 can leave 600 quotes above its rank, so all 212 misses can sit above it. p99.99 leaves 60 above its rank and lands among the delayed quotes at 14,610 µs before histogram bucketing.</p>
+          </details>
+        </div>
+        <p class="note">A histogram counts measurements in buckets so it can summarize many events without storing each timing. The browser uses HdrHistogram’s three-significant-digit bucket boundaries. It displays the bucket’s upper edge, so 14,610 µs appears as 14,615 µs. The deadline count uses exact elapsed times. The simulation processes ticks in arrival order and keeps every tick. A production feed can burst, consolidate updates, or drop work. Report those outcomes and compare multiple time windows. <a href="https://github.com/HdrHistogram/HdrHistogram/tree/HdrHistogram-2.2.2">HdrHistogram precision and counts</a></p>
+      </section>
+
+      <section id="practice" aria-labelledby="practice-title">
+        <h2 id="practice-title">Spot the benchmark bug</h2>
+        <p class="lede">Predict the problem before opening each answer.</p>
+        <ol class="quiz">
+          <li class="well">
+            <h3>Where did the work go?</h3>
+            <pre tabindex="0"><code>@Benchmark
+public void compute() {
+    mix(price);
+}</code></pre>
+            <details><summary>Reveal the bug</summary><p>The pure calculation produces an unused value. JMH can time the call even if the JIT deletes the calculation. Return the result or pass it to <code>Blackhole.consume()</code>.</p></details>
+          </li>
+          <li class="well">
+            <h3>Fast for one price?</h3>
+            <pre tabindex="0"><code>@Benchmark
+public void compute(Blackhole bh) {
+    bh.consume(mix(12345));
+}</code></pre>
+            <details><summary>Reveal the bug</summary><p>The compiler may inline the pure method and compute this constant in advance. The blackhole still receives a value. Read a non-final runtime input from benchmark state. Use a representative dataset when the input distribution matters.</p></details>
+          </li>
+          <li class="well">
+            <h3>Where did the slow requests go?</h3>
+            <pre tabindex="0"><code>while (running) {
+    long start = System.nanoTime();
+    requestAndWait();
+    hist.recordValue(
+        System.nanoTime() - start);
+}</code></pre>
+            <details><summary>Reveal the bug</summary><p>Each completion gates the next send. When you want to model a feed that keeps arriving, schedule arrivals independently, time from each due time, and count drops and timeouts.</p></details>
+          </li>
+        </ol>
+
+        <h3>Run JMH and HdrHistogram locally</h3>
+        <p class="lede">Use JDK 17 or newer and Maven 3.9+. Create an empty project directory and save the three files below, creating <code>src/main/java/lesson/</code> for the Java classes. Run the commands from the project directory.</p>
+        <div class="files">
+          <details>
+            <summary><code>pom.xml</code></summary>
+            <button type="button" data-copy="pom" hidden>Copy pom.xml</button>
+            <pre tabindex="0"><code id="pom">&lt;project xmlns="http://maven.apache.org/POM/4.0.0"&gt;
+  &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+  &lt;groupId&gt;lesson&lt;/groupId&gt;
+  &lt;artifactId&gt;tail-latency-lab&lt;/artifactId&gt;
+  &lt;version&gt;1.0.0&lt;/version&gt;
+  &lt;properties&gt;
+    &lt;maven.compiler.release&gt;17&lt;/maven.compiler.release&gt;
+    &lt;project.build.sourceEncoding&gt;UTF-8&lt;/project.build.sourceEncoding&gt;
+    &lt;jmh.version&gt;1.37&lt;/jmh.version&gt;
+  &lt;/properties&gt;
+  &lt;dependencies&gt;
+    &lt;dependency&gt;
+      &lt;groupId&gt;org.openjdk.jmh&lt;/groupId&gt;
+      &lt;artifactId&gt;jmh-core&lt;/artifactId&gt;
+      &lt;version&gt;&#36;{jmh.version}&lt;/version&gt;
+    &lt;/dependency&gt;
+    &lt;dependency&gt;
+      &lt;groupId&gt;org.hdrhistogram&lt;/groupId&gt;
+      &lt;artifactId&gt;HdrHistogram&lt;/artifactId&gt;
+      &lt;version&gt;2.2.2&lt;/version&gt;
+    &lt;/dependency&gt;
+  &lt;/dependencies&gt;
+  &lt;build&gt;
+    &lt;finalName&gt;benchmarks&lt;/finalName&gt;
+    &lt;plugins&gt;
+      &lt;plugin&gt;
+        &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+        &lt;artifactId&gt;maven-compiler-plugin&lt;/artifactId&gt;
+        &lt;version&gt;3.13.0&lt;/version&gt;
+        &lt;configuration&gt;
+          &lt;annotationProcessorPaths&gt;
+            &lt;path&gt;
+              &lt;groupId&gt;org.openjdk.jmh&lt;/groupId&gt;
+              &lt;artifactId&gt;jmh-generator-annprocess&lt;/artifactId&gt;
+              &lt;version&gt;&#36;{jmh.version}&lt;/version&gt;
+            &lt;/path&gt;
+          &lt;/annotationProcessorPaths&gt;
+        &lt;/configuration&gt;
+      &lt;/plugin&gt;
+      &lt;plugin&gt;
+        &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+        &lt;artifactId&gt;maven-shade-plugin&lt;/artifactId&gt;
+        &lt;version&gt;3.6.0&lt;/version&gt;
+        &lt;executions&gt;
+          &lt;execution&gt;
+            &lt;phase&gt;package&lt;/phase&gt;
+            &lt;goals&gt;&lt;goal&gt;shade&lt;/goal&gt;&lt;/goals&gt;
+            &lt;configuration&gt;
+              &lt;createDependencyReducedPom&gt;false&lt;/createDependencyReducedPom&gt;
+              &lt;transformers&gt;
+                &lt;transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"&gt;
+                  &lt;mainClass&gt;org.openjdk.jmh.Main&lt;/mainClass&gt;
+                &lt;/transformer&gt;
+              &lt;/transformers&gt;
+            &lt;/configuration&gt;
+          &lt;/execution&gt;
+        &lt;/executions&gt;
+      &lt;/plugin&gt;
+    &lt;/plugins&gt;
+  &lt;/build&gt;
+&lt;/project&gt;</code></pre>
+          </details>
+          <details>
+            <summary><code>src/main/java/lesson/QuoteBench.java</code></summary>
+            <button type="button" data-copy="quote-java" hidden>Copy QuoteBench.java</button>
+            <pre tabindex="0"><code id="quote-java">package lesson;
+
+import java.util.concurrent.TimeUnit;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Param;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
+
+@Warmup(iterations = 3, time = 1)
+@Measurement(iterations = 3, time = 1)
+@Fork(2)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.NANOSECONDS)
+public class QuoteBench {
+
+    @State(Scope.Thread)
+    public static class Price {
+        @Param({"12345", "23456"})
+        public int cents;
+    }
+
+    static int mix(int cents) {
+        int mixed = cents * 31 + 17;
+        return mixed ^ (mixed &gt;&gt;&gt; 7);
+    }
+
+    @Benchmark
+    public void discarded(Price input) {
+        mix(input.cents); // Intentionally broken.
+    }
+
+    @Benchmark
+    public void mixPrice(Price input, Blackhole bh) {
+        bh.consume(mix(input.cents));
+    }
+}</code></pre>
+          </details>
+          <details>
+            <summary><code>src/main/java/lesson/FxTail.java</code></summary>
+            <button type="button" data-copy="fx-java" hidden>Copy FxTail.java</button>
+            <pre tabindex="0"><code id="fx-java">package lesson;
+
+import java.util.Locale;
+import org.HdrHistogram.Histogram;
+
+public class FxTail {
+    public static void main(String[] args) {
+        long stallUs = args.length == 0 ? 20_000 : Long.parseLong(args[0]);
+        if (stallUs &lt; 0 || stallUs &gt; 1_280_000) {
+            throw new IllegalArgumentException("Stall must be 0..1280000 microseconds");
+        }
+
+        final long intervalUs = 100;
+        final long serviceUs = 10;
+        final long deadlineUs = 1_000;
+        final int stallTick = 100_000; // Ten seconds into the minute.
+        final int ticks = 600_000;
+        Histogram arrivals = new Histogram(1, 2_000_000, 3);
+        long workerFreeUs = 0;
+        int during = 0;
+        int delayed = 0;
+        int stale = 0;
+
+        for (int tick = 0; tick &lt; ticks; tick++) {
+            long dueUs = tick * intervalUs;
+            if (tick == stallTick) {
+                workerFreeUs = dueUs + stallUs;
+            }
+            long startedUs = Math.max(dueUs, workerFreeUs);
+            long finishedUs = startedUs + serviceUs;
+            long latencyUs = finishedUs - dueUs;
+            workerFreeUs = finishedUs;
+
+            arrivals.recordValue(latencyUs);
+            if (dueUs &gt;= stallTick * intervalUs
+                    &amp;&amp; dueUs &lt; stallTick * intervalUs + stallUs) during++;
+            if (latencyUs &gt; serviceUs) delayed++;
+            if (latencyUs &gt; deadlineUs) stale++;
+        }
+
+        System.out.printf(Locale.ROOT,
+                "Ticks=%,d during=%d delayed=%d stale=%d%n",
+                arrivals.getTotalCount(), during, delayed, stale);
+        for (double percentile : new double[]{50, 99, 99.9, 99.99, 99.999, 100}) {
+            System.out.printf(Locale.ROOT, "p%s = %d us%n",
+                    percentile, arrivals.getValueAtPercentile(percentile));
+        }
+
+        // A separate example with just one observed late response.
+        Histogram raw = new Histogram(1, 2_000_000, 3);
+        Histogram corrected = new Histogram(1, 2_000_000, 3);
+        raw.recordValue(stallUs + serviceUs);
+        corrected.recordValueWithExpectedInterval(stallUs + serviceUs, intervalUs);
+        System.out.printf(Locale.ROOT,
+                "One late sample: raw count=%d, corrected count=%d%n",
+                raw.getTotalCount(), corrected.getTotalCount());
+    }
+}</code></pre>
+          </details>
+        </div>
+
+        <div class="controls"><button type="button" data-copy="commands" hidden>Copy commands</button></div>
+        <pre tabindex="0"><code id="commands">mvn clean package
+java -jar target/benchmarks.jar QuoteBench
+java -cp target/benchmarks.jar lesson.FxTail 0
+java -cp target/benchmarks.jar lesson.FxTail
+java -cp target/benchmarks.jar lesson.FxTail 40000</code></pre>
+        <details>
+          <summary>Read an example JMH result</summary>
+          <pre tabindex="0"><code>Benchmark             (cents)  Mode  Cnt  Score   Error  Units
+QuoteBench.discarded    12345  avgt    6  0.421 ± 0.012  ns/op
+QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
+          <p>These are two rows from a local run. <code>avgt</code> is average time per operation. <code>Cnt</code> is six measured iterations here, three per fork. <code>Error</code> describes uncertainty in the score. Compare the same <code>(cents)</code> across methods and inspect the iteration results for drift before judging a small difference.</p>
+          <p>The smaller score is consistent with the JVM doing less work in <code>discarded</code>. The score alone cannot identify which instructions ran. Compare equivalent work when choosing an implementation, and record your JDK, settings, and machine so you can repeat the experiment.</p>
+        </details>
+        <details>
+          <summary>Check the FX output and the correction</summary>
+          <p>The simulation should print 600,000 ticks in every run. At 0, 20,000, and 40,000 µs the stale counts should be 0, 212, and 434. At 20,000 µs the expected p50 is 10 µs and p99.99 is 14,615 µs.</p>
+          <p>The separate one-sample demo starts with one 20,010 µs observation. <code>recordValueWithExpectedInterval</code> records that sample and adds estimates at 19,910 µs, 19,810 µs and so on down to 110 µs. The count becomes 200. This assumes a 100 µs arrival interval. The queue model already measures every scheduled tick and clears the backlog at its own service rate, so it uses plain <code>recordValue</code>. Applying the correction there would count extra synthetic work.</p>
+        </details>
+
+        <h3 class="lab-task">Measure a Spring Boot change</h3>
+        <ol class="checklist">
+          <li>Benchmark an isolated computation with JMH. For the roadmap’s lookup exercise, prebuild the map and array, look up the same dense order IDs in both, and return equivalent results.</li>
+          <li>Drive the endpoint with arrivals at a stated rate. Use the load generator’s monotonic clock, such as <code>System.nanoTime()</code> in Java, to measure from each scheduled send through response completion. Record send lateness and account for scheduled, completed, dropped, failed, and timed-out requests.</li>
+          <li>Report the deadline and miss count alongside p50, p99, p99.9 and the sample count. Add p99.99 when the tail has enough observations. To combine runs that used the same measurement boundaries and workload, combine their latency counts before computing percentiles.</li>
+        </ol>
+        <ul class="sources">
+          <li><a href="https://github.com/openjdk/jmh/tree/1.37">OpenJDK JMH setup and examples</a></li>
+          <li><a href="https://github.com/openjdk/jmh/blob/1.37/jmh-samples/src/main/java/org/openjdk/jmh/samples/JMHSample_09_Blackholes.java">OpenJDK JMH Blackhole example</a></li>
+          <li><a href="https://github.com/openjdk/jmh/blob/1.37/jmh-samples/src/main/java/org/openjdk/jmh/samples/JMHSample_10_ConstantFold.java">OpenJDK JMH constant folding example</a></li>
+          <li><a href="https://github.com/HdrHistogram/HdrHistogram/tree/HdrHistogram-2.2.2#corrected-vs-raw-value-recording-calls">HdrHistogram’s raw and corrected recording example</a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell"><a href="../#measurement">← Back to the roadmap</a></footer>
+  <script>
+    (() => {
+      "use strict";
+      const byId = (id) => document.getElementById(id);
+      const formatNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+      const format = (value) => formatNumber.format(value);
+
+      const totalPassengers = 100;
+      const passengerInterval = 100;
+      const scanTime = 20;
+      const jamStart = 2000;
+      const jamEnd = 7000;
+
+      function airportRun(openLoop) {
+        const passengers = [];
+        let lastArrival = -passengerInterval;
+        let finished = 0;
+        for (let i = 0; i < totalPassengers; i += 1) {
+          const arrived = openLoop ? i * passengerInterval : Math.max(lastArrival + passengerInterval, finished);
+          let starts = Math.max(arrived, finished);
+          if (starts >= jamStart && starts < jamEnd) starts = jamEnd;
+          finished = starts + scanTime;
+          passengers.push({ arrived, finished, latency: finished - arrived });
+          lastArrival = arrived;
+        }
+        return passengers;
+      }
+
+      const runs = { open: airportRun(true), closed: airportRun(false) };
+      const airportTime = byId("airport-time");
+      const endTime = Number(airportTime.max);
+      const playButton = byId("airport-play");
+      const passengerGrid = byId("passengers");
+      const passengerCells = Array.from({ length: totalPassengers }, () => {
+        const cell = document.createElement("span");
+        passengerGrid.append(cell);
+        return cell;
+      });
+      let loop = "open";
+      let frame = null;
+      let time = endTime;
+
+      function renderAirport(announce = false) {
+        const samples = [];
+        let arrived = 0;
+        for (const [index, passenger] of runs[loop].entries()) {
+          if (passenger.arrived <= time) arrived += 1;
+          if (passenger.finished <= time) samples.push(passenger.latency);
+          passengerCells[index].dataset.state = passenger.finished <= time ? "done"
+            : passenger.arrived <= time ? "waiting" : "due";
+        }
+
+        const cleared = samples.length;
+        const pending = arrived - cleared;
+        samples.sort((a, b) => a - b);
+        const rank = (percent) => samples[Math.ceil(cleared * percent / 100) - 1];
+        const values = {
+          mean: cleared ? samples.reduce((sum, value) => sum + value, 0) / cleared : undefined,
+          p50: rank(50), p99: rank(99), p9999: rank(99.99)
+        };
+        for (const [key, value] of Object.entries(values)) {
+          byId("airport-" + key).textContent = value === undefined ? "—" : format(value) + " ms";
+          byId("bar-" + key).style.width = (value === undefined ? 0 : value / (jamEnd - jamStart + scanTime) * 100) + "%";
+        }
+
+        const jammed = time >= jamStart && time < jamEnd;
+        const clock = (time / 1000).toFixed(2) + " s";
+        airportTime.value = time;
+        airportTime.setAttribute("aria-valuetext", clock);
+        byId("airport-clock").textContent = clock;
+        byId("airport-done").textContent = cleared;
+        byId("airport-waiting").textContent = pending;
+        byId("airport-remaining").textContent = totalPassengers - arrived;
+        byId("airport-oldest").textContent = pending ? format(time - runs[loop][cleared].arrived) + " ms elapsed" : "—";
+        byId("scanner-state").textContent = jammed ? "Scanner jammed" : "Scanner ready";
+
+        if (announce) {
+          const status = cleared === 0 ? "No completed passengers yet." :
+            cleared + " measured. p99 " + format(values.p99) + " ms, p99.99 " + format(values.p9999) + " ms.";
+          byId("airport-reading").textContent = pending + " in system. " + status;
+        }
+      }
+
+      function stopAirport() {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        playButton.textContent = time >= endTime ? "Replay at 2×" : "Play at 2×";
+      }
+
+      playButton.addEventListener("click", () => {
+        if (frame !== null) {
+          stopAirport();
+          renderAirport(true);
+          return;
+        }
+        if (time >= endTime) time = 0;
+        const start = performance.now() - time / 2;
+        playButton.textContent = "Pause";
+        byId("airport-reading").textContent = "Playing at 2×. Bars include completed passengers only.";
+        function advance(now) {
+          const nextTime = Math.min(endTime, Math.floor((now - start) / 10) * 20);
+          if (nextTime !== time) {
+            time = nextTime;
+            renderAirport(time >= endTime);
+          }
+          if (time < endTime) frame = requestAnimationFrame(advance);
+          else stopAirport();
+        }
+        renderAirport();
+        frame = requestAnimationFrame(advance);
+      });
+
+      function goToAirportTime(nextTime) {
+        time = nextTime;
+        stopAirport();
+        renderAirport(true);
+      }
+
+      byId("airport-reset").addEventListener("click", () => goToAirportTime(0));
+      airportTime.addEventListener("input", () => goToAirportTime(Number(airportTime.value)));
+      for (const button of byId("airport-live").querySelectorAll("[data-airport-time]")) {
+        button.addEventListener("click", () => goToAirportTime(Number(button.dataset.airportTime)));
+      }
+      byId("airport-live").addEventListener("change", (event) => {
+        if (event.target.name !== "loop") return;
+        loop = event.target.value;
+        renderAirport(frame === null);
+      });
+      byId("airport-live").hidden = false;
+      byId("airport-results").open = false;
+      renderAirport(true);
+
+      const jitSteps = [
+        {
+          description: "Both call mix(cents). The manual loop brackets a batch with System.nanoTime(). JMH invokes one operation per call to the benchmark method.",
+          naive: "mix → unused result",
+          jmh: "mix → Blackhole consumes result"
+        },
+        {
+          description: "The JVM can compile frequently run Java code while the program runs. The manual timer can include that transition. JMH gives each fresh JVM warmup iterations before it records measurement iterations.",
+          naive: "Interpreted and optimized work may mix",
+          jmh: "New JVM → 3 warmup → 3 measured"
+        },
+        {
+          description: "The JIT can inline mix, meaning it substitutes the method body for the call. It can then see that the unused calculation has no observable effect and remove it. This is dead-code elimination. Blackhole.consume() keeps the result live.",
+          naive: "mix removed → timer or loop costs can dominate",
+          jmh: "mix retained → consumed value"
+        },
+        {
+          description: "Dividing elapsed time by the loop count can make vanished work look fast. Read JMH’s average time in ns/op, compare the same input across forks, and check variation. Use the FX lab to see the separate effect of queueing.",
+          naive: "Elapsed ÷ runs can look deceptively small",
+          jmh: "Compare measured ns/op for the same input"
+        }
+      ];
+      const jitControls = byId("jit-controls");
+      const stepButtons = [...jitControls.querySelectorAll("button")];
+      const codeLines = [...byId("jit-panel").querySelectorAll(".code-line")];
+
+      function renderStep(index) {
+        const step = jitSteps[index];
+        for (const [stepIndex, button] of stepButtons.entries()) {
+          button.setAttribute("aria-pressed", String(index === stepIndex));
+        }
+        for (const line of codeLines) {
+          line.classList.toggle("is-active", line.dataset.at?.split(" ").includes(String(index)) ?? false);
+        }
+        byId("discarded-line").classList.toggle("is-eliminated", index === 2);
+        byId("jit-explanation").textContent = step.description;
+        byId("jit-naive").textContent = step.naive;
+        byId("jit-jmh").textContent = step.jmh;
+      }
+
+      for (const button of stepButtons) {
+        button.addEventListener("click", () => renderStep(Number(button.dataset.step)));
+      }
+      jitControls.hidden = false;
+      byId("jit-summary").open = false;
+      renderStep(0);
+
+      const fxTicks = 600000;
+      const tickIntervalUs = 100;
+      const serviceUs = 10;
+      const recoveryPerTick = tickIntervalUs - serviceUs;
+      const deadlineUs = 1000;
+      const allowedMisses = fxTicks / 10000; // 99.99% on-time target.
+      const stallControl = byId("stall");
+      const doubleStall = byId("fx-double");
+      const chart = byId("fx-chart");
+
+      function highBucketEdge(value) {
+        // Three significant decimal digits use 2048 sub-buckets at unit resolution.
+        const bucketWidth = 2 ** Math.max(0, Math.floor(Math.log2(value)) - 10);
+        return Math.floor(value / bucketWidth) * bucketWidth + bucketWidth - 1;
+      }
+
+      function fxDistribution(stallUs) {
+        const during = Math.ceil(stallUs / tickIntervalUs);
+        const delayed = Math.ceil(stallUs / recoveryPerTick);
+        const stale = Math.max(0, Math.ceil((stallUs + serviceUs - deadlineUs) / recoveryPerTick));
+        const counts = new Map([[serviceUs, fxTicks - delayed]]);
+        // Record delayed ticks shortest first. The rest have the baseline latency.
+        for (let i = delayed - 1; i >= 0; i -= 1) {
+          const bucket = highBucketEdge(stallUs + serviceUs - recoveryPerTick * i);
+          counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+        }
+
+        let rank = 0;
+        const buckets = [...counts].map(([value, count]) => {
+          rank += count;
+          return { value, rank };
+        });
+        function percentile(p) {
+          const position = p * fxTicks / 100;
+          const target = Math.ceil(position - position * Number.EPSILON);
+          let low = 0;
+          let high = buckets.length - 1;
+          while (low < high) {
+            const mid = Math.floor((low + high) / 2);
+            if (buckets[mid].rank < target) low = mid + 1;
+            else high = mid;
+          }
+          return buckets[low].value;
+        }
+        return { stale, during, delayed, percentile };
+      }
+
+      function latencyText(us) {
+        if (us < 1000) return format(us) + " µs";
+        if (us < 1000000) return format(us / 1000) + " ms";
+        return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(us / 1000000) + " s";
+      }
+
+      let fxModel;
+
+      function drawChart() {
+        if (!fxModel) return;
+        const { width, height } = chart.getBoundingClientRect();
+        const context = chart.getContext("2d");
+        if (!width || !height || !context) return;
+
+        const density = window.devicePixelRatio || 1;
+        chart.width = Math.round(width * density);
+        chart.height = Math.round(height * density);
+        context.setTransform(density, 0, 0, density, 0, 0);
+
+        const left = 53;
+        const right = width - 14;
+        const top = 20;
+        const compact = width < 285;
+        const bottom = height - (compact ? 34 : 28);
+        const tailAxis = (p) => -Math.log10(1 - p / 100);
+        const first = tailAxis(50);
+        const last = Math.log10(fxTicks);
+        const x = (tail) => left + (tail - first) / (last - first) * (right - left);
+        const y = (us) => bottom - Math.log10(us / 10) / Math.log10(200000) * (bottom - top);
+
+        context.font = compact ? "10px system-ui" : "11px system-ui";
+        context.textBaseline = "middle";
+        context.fillStyle = "#b8c6d8";
+        context.strokeStyle = "#40516b";
+        context.lineWidth = 1;
+        for (const tick of [10, 100, 1000, 10000, 100000, 1000000]) {
+          const level = y(tick);
+          context.beginPath();
+          context.moveTo(left, level);
+          context.lineTo(right, level);
+          context.stroke();
+          context.textAlign = "right";
+          context.fillText(latencyText(tick), left - 8, level);
+        }
+
+        const percentiles = width < 390 ? [50, 99.9, 99.99] : [50, 90, 99, 99.9, 99.99, 99.999];
+        context.textAlign = "center";
+        for (const p of percentiles) {
+          const px = x(tailAxis(p));
+          context.beginPath();
+          context.moveTo(px, top);
+          context.lineTo(px, bottom);
+          context.stroke();
+          context.fillText("p" + p, px, bottom + (compact && p === 99.99 ? 25 : 15));
+        }
+        context.fillText("Max", right, bottom + 15);
+
+        context.strokeStyle = "#ffd089";
+        context.lineWidth = 1.5;
+        context.setLineDash([4, 4]);
+        context.beginPath();
+        context.moveTo(left, y(deadlineUs));
+        context.lineTo(right, y(deadlineUs));
+        context.stroke();
+        context.setLineDash([]);
+
+        context.strokeStyle = "#cef18c";
+        context.lineWidth = 2;
+        context.lineJoin = "round";
+        context.beginPath();
+        for (let i = 0; i <= 240; i += 1) {
+          const tail = first + i / 240 * (last - first);
+          const p = i === 240 ? 100 : (1 - 10 ** (-tail)) * 100;
+          context.lineTo(x(tail), y(fxModel.percentile(p)));
+        }
+        context.stroke();
+
+        context.strokeStyle = "#8fdbff";
+        context.setLineDash([4, 4]);
+        context.beginPath();
+        context.moveTo(left, y(serviceUs));
+        context.lineTo(right, y(serviceUs));
+        context.stroke();
+        context.setLineDash([]);
+
+        context.fillStyle = "#cef18c";
+        for (const p of [50, 99.99, 100]) {
+          context.beginPath();
+          context.arc(x(p === 100 ? last : tailAxis(p)), y(fxModel.percentile(p)), 3, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+
+      function renderFx() {
+        const step = Number(stallControl.value);
+        const stallUs = Math.round(20000 * 2 ** ((step - 60) / 10));
+        const duration = latencyText(stallUs);
+        fxModel = fxDistribution(stallUs);
+        doubleStall.disabled = step + 10 > Number(stallControl.max);
+        stallControl.setAttribute("aria-valuetext", duration);
+        byId("stall-value").textContent = duration;
+        byId("fx-during").textContent = format(fxModel.during);
+        byId("fx-delayed").textContent = format(fxModel.delayed);
+        byId("fx-stale").textContent = format(fxModel.stale) + " (" + (fxModel.stale / fxTicks * 100).toFixed(4) + "%)";
+        for (const [id, p] of Object.entries({ p50: 50, p99: 99, p999: 99.9, p9999: 99.99, p99999: 99.999, max: 100 })) {
+          byId("fx-" + id).textContent = latencyText(fxModel.percentile(p));
+        }
+        const excess = fxModel.stale - allowedMisses;
+        const result = excess > 0 ? "This run records " + format(excess) + " more." :
+          "This run meets the target with " + format(fxModel.stale) + " of those misses.";
+        byId("fx-reading").textContent = "A 99.99% on-time target allows " + format(allowedMisses) +
+          " misses in " + format(fxTicks) + " ticks. " + result;
+        drawChart();
+      }
+
+      stallControl.addEventListener("input", renderFx);
+      doubleStall.addEventListener("click", () => {
+        stallControl.stepUp(10);
+        renderFx();
+      });
+      byId("fx-reset").addEventListener("click", () => {
+        stallControl.value = 60;
+        renderFx();
+      });
+      byId("fx-controls").hidden = false;
+      byId("fx-figure").hidden = false;
+      renderFx();
+      new ResizeObserver(drawChart).observe(chart);
+
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        const copyStatus = document.createElement("span");
+        copyStatus.className = "copy-status";
+        copyStatus.setAttribute("role", "status");
+        button.after(copyStatus);
+        button.hidden = false;
+        button.addEventListener("click", async () => {
+          const code = byId(button.dataset.copy);
+          const title = button.textContent.replace(/^Copy /, "");
+          try {
+            await navigator.clipboard.writeText(code.textContent + "\n");
+            copyStatus.textContent = "Copied " + title + ".";
+          } catch {
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            copyStatus.textContent = "Clipboard access is unavailable. The " + title + " text is selected for manual copying.";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
