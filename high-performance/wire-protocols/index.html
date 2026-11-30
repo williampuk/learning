@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c141a">
+  <meta name="description" content="Inspect JSON, FIX 4.4 and SBE order bytes, trace Aeron IPC and UDP, and rebuild a trading desk's state from a Chronicle Queue journal.">
+  <title>Binary Wire Protocols, SBE, FIX, Aeron &amp; Chronicle Queue</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c141a;
+      --panel: #121e27;
+      --well: #0e1820;
+      --raised: #1b2c38;
+      --line: #304551;
+      --text: #edf5f5;
+      --muted: #b0c3cb;
+      --mint: #83e5ca;
+      --blue: #a9d2ff;
+      --amber: #ffd291;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
+    h1, h2, h3, p, figure, dl, dd { margin: 0; }
+    h1, h2, h3 { line-height: 1.13; text-wrap: balance; }
+    p + p { margin-top: .65rem; }
+    a { color: var(--mint); text-underline-offset: .25em; }
+    a:hover { color: var(--text); }
+    code, pre { font-family: var(--mono); }
+    code { color: var(--blue); overflow-wrap: anywhere; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .skip { position: absolute; z-index: 3; top: .5rem; left: .5rem; padding: .6rem; background: var(--well); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .shell { width: min(76rem, calc(100% - 3rem)); margin-inline: auto; }
+    .top { border-bottom: 1px solid var(--line); }
+    .top .shell { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-block: .8rem; }
+    .top a { font-size: .875rem; text-decoration: none; font-weight: 650; }
+    .top span, .eyebrow, .micro { color: var(--muted); font: .76rem/1.45 var(--mono); }
+    .top span { align-self: center; }
+    .hero { border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 89% 23%, #173b3b, transparent 57%), var(--well); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .46fr); align-items: center; gap: 2rem; padding-block: clamp(2.2rem, 5vw, 4.2rem); }
+    .eyebrow { color: var(--mint); text-transform: uppercase; letter-spacing: .075em; }
+    h1 { margin-block: .55rem .85rem; font-size: clamp(2.3rem, 5.1vw, 4.4rem); letter-spacing: -.065em; }
+    h1 span { display: block; color: var(--mint); font-size: .67em; letter-spacing: -.045em; margin-top: .15em; }
+    .lead { max-width: 58ch; font-size: clamp(1rem, 2vw, 1.16rem); }
+    .prereq { color: var(--muted); font-size: .87rem; }
+    .hero-map { display: grid; gap: .55rem; padding: 0; margin: 0; list-style: none; }
+    .hero-map a { display: grid; grid-template-columns: 6.1rem 1fr; gap: .65rem; align-items: baseline; padding: .7rem .8rem; border: 1px solid #426060; border-radius: .45rem; background: #10232a; text-decoration: none; }
+    .hero-map a:hover { border-color: var(--mint); }
+    .hero-map strong { font-size: .85rem; }
+    .hero-map span { color: var(--text); font-size: .83rem; }
+    .pipeline { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: .7rem; color: var(--muted); font-size: .84rem; }
+    .pipeline strong { color: var(--text); }
+    .lesson { padding-block: clamp(2rem, 4.65vw, 3.6rem); border-bottom: 1px solid var(--line); scroll-margin-top: 1rem; }
+    .lesson-head { display: grid; gap: .55rem; margin-bottom: 1.18rem; }
+    h2 { font-size: clamp(1.75rem, 3.9vw, 2.85rem); letter-spacing: -.045em; }
+    h3 { font-size: 1.12rem; }
+    .intro, figcaption, .support, details p { color: var(--muted); }
+    .intro { max-width: 83ch; }
+    .lab { border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
+    .lab-bar { padding: .9rem clamp(.75rem, 2vw, 1.25rem); border-bottom: 1px solid var(--line); }
+    .lab-body { padding: clamp(.75rem, 2vw, 1.25rem); }
+    .order-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: .55rem .75rem; align-items: end; }
+    label { display: grid; gap: .27rem; color: var(--muted); font-size: .82rem; font-weight: 650; }
+    input, select, button { min-height: 2.55rem; border: 1px solid #4b6371; border-radius: .36rem; background: var(--well); color: var(--text); font: 650 .9rem/1.25 system-ui, sans-serif; padding: .52rem .65rem; }
+    input, select { width: 100%; }
+    input { font-family: var(--mono); }
+    input[aria-invalid="true"] { border-color: var(--amber); }
+    button { cursor: pointer; background: var(--raised); }
+    button:not(:disabled):hover { border-color: var(--mint); }
+    button:disabled { opacity: .55; cursor: default; }
+    button.primary { color: #102822; background: var(--mint); border-color: var(--mint); }
+    button.primary:not(:disabled):hover { background: #adf0de; }
+    button.warning { color: var(--amber); }
+    .error { margin-top: .45rem; color: var(--amber); font-size: .85rem; }
+    .error:empty { display: none; }
+    .wire-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+    .wire-card, .lane, .state { min-width: 0; padding: .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--well); }
+    .wire-card { --accent: var(--blue); }
+    .wire-card.fix { --accent: var(--amber); }
+    .wire-card.sbe { --accent: var(--mint); }
+    .card-head, .meter { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .3rem .65rem; }
+    .card-head { margin-bottom: .65rem; }
+    .count { font: 700 .82rem var(--mono); color: var(--accent); white-space: nowrap; }
+    .payload { min-height: 5.8rem; padding: .6rem; margin-bottom: .65rem; border: 1px solid var(--line); border-radius: .36rem; background: var(--bg); font: .81rem/1.55 var(--mono); overflow-wrap: anywhere; }
+    .payload code { color: var(--text); }
+    .payload.sbe-layout { display: grid; align-content: start; gap: .25rem; }
+    .field-key { display: inline-flex; align-items: baseline; gap: .2rem; padding: .12rem .21rem; min-height: 1.55rem; margin: .06rem; border-color: transparent; background: var(--raised); color: var(--accent); font: .75rem/1.25 var(--mono); }
+    .field-key[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+    .tag-separator { color: var(--muted); }
+    .hex-window { max-height: 9.55rem; overflow: auto; padding: .35rem; margin-top: .28rem; border: 1px solid var(--line); border-radius: .34rem; font: .77rem/1.55 var(--mono); font-variant-numeric: tabular-nums; scrollbar-color: #587381 var(--well); }
+    .hex-window:focus-visible { outline-offset: 1px; }
+    .hex-row { display: grid; grid-template-columns: 2.75ch repeat(8, minmax(2.4ch, 1fr)); gap: .16rem; min-width: 25ch; }
+    .hex-offset { color: var(--muted); }
+    .byte { text-align: center; border-radius: .15rem; color: var(--text); }
+    .byte.from-header { color: var(--blue); }
+    .byte.delimiter { color: var(--amber); }
+    .byte.active { box-shadow: inset 0 -2px var(--accent); background: var(--raised); color: var(--accent); font-weight: 750; }
+    .readout { min-height: 5rem; margin-top: .65rem; font-size: .84rem; color: var(--muted); }
+    .readout strong { color: var(--text); }
+    .lab-note { margin-top: .65rem; color: var(--muted); font-size: .85rem; }
+    .lab-note strong { color: var(--text); }
+    .wire-settings { margin-bottom: .75rem; }
+    .wire-settings label { flex: 0 1 11rem; }
+    .wire-settings .lab-note { flex: 1 1 17rem; margin: 0; align-self: center; }
+    details { margin-top: .65rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .43rem; background: var(--well); }
+    summary { cursor: pointer; font-size: .92rem; font-weight: 680; }
+    details[open] summary { margin-bottom: .58rem; }
+    details p, details li { font-size: .9rem; }
+    pre { overflow: auto; max-width: 100%; margin: .65rem 0 0; padding: .65rem; background: var(--bg); border: 1px solid var(--line); border-radius: .32rem; font-size: .8rem; }
+    pre code { overflow-wrap: normal; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+    .toolbar label { flex: 0 1 12.75rem; }
+    .flow-grid, .state-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+    .lane .meter { margin-bottom: .65rem; }
+    .lane .meter output { color: var(--accent); font: 700 .8rem var(--mono); }
+    .lane { --accent: var(--blue); }
+    .lane.shared { --accent: var(--mint); }
+    .topology { display: flex; align-items: stretch; gap: .22rem; margin: 0 0 .65rem; padding: 0; list-style: none; }
+    .topology li { flex: 1 1 0; min-width: 0; min-height: 3rem; display: grid; place-items: center; padding: .28rem .16rem; border: 1px solid var(--line); border-radius: .33rem; color: var(--muted); text-align: center; font: .68rem/1.2 var(--mono); overflow-wrap: anywhere; }
+    .topology li[data-highlight="source"] { border-color: var(--accent); }
+    .topology li[data-highlight="target"] { border-color: var(--accent); background: var(--raised); color: var(--accent); animation: arrive .42s ease-out both; }
+    @keyframes arrive { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 0 transparent; } }
+    .flow-steps { display: grid; gap: .32rem; padding: 0; margin: 0; list-style: none; }
+    .flow-steps li { display: grid; grid-template-columns: 1.45rem minmax(0, 1fr); align-items: center; gap: .45rem; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: .33rem; font-size: .84rem; }
+    .flow-steps li::before { content: '○'; text-align: center; color: var(--muted); }
+    .flow-steps li.done::before { content: '✓'; color: var(--accent); }
+    .flow-steps li[aria-current="step"] { border-color: var(--accent); background: var(--raised); }
+    .flow-steps li[aria-current="step"]::before { content: '➜'; color: var(--accent); animation: transfer .45s ease both; }
+    @keyframes transfer { from { transform: translateX(-.35rem); opacity: .3; } to { transform: translateX(0); opacity: 1; } }
+    .flow-steps strong { display: block; }
+    .flow-steps span { color: var(--muted); }
+    .status { margin-top: .65rem; padding: .55rem .7rem; border-left: 3px solid var(--mint); background: var(--well); color: var(--text); font-size: .87rem; }
+    .status[data-tone="warning"] { border-left-color: var(--amber); }
+    .status[data-tone="success"] { color: var(--mint); }
+    #flow-status { margin: 0 0 .65rem; }
+    .table-wrap { overflow: auto; margin-top: .75rem; border: 1px solid var(--line); border-radius: .42rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .84rem; text-align: left; }
+    caption { padding: .45rem .65rem; text-align: left; font-weight: 650; background: var(--raised); }
+    th, td { padding: .36rem .65rem; vertical-align: top; border-top: 1px solid var(--line); }
+    thead th { background: var(--well); color: var(--muted); font-weight: 650; }
+    tbody th { color: var(--blue); font-family: var(--mono); }
+    .event-row[data-current="true"] { background: #1c383d; }
+    .event-row td:last-child { color: var(--muted); }
+    .event-row[data-committed="true"] td:last-child { color: var(--mint); }
+    .event-row[data-incomplete="true"] td:last-child { color: var(--amber); }
+    #crash-preview { margin-bottom: .65rem; font-size: .85rem; }
+    .state { padding: .75rem; }
+    .state summary { font-size: .86rem; }
+    .state h3 { margin-bottom: .32rem; }
+    .state p { min-height: 1.55rem; font-size: .85rem; color: var(--muted); }
+    .state dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .75rem; margin-top: .55rem; }
+    .state dt { color: var(--muted); font-size: .75rem; }
+    .state dd { color: var(--text); font: 650 .82rem/1.45 var(--mono); overflow-wrap: anywhere; }
+    .sources { padding-block: 1.45rem 2.2rem; }
+    .sources ul { margin: .6rem 0 0; padding-left: 1.25rem; }
+    .sources li { color: var(--muted); font-size: .87rem; }
+    @media (min-width: 53.001rem) {
+      @supports (grid-template-rows: subgrid) {
+        .wire-grid { row-gap: 0; }
+        .wire-card { display: grid; grid-template-rows: subgrid; grid-row: span 5; }
+        .wire-card .hex-window { align-self: start; }
+      }
+    }
+    @media (max-width: 53rem) {
+      .wire-grid { grid-template-columns: minmax(0, 1fr); }
+      .payload, .readout { min-height: auto; }
+      .hex-row { grid-template-columns: 3.2ch repeat(8, minmax(2.4ch, 1fr)); }
+      .hex-window { max-width: 31rem; }
+    }
+    @media (max-width: 40rem) {
+      .shell { width: calc(100% - 1.5rem); }
+      .hero-grid, .flow-grid, .state-grid { grid-template-columns: minmax(0, 1fr); }
+      .hero-grid { gap: 1.15rem; }
+      .order-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .order-form button { justify-self: start; }
+      th, td { padding-inline: .42rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-steps li[aria-current="step"]::before, .topology li[data-highlight="target"] { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="shell">
+      <a href="../">← Low-latency Java roadmap</a>
+      <span>Weeks 14–17 · Trading connectivity</span>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <h1>Binary Wire Protocols, <span>SBE, FIX, Aeron &amp; Chronicle Queue</span></h1>
+          <p class="lead">What happens to a buy order for 500 shares of AAPL at $185.25 on its way from a Java service to a trading engine? Inspect the bytes, trace who can read them, then rebuild the desk’s order state after a crash.</p>
+          <p class="prereq">Start with basic Java request handling and byte arrays. <a href="../../fix/">FIX from the First Order</a> covers order and session vocabulary.</p>
+          <p class="pipeline"><strong>Example inbound path</strong> FIX client session → gateway → SBE over Aeron → order engine and its Chronicle Queue journal.</p>
+        </div>
+        <nav aria-label="On this page">
+          <ul class="hero-map">
+            <li><a href="#wire"><strong>Encoding</strong><span>JSON · FIX 4.4 · SBE</span></a></li>
+            <li><a href="#transport"><strong>Transport</strong><span>TCP · Aeron IPC and UDP</span></a></li>
+            <li><a href="#replay"><strong>Persistence</strong><span>Chronicle Queue · crash replay</span></a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <div class="shell">
+      <section class="lesson" id="wire" aria-labelledby="wire-title">
+        <header class="lesson-head">
+          <h2 id="wire-title">Inspect one order in three formats</h2>
+          <p class="intro">A buy limit order can execute at the stated price or lower. FIX (Financial Information eXchange) tag-value identifies its fields by tag. SBE (Simple Binary Encoding) gives fields known positions in a shared schema. Change AAPL to a one-letter symbol and predict which byte counts will move.</p>
+        </header>
+        <div class="lab" id="wire-lab" hidden>
+          <div class="lab-bar">
+            <form class="order-form" id="order-form" aria-label="New Order Single" novalidate>
+              <label>Symbol <input id="symbol" name="symbol" value="AAPL" maxlength="8" autocapitalize="characters" spellcheck="false" aria-describedby="order-rules order-error"></label>
+              <label>Side <select id="side" name="side"><option value="BUY">BUY</option><option value="SELL">SELL</option></select></label>
+              <label>Limit price (USD) <input id="price" name="price" value="185.25" inputmode="decimal" maxlength="12" spellcheck="false" aria-describedby="order-rules order-error"></label>
+              <label>Quantity (shares) <input id="qty" name="qty" value="500" inputmode="numeric" maxlength="10" aria-describedby="order-rules order-error"></label>
+              <button type="reset">Reset order</button>
+            </form>
+            <p id="order-rules" class="lab-note">Symbol uses 1–8 ASCII letters, digits, dots or hyphens. Price is positive with up to nine whole digits and two fractional digits. Quantity is a positive whole number up to 4,294,967,294.</p>
+            <p class="error" id="order-error" role="status"></p>
+          </div>
+          <div class="lab-body" id="wire-results">
+            <div class="toolbar wire-settings">
+              <label>SBE writer schema
+                <select id="sbe-writer"><option value="1">v1 · Original order</option><option value="2">v2 · Adds route ID</option></select>
+              </label>
+              <label>SBE reader schema
+                <select id="sbe-reader"><option value="1">v1 · Original reader</option><option value="2">v2 · Reads route ID</option></select>
+              </label>
+              <p class="lab-note" id="sbe-version-note" role="status"></p>
+            </div>
+            <div class="wire-grid">
+              <article class="wire-card" aria-labelledby="json-title">
+                <div class="card-head"><h3 id="json-title">JSON</h3><output id="json-count" class="count" aria-label="JSON length"></output></div>
+                <div class="payload"><code id="json-text"></code></div>
+                <p class="micro">Hex bytes · UTF-8</p>
+                <div class="hex-window" id="json-hex" tabindex="0" role="region" aria-label="JSON byte grid"></div>
+                <div class="readout" id="json-readout"></div>
+              </article>
+              <article class="wire-card fix" aria-labelledby="fix-title">
+                <div class="card-head"><h3 id="fix-title">FIX 4.4</h3><output id="fix-count" class="count" aria-label="FIX length"></output></div>
+                <div class="payload" id="fix-tags" role="group" aria-label="FIX fields. Hover or focus for an explanation, or select to pin it."></div>
+                <p class="micro">Hex bytes · <code>01</code> is SOH</p>
+                <div class="hex-window" id="fix-hex" tabindex="0" role="region" aria-label="FIX byte grid"></div>
+                <p class="readout" id="fix-readout" aria-live="polite"></p>
+              </article>
+              <article class="wire-card sbe" aria-labelledby="sbe-title">
+                <div class="card-head"><h3 id="sbe-title">SBE binary</h3><output id="sbe-count" class="count" aria-label="SBE length"></output></div>
+                <div class="payload sbe-layout">
+                  <p id="sbe-decoded"></p>
+                  <div id="sbe-fields" role="group" aria-label="Select SBE byte ranges"></div>
+                </div>
+                <p class="micro">Hex bytes · little-endian integers</p>
+                <div class="hex-window" id="sbe-hex" tabindex="0" role="region" aria-label="SBE byte grid"></div>
+                <p class="readout" id="sbe-readout" aria-live="polite"></p>
+              </article>
+            </div>
+            <p class="lab-note">Row labels are decimal offsets from the message start. Select a FIX tag or SBE field to highlight its bytes. FIX includes session fields and a trailer. Counts exclude transport headers.</p>
+          </div>
+        </div>
+        <noscript><p class="status">The controls require JavaScript. The default encodings and worked examples below are readable offline.</p></noscript>
+        <details>
+          <summary>Work through the default bytes and FIX framing</summary>
+          <p>JSON uses UTF-8 text. In this example each character occupies one byte. FIX uses ASCII tags and values. Each displayed <code>|</code> stands for a single SOH (Start of Heading) byte, <code>01</code> in hex, including the last delimiter. Tag <code>9</code> counts from the <code>3</code> in <code>35=D</code> through the SOH before tag <code>10</code>. Tag <code>10</code> is the byte sum through that same SOH, starting at the initial <code>8</code>, modulo 256 and padded to three digits.</p>
+          <pre tabindex="0" aria-label="Default JSON, FIX and SBE wire messages"><code id="default-bytes">JSON (79 bytes)
+{"type":"NewOrderSingle","symbol":"AAPL","side":"BUY","price":185.25,"qty":500}
+
+FIX 4.4 (145 bytes, | = SOH)
+8=FIX.4.4|9=122|35=D|49=DESK|56=VENUE|34=1|52=20260115-14:30:00.000|11=O-1042|55=AAPL|54=1|60=20260115-14:30:00.000|38=500|40=2|44=185.25|10=208|
+
+SBE (decimal row offsets)
+00  16 00 01 00 01 00 01 00
+08  41 41 50 4C 00 00 00 00
+16  01 5D 48 00 00 00 00 00
+24  00 FE F4 01 00 00</code></pre>
+          <p>Shortening the symbol reduces the two text messages. FIX also recalculates its length and checksum. SBE reserves eight symbol bytes and fills the unused slots with <code>00</code>, so v1 stays at 30 bytes.</p>
+          <p>FIX adds session identity, sequencing, timestamps and framing. A session engine uses sequence numbers to detect gaps and coordinate resends. The JSON and SBE orders here share the core business fields, with limit order implied by their teaching definitions. They do not implement a FIX session.</p>
+        </details>
+        <details>
+          <summary>Read the SBE schema layout and flyweight</summary>
+          <p>A flyweight is a reusable wrapper around a buffer and offset. This lab decodes from the same buffer it just wrote. A Java SBE decoder generated from the schema can read numeric fields directly from a received buffer. A caller can read symbol bytes in place or materialize a Java <code>String</code> when needed. Finish reading while the buffer belongs to the current message.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="SBE teaching schema table">
+            <table>
+              <thead><tr><th scope="col">Offset</th><th scope="col">Field</th><th scope="col">Wire type and default</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">0–7</th><td>Message header</td><td>Four <code>uint16</code> values. Block length 22, template ID 1, schema ID 1, version 1.</td></tr>
+                <tr><th scope="row">8–15</th><td>Symbol</td><td>Eight ASCII bytes, padded with zeros.</td></tr>
+                <tr><th scope="row">16</th><td>Side</td><td><code>uint8</code>. 1 = BUY, 2 = SELL.</td></tr>
+                <tr><th scope="row">17–24</th><td>Price mantissa</td><td><code>int64</code>. <code>5D 48 00 00 00 00 00 00</code> is 18,525.</td></tr>
+                <tr><th scope="row">25</th><td>Price exponent</td><td><code>int8</code>. <code>FE</code> is signed −2. Price is 18,525 × 10<sup>−2</sup> = 185.25.</td></tr>
+                <tr><th scope="row">26–29</th><td>Quantity</td><td><code>uint32</code>. <code>F4 01 00 00</code> is 244 + 1 × 256 = 500.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Little-endian puts the least significant byte first. The 22-byte root block starts after this schema’s eight-byte header. Template ID 1 means New Order Single within this teaching schema. In a Java integration, check the message size and use the agreed schema and template to select and wrap the decoder. Block length covers only the fixed fields. A transport message boundary or a length prefix supplies the total size for framing on a stream.</p>
+        </details>
+        <details>
+          <summary>Predict what happens when the SBE schema changes</summary>
+          <p>Switch the writer to v2 and keep the reader on v1. The writer appends a two-byte <code>uint16</code> route ID of 7 at offsets 30–31. The original fields stay at their existing offsets. The v1 reader skips the extension using the incoming block length of 24. Try the reverse next. A v2 reader checks the incoming version before reading the field marked <code>sinceVersion="2"</code>, so it treats route ID as absent on a v1 message.</p>
+          <p>This extension works because it appends a fixed-width field and both readers know the common header. Moving existing fields or changing their types would break that arrangement. The route ID is optional so either reader can still handle the original order.</p>
+        </details>
+        <details>
+          <summary>Measure parsing and allocation in Java</summary>
+          <p>The inspector counts bytes and numeric token characters. A Java JSON parser consumes UTF-8 and decimal text. DTO binding materializes an order object and may materialize a symbol string or a decimal object. FIX also scans delimiters and parses text numerics. A reusable SBE flyweight reads primitive fields in place. Decoding a string or constructing a domain object can still allocate.</p>
+          <p>To test this with <a href="../tail-latency/">JMH</a>, prepare the bytes outside the timed method and decode the same business fields in each case. Consume the results, warm up and record time/op and allocated bytes/op (for example, with JMH’s GC profiler). Measure direct access and DTO materialization as separate cases so the output contract is comparable.</p>
+        </details>
+      </section>
+
+      <section class="lesson" id="transport" aria-labelledby="transport-title">
+        <header class="lesson-head">
+          <h2 id="transport-title">Follow the bytes across process boundaries</h2>
+          <p class="intro">A socket moves data through the operating system’s network stack. An <em>mmap</em> maps a file or shared memory region into a process’s address space. Two processes can map the same pages and read the same bytes. Step through the toy paths to see what each has to write, copy or publish.</p>
+        </header>
+        <div class="lab" id="flow-lab" hidden>
+          <div class="lab-bar toolbar">
+            <label>HTTP path
+              <select id="tcp-scope">
+                <option value="4">Request and response</option>
+                <option value="2">Request only</option>
+              </select>
+            </label>
+            <label>Compare with
+              <select id="flow-mode">
+                <option value="ipc">Aeron IPC</option>
+                <option value="udp">Aeron UDP</option>
+                <option value="queue">Chronicle Queue</option>
+              </select>
+            </label>
+            <button class="primary" id="flow-play" type="button">Play trace</button>
+            <button id="flow-next" type="button">Step trace</button>
+            <button id="flow-reset" type="button">Reset trace</button>
+          </div>
+          <div class="lab-body">
+            <p id="flow-status" class="status" role="status"></p>
+            <div class="flow-grid">
+              <figure class="lane">
+                <div class="meter"><h3>HTTP over TCP</h3><output id="tcp-count" aria-label="TCP socket copies"></output></div>
+                <ol class="topology" id="tcp-topology" aria-label="TCP path locations"></ol>
+                <ol class="flow-steps" id="tcp-steps" aria-label="HTTP request and response path"></ol>
+                <figcaption class="lab-note">Each user/kernel crossing adds one payload copy. Bytes travel between the two kernels over the network.</figcaption>
+              </figure>
+              <figure class="lane shared">
+                <div class="meter"><h3 id="route-title">Aeron IPC</h3><output id="route-count" aria-label="Comparison socket copies"></output></div>
+                <ol class="topology" id="route-topology" aria-label="Selected transport path locations"></ol>
+                <ol class="flow-steps" id="route-steps" aria-labelledby="route-title"></ol>
+                <figcaption class="lab-note" id="route-note"></figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+        <details>
+          <summary>Count the crossings by hand</summary>
+          <p>In this ordinary buffered socket model, the client copies the request from user space into its kernel on send (1). The server copies it from kernel to user space on receive (2). The response repeats the crossings in reverse (3 and 4). Set HTTP to request only for a one-way comparison. NIC transfers, serialization, TLS and framework buffers are outside the count. Specialized socket APIs and optimized stacks can change it.</p>
+          <p>For one local publication, Aeron IPC exposes a shared, rotating log buffer. A publisher can claim a range, encode directly into it and commit. The subscriber polls and reads the committed range. The initial encode writes bytes once. <code>offer()</code> instead copies a prepared buffer into the publication log. If a subscriber falls behind, publication can report back pressure. A sender handles the result and applies its retry or overload policy.</p>
+          <p>For one remote publication, Aeron UDP adds a sending Media Driver, UDP sockets and a receiving Media Driver. The receiver tracks progress, sends status messages for flow control and can request retransmission with a negative acknowledgment (NAK) when a gap appears. A subscriber reads from the receiver’s log buffer (its <em>image</em>).</p>
+          <p>Chronicle Queue uses an appender to write ordered records into mapped, rolling files and a tailer to read them. Encoding directly into mapped document bytes avoids an intermediate payload buffer. Older files can be retained for replay. An Aeron IPC log rotates reusable terms for live delivery, while Chronicle Queue rolls forward into new journal files.</p>
+        </details>
+        <details>
+          <summary>Connect the shared-memory path to Java</summary>
+          <p>With Aeron, reuse a <code>BufferClaim</code>. On a successful <code>tryClaim(length, claim)</code>, wrap the generated SBE encoder around <code>claim.buffer()</code> at <code>claim.offset()</code>. Commit after encoding, or abort on failure. The length must fit <code>maxPayloadLength()</code>. On the receiving side, wrap a reusable decoder around the buffer and offset passed to the fragment handler and consume it during the callback.</p>
+          <p>With Chronicle Queue, open the journal at a configured path. In the direct mapped write path, an appender’s <code>writingDocument()</code> gives the producer a document context with mapped wire bytes. Closing the context completes the record, so mark it <code>rollbackOnClose()</code> if encoding fails before closing. A tailer’s <code>readingDocument()</code> gives the reader a document context, and <code>isPresent()</code> tells it whether a record is available. See the <a href="https://github.com/OpenHFT/Chronicle-Queue/blob/ea/docs/FAQ.adoc">Chronicle Queue FAQ</a>.</p>
+        </details>
+      </section>
+
+      <section class="lesson" id="replay" aria-labelledby="replay-title">
+        <header class="lesson-head">
+          <h2 id="replay-title">Recover a trading desk after a crash</h2>
+          <p class="intro">This desk receives two fills around a cancel request. After three live events, the order is pending cancel with 300 shares open. Predict the recovered state if the next fill is interrupted before it is committed, then try the same crash just after commit. The restart reads only the surviving journal.</p>
+        </header>
+        <div class="lab" id="replay-lab" hidden>
+          <div class="lab-bar toolbar">
+            <button id="live-next" type="button">Append next event</button>
+            <button class="primary" id="live-all" type="button">Run live session</button>
+            <label>Crash timing
+              <select id="crash-timing" aria-describedby="crash-preview">
+                <option value="between">Between events</option>
+                <option value="before-commit">Before next event commits</option>
+                <option value="before-apply">After commit, before apply</option>
+              </select>
+            </label>
+            <button class="warning" id="crash" type="button">Crash engine</button>
+            <button id="replay-next" type="button">Replay next event</button>
+            <button class="primary" id="replay-all" type="button">Replay journal</button>
+            <button id="replay-reset" type="button">Reset session</button>
+          </div>
+          <div class="lab-body">
+            <p class="support" id="crash-preview"></p>
+            <div class="state-grid">
+              <article class="state" aria-labelledby="live-title">
+                <h3 id="live-title">Live engine</h3>
+                <p id="live-info"></p>
+                <dl id="live-state"></dl>
+              </article>
+              <article class="state" aria-labelledby="recovered-title">
+                <h3 id="recovered-title">Restarted engine</h3>
+                <p id="recovered-info"></p>
+                <dl id="recovered-state"></dl>
+              </article>
+            </div>
+            <p id="replay-status" class="status" role="status"></p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Chronicle Queue journal walkthrough">
+              <table>
+                <caption>Desk event journal</caption>
+                <thead><tr><th scope="col">Seq</th><th scope="col">Input</th><th scope="col">Journal</th></tr></thead>
+                <tbody id="journal-rows"></tbody>
+              </table>
+            </div>
+            <p class="lab-note">The browser models a process crash and keeps the committed records in memory to stand in for mapped queue files. The last live state is saved for comparison. Recovery reads the journal from the beginning and sends no venue messages.</p>
+          </div>
+        </div>
+        <details>
+          <summary>Work through the journal by hand</summary>
+          <ol>
+            <li>The venue accepts buy order <code>O-1042</code> for 500 AAPL shares at a $185.25 limit. Status is <strong>Working</strong> with 500 open.</li>
+            <li>Fill <code>F-01</code> buys 200 at $185.20. Status is <strong>Partially filled</strong>, with 300 open.</li>
+            <li>The desk requests cancellation. Status is <strong>Pending cancel</strong>, with 300 still open.</li>
+            <li>Fill <code>F-02</code> buys another 100 at $185.25 while cancellation is pending. Now 200 remain open.</li>
+            <li>The venue confirms cancellation of the remaining 200. Status is <strong>Canceled</strong>, with 300 filled, 0 open and 200 canceled.</li>
+            <li>A duplicate <code>F-02</code> report is ignored. The desk already applied that execution ID.</li>
+          </ol>
+          <p>Crash before input 4 commits and the journal restores 200 filled and 300 open. Crash after input 4 commits but before the live engine applies it and replay restores 300 filled and 200 open. In both cases the order remains pending cancel.</p>
+          <p>After all six inputs, the desk is long 300 shares with executed notional of 200 × $185.20 + 100 × $185.25 = $55,565.00. Check that the original quantity equals filled plus open plus canceled shares.</p>
+        </details>
+        <details>
+          <summary>Design the production recovery boundary</summary>
+          <p>Append the input before applying it. Store the identifiers, order of inputs and any timestamps or external decisions that the state transition depends on. A reducer takes the prior state and one event and returns the next state. Keep it free of wall-clock reads and network calls. On restart, open the same journal and start a tailer at the beginning, or just after the last applied index recorded with a verified snapshot. Keep the required rolled files until that snapshot and its replay are verified.</p>
+          <p>Rebuild state with outbound side effects disabled. For a fill that never reached the committed journal, recovery depends on a venue resend or reconciliation. Before sending again, reconcile the venue’s orders and executions, and use stable IDs and deduplication to handle retries. An append being visible to a tailer and its bytes surviving a host or power failure are separate guarantees. Match the sync and replication policy to the acknowledgment boundary and test the failures it promises to survive.</p>
+        </details>
+      </section>
+
+      <footer class="sources" aria-labelledby="sources-title">
+        <h3 id="sources-title">References</h3>
+        <ul>
+          <li><a href="https://fixtrading.org/packages/fix-tagvalue-encoding/">FIX Trading Community tag-value standard</a> and <a href="https://github.com/quickfix-j/quickfixj/blob/master/quickfixj-messages/quickfixj-messages-fix44/src/main/resources/FIX44.xml">QuickFIX/J’s FIX 4.4 dictionary</a></li>
+          <li><a href="https://github.com/aeron-io/simple-binary-encoding/wiki/Java-Users-Guide">SBE Java user guide</a> and <a href="https://www.fixtrading.org/wp-content/uploads/download-manager-files/Simple_Binary_Encoding_V1.0_with_Errata_November_2020.pdf">FIX SBE specification</a></li>
+          <li><a href="https://aeron.io/docs/cookbook-content/aeron-try-claim/">Aeron buffer claims</a>, <a href="https://aeron.io/docs/aeron/media-driver/">Media Driver</a> and <a href="https://aeron.io/docs/aeron/log-buffers-images/">log buffers and images</a></li>
+          <li><a href="https://docs.kernel.org/networking/msg_zerocopy.html">Linux kernel socket copy documentation</a></li>
+          <li><a href="https://github.com/OpenHFT/Chronicle-Queue">OpenHFT Chronicle Queue</a> and <a href="https://github.com/OpenHFT/Chronicle-Queue/blob/ea/docs/How_it_works.adoc">its mapped-file implementation notes</a></li>
+        </ul>
+      </footer>
+    </div>
+  </main>
+  <script>
+    'use strict';
+
+    const byId = id => document.getElementById(id);
+    const utf8 = new TextEncoder();
+    const hex = value => value.toString(16).toUpperCase().padStart(2, '0');
+    const decimal = cents => `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+    const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+    const soh = '\x01';
+    const fixTags = {
+      8: ['BeginString', 'FIX session version.'],
+      9: ['BodyLength', 'Bytes from the start of tag 35 through the SOH before tag 10.'],
+      35: ['MsgType', 'D identifies a New Order Single.'],
+      49: ['SenderCompID', 'The trading desk’s FIX session identity.'],
+      56: ['TargetCompID', 'The venue’s FIX session identity.'],
+      34: ['MsgSeqNum', 'The sender’s sequence number in this FIX session.'],
+      52: ['SendingTime', 'When the message was sent, in UTC.'],
+      11: ['ClOrdID', 'The order identifier assigned by the client.'],
+      55: ['Symbol', 'The instrument’s ticker in this session’s symbology.'],
+      54: ['Side', '1 = Buy. 2 = Sell.'],
+      60: ['TransactTime', 'When this order was initiated, in UTC.'],
+      38: ['OrderQty', 'The number of shares requested.'],
+      40: ['OrdType', '2 identifies a limit order.'],
+      44: ['Price', 'The order’s limit price.'],
+      10: ['CheckSum', 'Sum of the preceding bytes modulo 256, written as three decimal digits.']
+    };
+
+    // Absolute byte offsets in this exercise's SBE schema.
+    const sbeV1Fields = [
+      { id: 'header', label: 'Header', start: 0, end: 8 },
+      { id: 'symbol', label: 'Symbol', start: 8, end: 16 },
+      { id: 'side', label: 'Side', start: 16, end: 17 },
+      { id: 'mantissa', label: 'Mantissa', start: 17, end: 25 },
+      { id: 'exponent', label: 'Exponent', start: 25, end: 26 },
+      { id: 'qty', label: 'Qty', start: 26, end: 30 }
+    ];
+    const routeIdField = { id: 'route', label: 'Route ID', start: 30, end: 32 };
+    const sbeBuffer = new Uint8Array(routeIdField.end);
+    const flyweight = new DataView(sbeBuffer.buffer);
+    let fixSelection = '35';
+    let sbeSelection = 'mantissa';
+
+    function encodeFix(order) {
+      const time = '20260115-14:30:00.000';
+      const body = [
+        [35, 'D'], [49, 'DESK'], [56, 'VENUE'], [34, 1], [52, time],
+        [11, 'O-1042'], [55, order.symbol], [54, order.sideCode], [60, time],
+        [38, order.qty], [40, 2], [44, decimal(order.cents)]
+      ];
+      const toField = ([tag, value]) => `${tag}=${value}${soh}`;
+      const bodyLength = utf8.encode(body.map(toField).join('')).length;
+      const fields = [[8, 'FIX.4.4'], [9, bodyLength], ...body];
+      const sum = utf8.encode(fields.map(toField).join('')).reduce((total, byte) => total + byte, 0);
+      fields.push([10, String(sum % 256).padStart(3, '0')]);
+      let offset = 0;
+      const ranges = fields.map(pair => {
+        const wireField = toField(pair);
+        const start = offset;
+        offset += utf8.encode(wireField).length;
+        const tag = pair[0];
+        const [name, description] = fixTags[tag];
+        return { id: String(tag), label: wireField.slice(0, -1), name, description, start, end: offset };
+      });
+      return { bytes: utf8.encode(fields.map(toField).join('')), ranges };
+    }
+
+    function encodeSbe(order, writerVersion) {
+      const length = writerVersion === 2 ? routeIdField.end : routeIdField.start;
+      flyweight.setUint16(0, length - 8, true);
+      flyweight.setUint16(2, 1, true);
+      flyweight.setUint16(4, 1, true);
+      flyweight.setUint16(6, writerVersion, true);
+      sbeBuffer.fill(0, 8, 16);
+      for (let i = 0; i < order.symbol.length; i++) {
+        flyweight.setUint8(8 + i, order.symbol.charCodeAt(i));
+      }
+      flyweight.setUint8(16, order.sideCode);
+      flyweight.setBigInt64(17, order.cents, true);
+      flyweight.setInt8(25, -2);
+      flyweight.setUint32(26, order.qty, true);
+      if (writerVersion === 2) flyweight.setUint16(routeIdField.start, 7, true);
+      return sbeBuffer.subarray(0, length);
+    }
+
+    function decodeSbe(readerVersion) {
+      // Like a generated flyweight, read offsets from the existing buffer.
+      // Symbol is turned into display text here for the inspector.
+      let symbol = '';
+      for (let offset = 8; offset < 16; offset++) {
+        const byte = flyweight.getUint8(offset);
+        if (byte === 0) break;
+        symbol += String.fromCharCode(byte);
+      }
+      const sideCode = flyweight.getUint8(16);
+      const mantissa = flyweight.getBigInt64(17, true);
+      const exponent = flyweight.getInt8(25);
+      const qty = flyweight.getUint32(26, true);
+      const blockLength = flyweight.getUint16(0, true);
+      const version = flyweight.getUint16(6, true);
+      const fixedEnd = 8 + blockLength;
+      const knowsRoute = readerVersion === 2 && version >= 2 && fixedEnd >= routeIdField.end;
+      const routeId = knowsRoute ? flyweight.getUint16(routeIdField.start, true) : null;
+      const scale = 10n ** BigInt(-exponent);
+      const price = `${mantissa / scale}.${String(mantissa % scale).padStart(-exponent, '0')}`;
+      return { symbol, sideCode, side: sideCode === 1 ? 'BUY' : 'SELL', mantissa, exponent, price, qty, blockLength, version, fixedEnd, routeId };
+    }
+
+    function renderHex(id, bytes) {
+      const grid = byId(id);
+      const rows = document.createDocumentFragment();
+      for (let offset = 0; offset < bytes.length; offset += 8) {
+        const row = document.createElement('div');
+        row.className = 'hex-row';
+        const label = document.createElement('span');
+        label.className = 'hex-offset';
+        label.textContent = String(offset).padStart(2, '0');
+        row.append(label);
+        for (let index = offset; index < Math.min(offset + 8, bytes.length); index++) {
+          const value = bytes[index];
+          const cell = document.createElement('span');
+          const character = id !== 'sbe-hex' && value >= 32 && value <= 126 ? ` (${String.fromCharCode(value)})` : '';
+          cell.className = 'byte';
+          cell.dataset.offset = index;
+          cell.textContent = hex(value);
+          cell.title = `Offset ${index} · 0x${hex(value)}${character}`;
+          cell.classList.toggle('from-header', id === 'sbe-hex' && index < 8);
+          cell.classList.toggle('delimiter', id === 'fix-hex' && value === 1);
+          row.append(cell);
+        }
+        rows.append(row);
+      }
+      grid.replaceChildren(rows);
+    }
+
+    function highlightField(grid, field, reveal) {
+      const cells = grid.querySelectorAll('.byte');
+      for (const cell of cells) {
+        const offset = Number(cell.dataset.offset);
+        cell.classList.toggle('active', offset >= field.start && offset < field.end);
+      }
+      if (reveal) {
+        const row = cells[field.start].parentElement;
+        const bounds = grid.getBoundingClientRect();
+        const firstByte = row.getBoundingClientRect();
+        if (firstByte.top < bounds.top || firstByte.bottom > bounds.bottom) {
+          grid.scrollTop += firstByte.top - bounds.top - 5;
+        }
+      }
+    }
+
+    function renderFields(format, fields, initialId, describe) {
+      const container = byId(format === 'fix' ? 'fix-tags' : 'sbe-fields');
+      const grid = byId(`${format}-hex`);
+      const readout = byId(`${format}-readout`);
+      let selected = fields.find(field => field.id === initialId);
+      const buttons = [];
+
+      function show(field, reveal = false) {
+        const prefix = document.createElement('strong');
+        prefix.textContent = field.name || field.label;
+        const range = field.end === field.start + 1 ? `byte ${field.start}` : `bytes ${field.start}–${field.end - 1}`;
+        readout.replaceChildren(prefix, ` · ${range}. ${describe(field)}`);
+        highlightField(grid, field, reveal);
+      }
+
+      container.replaceChildren();
+      for (const field of fields) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'field-key';
+        button.textContent = field.label;
+        button.setAttribute('aria-pressed', String(field === selected));
+        if (format === 'fix') {
+          button.title = `${field.name}. ${field.description}`;
+          button.setAttribute('aria-label', `${field.label} ${field.name}`);
+          button.addEventListener('pointerenter', () => show(field, true));
+          button.addEventListener('pointerleave', () => show(document.activeElement === button ? field : selected, true));
+          button.addEventListener('focus', () => show(field, true));
+          button.addEventListener('blur', () => show(selected, true));
+        }
+        button.addEventListener('click', () => {
+          selected = field;
+          if (format === 'fix') fixSelection = field.id;
+          else sbeSelection = field.id;
+          for (const entry of buttons) entry.button.setAttribute('aria-pressed', String(entry.field === field));
+          show(field, true);
+        });
+        buttons.push({ button, field });
+        container.append(button);
+        if (format === 'fix') {
+          const separator = document.createElement('span');
+          separator.className = 'tag-separator';
+          separator.setAttribute('aria-hidden', 'true');
+          separator.textContent = '|';
+          container.append(separator, document.createElement('wbr'));
+        }
+      }
+      show(selected, true);
+    }
+
+    function readOrder() {
+      const symbolInput = byId('symbol');
+      const priceInput = byId('price');
+      const qtyInput = byId('qty');
+      const symbolText = symbolInput.value.trim();
+      const symbolOk = /^[A-Za-z0-9.-]{1,8}$/.test(symbolText);
+      const price = priceInput.value.trim();
+      const priceMatch = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(price);
+      const cents = priceMatch ? BigInt(priceMatch[1]) * 100n + BigInt((priceMatch[2] || '').padEnd(2, '0')) : 0n;
+      const qtyText = qtyInput.value.trim();
+      const qty = Number(qtyText);
+      const qtyOk = /^\d{1,10}$/.test(qtyText) && qty > 0 && qty <= 4294967294;
+      const errors = [];
+      for (const [input, valid, message] of [
+        [symbolInput, symbolOk, 'Enter a symbol of 1–8 ASCII letters, digits, dots or hyphens.'],
+        [priceInput, cents > 0n, 'Enter a positive price with 1–9 whole digits and up to two fractional digits.'],
+        [qtyInput, qtyOk, 'Enter a whole quantity from 1 to 4,294,967,294.']
+      ]) {
+        input.setAttribute('aria-invalid', String(!valid));
+        if (!valid) errors.push(message);
+      }
+      byId('order-error').textContent = errors.join(' ');
+      byId('wire-results').hidden = errors.length > 0;
+      if (errors.length > 0) return null;
+      const side = byId('side').value;
+      return { symbol: symbolText.toUpperCase(), side, sideCode: side === 'BUY' ? 1 : 2, cents, qty };
+    }
+
+    function renderOrder() {
+      const order = readOrder();
+      if (order === null) return;
+
+      const price = Number(decimal(order.cents));
+      const json = JSON.stringify({ type: 'NewOrderSingle', symbol: order.symbol, side: order.side, price, qty: order.qty });
+      const jsonBytes = utf8.encode(json);
+      const numericChars = String(price).length + String(order.qty).length;
+      byId('json-text').textContent = json;
+      byId('json-count').textContent = `${jsonBytes.length} bytes`;
+      renderHex('json-hex', jsonBytes);
+      byId('json-readout').textContent = `Parser work · scan UTF-8, match five field names, parse two numbers (${numericChars} characters). With Java DTO binding, expect an order object and potentially a symbol String, decimal object and parser storage. Counts here describe inputs. Runtime and heap allocations depend on the Java decoder.`;
+
+      const fix = encodeFix(order);
+      byId('fix-count').textContent = `${fix.bytes.length} bytes`;
+      renderHex('fix-hex', fix.bytes);
+      renderFields('fix', fix.ranges, fixSelection, field => field.description);
+
+      const writerVersion = Number(byId('sbe-writer').value);
+      const readerVersion = Number(byId('sbe-reader').value);
+      const sbeBytes = encodeSbe(order, writerVersion);
+      const decoded = decodeSbe(readerVersion);
+      const versionNote = readerVersion === 1 && writerVersion === 2
+        ? 'The v1 reader skips the two extension bytes.'
+        : readerVersion === 2 && writerVersion === 1
+          ? 'The v2 reader sees v1 and leaves route ID absent.'
+          : writerVersion === 2 ? `The v2 reader decodes route ID ${decoded.routeId}.` : 'Try a v2 writer with a v1 reader.';
+      byId('sbe-version-note').textContent = `Incoming fixed block ends at offset ${decoded.fixedEnd} (exclusive). ${versionNote}`;
+      byId('sbe-count').textContent = `${sbeBytes.length} bytes`;
+      const routeLabel = decoded.routeId === null ? '' : ` · route ${decoded.routeId}`;
+      byId('sbe-decoded').textContent = `Decoded · ${decoded.symbol} ${decoded.side} ${decoded.qty} @ ${decoded.price}${routeLabel}`;
+      renderHex('sbe-hex', sbeBytes);
+      const exponentByte = hex(sbeBytes[25]);
+      const descriptions = {
+        header: `Four little-endian uint16 values. Root block length ${decoded.blockLength}, template ${flyweight.getUint16(2, true)}, schema ${flyweight.getUint16(4, true)}, version ${decoded.version}.`,
+        symbol: `Eight ASCII slots, with zero padding after ${decoded.symbol} when space remains.`,
+        side: `Unsigned byte ${decoded.sideCode} selects ${decoded.side}.`,
+        mantissa: `Read a signed little-endian int64 directly from the buffer. ${decoded.mantissa} × 10^(${decoded.exponent}) = ${decoded.price}.`,
+        exponent: `0x${exponentByte} reads as signed ${decoded.exponent}, so the mantissa counts cents.`,
+        qty: `Read an unsigned little-endian uint32 directly from the buffer. The value is ${decoded.qty}.`,
+        route: decoded.routeId === null ? 'The v1 reader skips this field by using the incoming block length.' : `Since v2, read the optional uint16 at the end of the fixed block. Route ID is ${decoded.routeId}.`
+      };
+      const fields = writerVersion === 2 ? [...sbeV1Fields, routeIdField] : sbeV1Fields;
+      if (writerVersion === 1 && sbeSelection === 'route') sbeSelection = 'mantissa';
+      renderFields('sbe', fields, sbeSelection, field => descriptions[field.id]);
+    }
+
+    const orderForm = byId('order-form');
+    orderForm.addEventListener('submit', event => event.preventDefault());
+    orderForm.addEventListener('input', renderOrder);
+    byId('sbe-writer').addEventListener('change', renderOrder);
+    byId('sbe-reader').addEventListener('change', renderOrder);
+    orderForm.addEventListener('reset', () => {
+      fixSelection = '35';
+      sbeSelection = 'mantissa';
+      byId('sbe-writer').value = '1';
+      byId('sbe-reader').value = '1';
+      setTimeout(renderOrder, 0);
+    });
+    renderOrder();
+    byId('wire-lab').hidden = false;
+
+    const tcpPath = ['Client app', 'Client kernel', 'Server kernel', 'Server app'];
+    const tcpHops = [[0, 1], [2, 3], [3, 2], [1, 0]];
+    const tcpSteps = [
+      ['Client app → client kernel', 'The client sends the HTTP request through its socket.'],
+      ['Server kernel → server app', 'The server reads the request from its socket.'],
+      ['Server app → server kernel', 'The server sends the HTTP response.'],
+      ['Client kernel → client app', 'The client reads the response.']
+    ];
+    const routes = {
+      ipc: {
+        label: 'Aeron IPC',
+        socketCopies: [0, 0, 0, 0],
+        path: ['Publisher', 'Shared log', 'Subscriber'],
+        hops: [[0, 1], [0, 1], [1, 1], [1, 2]],
+        note: 'One local handoff. Both processes map the same rotating log and read or write at their own positions.',
+        steps: [
+          ['Publisher claims a range', 'tryClaim() reserves space in the current mapped term.'],
+          ['Encoder → shared log', 'Write the order directly into that range.'],
+          ['Publisher commits', 'Commit makes the complete frame visible.'],
+          ['Shared log → subscriber', 'Poll and decode from the same mapped bytes.']
+        ]
+      },
+      udp: {
+        label: 'Aeron UDP',
+        socketCopies: [0, 1, 2, 2],
+        path: ['Publisher', 'Local log and driver', 'UDP network', 'Remote log and driver', 'Subscriber'],
+        hops: [[0, 1], [1, 2], [2, 3], [3, 4]],
+        note: 'One cross-host handoff over ordinary UDP sockets. The receiver can request retransmission for a gap.',
+        steps: [
+          ['Publisher → local log', 'A claim lets the encoder write directly to the sending term.'],
+          ['Sender → local kernel', 'The Media Driver sends the frame as a UDP datagram.'],
+          ['Remote kernel → receiver', 'The receiving Media Driver reads UDP and inserts the frame into its image.'],
+          ['Remote image → subscriber', 'Poll the receiver’s mapped log and decode the fragment.']
+        ]
+      },
+      queue: {
+        label: 'Chronicle Queue',
+        socketCopies: [0, 0, 0, 0],
+        path: ['Appender', 'Mapped file', 'Tailer'],
+        hops: [[0, 1], [0, 1], [1, 1], [1, 2]],
+        note: 'One local handoff through a file-backed map. Storage writeback and any durability sync are outside the socket-copy count.',
+        steps: [
+          ['Appender opens a document', 'Claim a record at the end of the active mapped file.'],
+          ['Encoder → mapped file', 'Write the event directly into the document’s bytes.'],
+          ['Appender completes the record', 'Closing the document publishes it to readers.'],
+          ['Mapped file → tailer', 'Read the same mapped record now or reopen retained files later.']
+        ]
+      }
+    };
+
+    let flowStep = 0;
+    let flowTimer = null;
+
+    function populateSteps(id, steps) {
+      const items = steps.map(([label, description]) => {
+        const item = document.createElement('li');
+        const text = document.createElement('div');
+        const title = document.createElement('strong');
+        const body = document.createElement('span');
+        title.textContent = label;
+        body.textContent = description;
+        text.append(title, body);
+        item.append(text);
+        return item;
+      });
+      byId(id).replaceChildren(...items);
+    }
+
+    function populatePath(id, path) {
+      const nodes = path.map(label => {
+        const node = document.createElement('li');
+        node.textContent = label;
+        return node;
+      });
+      byId(id).replaceChildren(...nodes);
+    }
+
+    function highlightHop(id, [source, target] = []) {
+      Array.from(byId(id).children).forEach((node, index) => {
+        node.dataset.highlight = index === target ? 'target' : index === source ? 'source' : '';
+      });
+    }
+
+    function updateTrace() {
+      const route = routes[byId('flow-mode').value];
+      const tcpLimit = Number(byId('tcp-scope').value);
+      const tcpStep = Math.min(flowStep, tcpLimit);
+      for (const [id, step] of [['tcp-steps', tcpStep], ['route-steps', flowStep]]) {
+        Array.from(byId(id).children).forEach((item, index) => {
+          const active = index === step - 1;
+          item.classList.toggle('done', index < step);
+          if (active) item.setAttribute('aria-current', 'step');
+          else item.removeAttribute('aria-current');
+        });
+      }
+      highlightHop('tcp-topology', tcpHops[tcpStep - 1]);
+      highlightHop('route-topology', route.hops[flowStep - 1]);
+      const copies = route.socketCopies[flowStep - 1] || 0;
+      const count = value => `${value} socket ${value === 1 ? 'copy' : 'copies'}`;
+      byId('tcp-count').textContent = count(tcpStep);
+      byId('route-count').textContent = count(copies);
+      byId('flow-play').textContent = flowTimer !== null ? 'Pause trace' : flowStep === 4 ? 'Replay trace' : 'Play trace';
+      byId('flow-next').disabled = flowStep === 4 || flowTimer !== null;
+      byId('flow-status').textContent = flowStep === 0
+        ? `Ready. Compare ${tcpLimit === 2 ? 'one HTTP request' : 'an HTTP round trip'} with one handoff on the selected route.`
+        : `Step ${flowStep} of 4. HTTP: ${count(tcpStep)}. ${route.label}: ${count(copies)}. ${route.steps[flowStep - 1][0]}.`;
+    }
+
+    function stopTrace() {
+      clearInterval(flowTimer);
+      flowTimer = null;
+    }
+
+    function advanceTrace() {
+      flowStep++;
+      if (flowStep === 4) stopTrace();
+      updateTrace();
+    }
+
+    function resetTrace() {
+      stopTrace();
+      flowStep = 0;
+      const route = routes[byId('flow-mode').value];
+      byId('route-title').textContent = route.label;
+      byId('route-note').textContent = route.note;
+      const tcpLimit = Number(byId('tcp-scope').value);
+      populateSteps('tcp-steps', tcpSteps.slice(0, tcpLimit));
+      populateSteps('route-steps', route.steps);
+      populatePath('route-topology', route.path);
+      updateTrace();
+    }
+
+    byId('flow-play').addEventListener('click', () => {
+      if (flowTimer !== null) {
+        stopTrace();
+        updateTrace();
+        return;
+      }
+      if (flowStep === 4) flowStep = 0;
+      flowTimer = setInterval(advanceTrace, 950);
+      advanceTrace();
+    });
+    byId('flow-next').addEventListener('click', advanceTrace);
+    byId('flow-reset').addEventListener('click', resetTrace);
+    byId('flow-mode').addEventListener('change', resetTrace);
+    byId('tcp-scope').addEventListener('change', resetTrace);
+    populatePath('tcp-topology', tcpPath);
+    resetTrace();
+    byId('flow-lab').hidden = false;
+
+    const fixture = [
+      { kind: 'accept', id: 'O-1042', symbol: 'AAPL', qty: 500, cents: 18525, label: 'Venue accepts O-1042 · BUY 500 AAPL @ $185.25' },
+      { kind: 'fill', id: 'F-01', qty: 200, cents: 18520, label: 'F-01 buys 200 @ $185.20' },
+      { kind: 'request', label: 'Desk requests cancellation' },
+      { kind: 'fill', id: 'F-02', qty: 100, cents: 18525, label: 'F-02 buys 100 @ $185.25 while cancel is pending' },
+      { kind: 'cancel', label: 'Venue cancels the remaining 200 shares' },
+      { kind: 'fill', id: 'F-02', qty: 100, cents: 18525, label: 'Venue repeats F-02 · duplicate execution ID' }
+    ];
+    const emptyEngine = () => ({ order: null, status: 'No order', filled: 0, open: 0, canceled: 0, notionalCents: 0, executions: [] });
+
+    // The live engine and the fresh recovery engine both call this transition.
+    function applyInput(state, input) {
+      switch (input.kind) {
+        case 'accept':
+          return {
+            ...state,
+            order: { id: input.id, symbol: input.symbol, qty: input.qty, cents: input.cents },
+            open: input.qty,
+            status: 'Working'
+          };
+        case 'fill': {
+          if (state.executions.includes(input.id)) return state;
+          const open = state.open - input.qty;
+          const status = open === 0 ? 'Filled' : state.status === 'Pending cancel' ? state.status : 'Partially filled';
+          return {
+            ...state, status, open,
+            filled: state.filled + input.qty,
+            notionalCents: state.notionalCents + input.qty * input.cents,
+            executions: [...state.executions, input.id]
+          };
+        }
+        case 'request':
+          return { ...state, status: 'Pending cancel' };
+        case 'cancel':
+          return { ...state, status: 'Canceled', canceled: state.open, open: 0 };
+        default:
+          throw new Error(`Unknown event: ${input.kind}`);
+      }
+    }
+
+    const journal = [];
+    const crashTiming = byId('crash-timing');
+    let liveEngine;
+    let replayEngine;
+    let lastLiveState;
+    let lastLiveCount;
+    let incompleteIndex;
+    let expected;
+    let cursor;
+
+    function renderEngine(id, state) {
+      const order = state?.order;
+      const entries = [
+        ['Order', order ? `${order.id} · ${order.symbol}` : null],
+        ['Status', state?.status],
+        ['Filled shares', state?.filled],
+        ['Open shares', state?.open],
+        ['Canceled shares', state?.canceled],
+        ['Executed notional', state ? dollars.format(state.notionalCents / 100) : null],
+        ['Execution IDs', state?.executions.join(', ')],
+        ['Original size and limit', order ? `${order.qty} @ $${decimal(BigInt(order.cents))}` : null]
+      ];
+      const list = entries.map(([label, value]) => {
+        const item = document.createElement('div');
+        const key = document.createElement('dt');
+        const data = document.createElement('dd');
+        key.textContent = label;
+        data.textContent = value === '' || value == null ? '—' : value;
+        item.append(key, data);
+        return item;
+      });
+      byId(id).replaceChildren(...list);
+    }
+
+    const eventRows = fixture.map((input, index) => {
+      const row = document.createElement('tr');
+      const sequence = document.createElement('th');
+      const description = document.createElement('td');
+      sequence.scope = 'row';
+      sequence.textContent = String(index + 1).padStart(2, '0');
+      description.textContent = input.label;
+      row.className = 'event-row';
+      row.append(sequence, description, document.createElement('td'));
+      return row;
+    });
+    byId('journal-rows').append(...eventRows);
+
+    function updateCrashPreview() {
+      const next = fixture[journal.length];
+      const isLive = liveEngine !== null;
+      crashTiming.disabled = !isLive;
+      for (const option of crashTiming.options) option.disabled = option.value !== 'between' && !next;
+      if (isLive && !next) crashTiming.value = 'between';
+
+      const preview = byId('crash-preview');
+      preview.hidden = !isLive;
+      preview.textContent = crashTiming.value === 'between'
+        ? 'Crash now to stop after the events already applied.'
+        : `The crash will interrupt event ${journal.length + 1}. ${next?.label ?? ''}`;
+    }
+
+    function renderReplay(message) {
+      const isLive = liveEngine !== null;
+      const complete = !isLive && cursor === journal.length;
+      renderEngine('live-state', isLive ? liveEngine : lastLiveState);
+      renderEngine('recovered-state', replayEngine);
+      byId('live-info').textContent = isLive ? `${journal.length} of ${fixture.length} inputs applied` : `Last state before crash · ${lastLiveCount} applied`;
+      byId('recovered-info').textContent = isLive ? 'Waiting for a crash' : `${cursor} of ${journal.length} committed inputs read`;
+
+      eventRows.forEach((row, index) => {
+        const committed = index < journal.length;
+        const applied = index < cursor;
+        const incomplete = index === incompleteIndex;
+        row.dataset.committed = String(committed);
+        row.dataset.incomplete = String(incomplete);
+        row.dataset.current = String(index === (isLive ? journal.length : cursor) - 1);
+        row.lastElementChild.textContent = applied ? 'Replayed' : committed ? 'Committed' : incomplete ? 'Incomplete · skipped' : 'Pending input';
+      });
+
+      updateCrashPreview();
+      byId('live-next').disabled = !isLive || journal.length === fixture.length;
+      byId('live-all').disabled = byId('live-next').disabled;
+      byId('crash').disabled = !isLive;
+      byId('replay-next').disabled = isLive || complete;
+      byId('replay-all').disabled = byId('replay-next').disabled;
+      const status = byId('replay-status');
+      status.dataset.tone = isLive ? '' : 'warning';
+      status.textContent = message;
+      if (complete) {
+        const recovered = JSON.stringify(replayEngine);
+        const matches = recovered === expected;
+        const sameAsLive = recovered === JSON.stringify(lastLiveState);
+        status.dataset.tone = matches ? 'success' : 'warning';
+        const outcome = lastLiveCount === journal.length
+          ? 'State matches the pre-crash engine field for field.'
+          : sameAsLive
+            ? 'Recovery read the last committed event. Its execution ID was already applied, so the state stayed the same.'
+            : 'Recovery applied the event committed just before the crash.';
+        status.textContent = `${message} ${matches ? outcome : 'The recovered state differs from the expected state.'}`;
+      }
+    }
+
+    function appendInput() {
+      const input = fixture[journal.length];
+      journal.push(input);
+      const before = liveEngine;
+      liveEngine = applyInput(liveEngine, input);
+      return before === liveEngine ? `Appended input ${journal.length}. ${input.id} was already applied.` : `Appended and applied input ${journal.length}.`;
+    }
+
+    function readInput() {
+      const input = journal[cursor++];
+      const before = replayEngine;
+      replayEngine = applyInput(replayEngine, input);
+      return before === replayEngine ? `Read input ${cursor}. ${input.id} was already applied.` : `Read and applied input ${cursor}.`;
+    }
+
+    function resetReplay() {
+      journal.length = 0;
+      liveEngine = emptyEngine();
+      replayEngine = null;
+      lastLiveState = null;
+      lastLiveCount = 0;
+      incompleteIndex = null;
+      expected = null;
+      cursor = 0;
+      crashTiming.value = 'between';
+      renderReplay('Start with an empty engine. Append the order or run the full session.');
+    }
+
+    byId('live-next').addEventListener('click', () => {
+      renderReplay(appendInput());
+      if (byId('live-next').disabled) byId('crash').focus();
+    });
+    byId('live-all').addEventListener('click', () => {
+      while (journal.length < fixture.length) appendInput();
+      renderReplay('Live session complete. F-02 was ignored on its second appearance.');
+      byId('crash').focus();
+    });
+    crashTiming.addEventListener('change', updateCrashPreview);
+    byId('crash').addEventListener('click', () => {
+      lastLiveState = liveEngine; // The viewer retains this immutable state for comparison only.
+      lastLiveCount = journal.length;
+      const input = fixture[journal.length];
+      let message = `The new engine starts empty with ${journal.length} committed records to read.`;
+      let expectedState = liveEngine;
+      if (crashTiming.value === 'before-commit') {
+        incompleteIndex = journal.length;
+        message = `Event ${journal.length + 1} was interrupted before commit. The tailer can read ${journal.length} earlier committed records.`;
+      } else if (crashTiming.value === 'before-apply') {
+        journal.push(input);
+        expectedState = applyInput(liveEngine, input);
+        message = `Event ${journal.length} committed just before the crash. The live engine never applied it. The tailer can read ${journal.length} committed records.`;
+      }
+      expected = JSON.stringify(expectedState); // Replay reads only the journal.
+      liveEngine = null;
+      replayEngine = emptyEngine();
+      renderReplay(message);
+      byId(journal.length > 0 ? 'replay-next' : 'replay-reset').focus();
+    });
+    byId('replay-next').addEventListener('click', () => {
+      renderReplay(readInput());
+      if (byId('replay-next').disabled) byId('replay-reset').focus();
+    });
+    byId('replay-all').addEventListener('click', () => {
+      while (cursor < journal.length) readInput();
+      renderReplay(`Read all ${cursor} committed ${cursor === 1 ? 'input' : 'inputs'}.`);
+      byId('replay-reset').focus();
+    });
+    byId('replay-reset').addEventListener('click', resetReplay);
+    resetReplay();
+    byId('replay-lab').hidden = false;
+  </script>
+</body>
+</html>
