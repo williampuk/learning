@@ -4,480 +4,1747 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#131a18">
-  <meta name="description" content="Learn how HotSpot G1 handles Spring Boot traffic, mixed collections, and large JSON exports. Try the region lab and read real JDK 25 GC logs.">
-  <title>G1 Garbage Collection</title>
+  <meta name="description" content="Learn how HotSpot G1 handles Spring Boot traffic, mixed collections, and large JSON exports. Explore the interactive region lab and decode real JDK 25 GC logs.">
+  <title>G1 Garbage Collection · JDK 25 Interactive Guide</title>
   <style>
     :root {
       color-scheme: dark;
-      --bg: #131a18;
-      --panel: #1b2521;
-      --inset: #101714;
-      --line: #3a4a42;
-      --ink: #f2f2e7;
-      --muted: #b9c8be;
-      --mint: #b7ebc4;
-      --amber: #f3c085;
-      --peach: #ffab99;
-      --serif: Georgia, "Times New Roman", serif;
-      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font: 100%/1.65 system-ui, sans-serif;
+      --paper: #17221f;
+      --surface: #1e2c28;
+      --surface-tint: #141e1b;
+      --ink: #e5ebe6;
+      --ink-muted: #a6b8af;
+      --line: #2f423b;
+
+      --dark-bg: #101916;
+      --dark-panel: #182521;
+      --dark-inset: #0d1512;
+      --dark-line: #2d4039;
+      --dark-ink: #edf2ee;
+      --dark-muted: #a9bcb3;
+
+      --emerald: #7ee2b0;
+      --emerald-soft: rgba(126, 226, 176, 0.13);
+      --mint: #86efac;
+      --mint-bright: #bbf7d0;
+      --amber: #f59e0b;
+      --amber-light: #fcd34d;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --amber-ink: #fcd34d;
+      --coral: #fca5a5;
+      --coral-dark: #fca5a5;
+      --coral-soft: rgba(252, 165, 165, 0.15);
+      --blue-soft: #bae6fd;
+
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
     }
+
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--bg); color: var(--ink); }
-    h1, h2, h3, p, figure, pre, dl, dd, ol, ul { margin: 0; }
-    h1, h2 { font: 400 clamp(2.35rem, 5.2vw, 4.4rem)/1 var(--serif); letter-spacing: -.045em; text-wrap: balance; }
-    h3 { line-height: 1.25; }
-    p + p { margin-top: .8rem; }
-    a { color: var(--mint); text-underline-offset: .22em; }
-    a:hover { color: var(--ink); }
-    :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
-    code, .mono, .eyebrow { font-family: var(--mono); }
-    code { font-size: .91em; overflow-wrap: anywhere; }
-    pre { padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--inset); color: var(--mint); font: .9rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .shell { width: min(73rem, calc(100% - 3rem)); margin-inline: auto; }
-    .skip { position: absolute; z-index: 2; inset: .5rem auto auto .75rem; padding: .6rem 1rem; background: var(--inset); }
+    html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.65 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, h4, p, figure, pre, dl, dd, ol, ul { margin: 0; }
+    h1, h2, h3 { line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
+    a { color: var(--emerald); text-underline-offset: 0.2em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 2.5px solid var(--amber); outline-offset: 3px; }
+    code, pre, .mono { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 0.12em 0.36em;
+      border-radius: 0.28rem;
+      background: rgba(126, 226, 176, 0.12);
+      color: #b8f5d4;
+      overflow-wrap: anywhere;
+    }
+    .dark-band code {
+      background: rgba(134, 239, 172, 0.12);
+      color: var(--mint-bright);
+    }
+
+    .wrap { width: min(72rem, calc(100% - 2.5rem)); margin-inline: auto; }
+    .skip {
+      position: absolute;
+      left: 0.75rem;
+      top: 0.5rem;
+      z-index: 50;
+      padding: 0.55rem 0.9rem;
+      border-radius: 0.4rem;
+      background: var(--dark-bg);
+      color: var(--dark-ink);
+    }
     .skip:not(:focus) { clip-path: inset(50%); }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .top { border-bottom: 1px solid var(--line); }
-    .top .shell, .top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; }
-    .top .shell { justify-content: space-between; }
-    .top a { display: inline-flex; align-items: center; min-height: 2.9rem; text-decoration: none; font-size: .86rem; font-weight: 700; }
-    .top nav a { color: var(--muted); }
-    .top nav a:hover { color: var(--mint); }
-    .hero { border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 82% 6%, #283e30, transparent 64%); }
-    .hero .shell, .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); align-items: center; gap: clamp(1.35rem, 4vw, 4.2rem); }
-    .hero .shell { padding-block: clamp(2.6rem, 6vw, 5.35rem); }
-    .eyebrow { color: var(--amber); font-size: .77rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
-    h1 { margin: .5rem 0 .9rem; font-size: clamp(3.25rem, 7.5vw, 6.8rem); }
-    .lead { color: var(--ink); font-size: clamp(1.05rem, 2vw, 1.25rem); }
-    .muted, .intro, figcaption { color: var(--muted); }
-    .intro { max-width: 72ch; margin-top: .8rem; }
-    .prereq { color: var(--muted); font-size: .9rem; }
-    .graph, .floor { overflow: hidden; border: 1px solid var(--line); border-radius: .8rem; background: var(--inset); }
-    .graph svg, .floor svg { display: block; width: 100%; height: auto; }
-    figcaption { padding: .7rem .9rem; border-top: 1px solid var(--line); font-size: .84rem; }
-    .section { padding-block: clamp(2.8rem, 6vw, 5.25rem); border-bottom: 1px solid var(--line); }
-    .section h2 { margin-bottom: .8rem; }
-    .terms { display: grid; gap: .58rem; }
-    .terms div { padding-top: .58rem; border-top: 1px solid var(--line); }
-    .terms dt { color: var(--amber); font-weight: 720; }
-    .terms dd { color: var(--muted); font-size: .94rem; }
-    .experiments { margin-top: 1.35rem; }
-    .experiment-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin-top: .6rem; padding: 0; list-style: none; }
-    .experiment-list li { display: grid; grid-template-columns: 1.5rem 1fr; align-items: start; gap: .25rem .55rem; padding: .7rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--inset); }
-    .experiment-list li[data-done="true"] { border-color: #759882; }
-    .mission-icon { grid-row: span 2; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid #677b6e; border-radius: 50%; color: var(--muted); font: 700 .75rem var(--mono); }
-    [data-done="true"] .mission-icon { background: var(--mint); color: var(--inset); }
-    .experiment-list strong { font-size: .87rem; line-height: 1.4; }
-    .experiment-list p { color: var(--muted); font-size: .78rem; line-height: 1.4; }
-    .lab { margin-top: .85rem; border: 1px solid #506458; border-radius: .85rem; background: var(--panel); }
-    .thread-strip { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .75rem; align-items: center; min-height: 4.7rem; padding: .55rem 1rem; border-bottom: 1px solid #52735d; border-radius: .8rem .8rem 0 0; background: #192e23; }
-    .thread-light { grid-row: span 2; width: .7rem; height: .7rem; border-radius: 50%; background: var(--mint); animation: serving 1.5s ease-out 3; }
-    .thread-label { color: var(--muted); font-size: .75rem; line-height: 1.25; }
-    .thread-message { color: var(--mint); font: 700 clamp(.79rem, 1.75vw, 1rem)/1.35 var(--mono); }
-    .thread-strip[data-state="pause"] { background: #392b21; border-color: #93704a; }
-    .thread-strip[data-state="full"] { background: #422924; border-color: #a1685a; }
-    .thread-strip[data-state="pause"] :is(.thread-message, .thread-light) { color: var(--amber); }
-    .thread-strip[data-state="full"] :is(.thread-message, .thread-light) { color: var(--peach); }
-    .thread-strip:is([data-state="pause"], [data-state="full"]) .thread-light { background: currentColor; border-radius: 2px; animation: none; }
-    .lab :is(button, input, select) { scroll-margin-top: 5.5rem; }
-    @keyframes serving { 0%, 100% { box-shadow: 0 0 0 0 #b7ebc433; } 55% { box-shadow: 0 0 0 .35rem #b7ebc43d; } }
-    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: #202d26; }
-    .metrics div { min-width: 0; padding: .72rem clamp(.55rem, 1.6vw, 1.15rem); }
-    .metrics div + div { border-left: 1px solid var(--line); }
-    .metrics dt { color: var(--muted); font-size: .78rem; }
-    .metrics dd { color: var(--mint); font: 700 clamp(.95rem, 2.3vw, 1.4rem)/1.45 var(--mono); overflow-wrap: anywhere; }
-    .lab-body { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(17rem, 1fr); }
-    .heap-panel { min-width: 0; padding: clamp(.65rem, 2.1vw, 1.2rem); border-right: 1px solid var(--line); background: var(--inset); }
-    .heap-head, .heap-inspect { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .4rem .7rem; }
-    .heap-head p, .heap-inspect { color: var(--muted); font-size: .8rem; }
-    .heap-head strong { color: var(--ink); }
-    #region-grid { display: block; width: 100%; height: auto; margin-block: .7rem; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    /* Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(17, 28, 25, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--dark-line);
+      color: var(--dark-ink);
+    }
+    .topbar .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+      min-height: 3.5rem;
+      padding-block: 0.35rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      color: var(--dark-ink);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .brand-badge {
+      padding: 0.15rem 0.48rem;
+      border-radius: 999px;
+      background: rgba(134, 239, 172, 0.14);
+      border: 1px solid rgba(134, 239, 172, 0.35);
+      color: var(--mint);
+      font: 700 0.7rem/1.3 var(--mono);
+      letter-spacing: 0.04em;
+    }
+    .topbar nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.9rem;
+    }
+    .topbar nav a {
+      color: var(--dark-muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.35rem 0.2rem;
+    }
+    .topbar nav a:hover { color: var(--mint); }
+
+    /* Bands */
+    .dark-band {
+      background: var(--dark-bg);
+      color: var(--dark-ink);
+    }
+    .dark-band a { color: var(--mint); }
+    .band {
+      padding-block: clamp(2.8rem, 5.5vw, 4.5rem);
+      border-bottom: 1px solid var(--line);
+    }
+    .dark-band.band { border-bottom-color: var(--dark-line); }
+    .tint-band { background: var(--surface-tint); }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font: 700 0.74rem/1.3 var(--mono);
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      margin-bottom: 0.55rem;
+    }
+    .dark-band .eyebrow { color: var(--amber-light); }
+    h2 { font-size: clamp(1.75rem, 3.6vw, 2.55rem); margin-bottom: 0.7rem; }
+    .section-lead {
+      max-width: 66ch;
+      color: var(--ink-muted);
+      font-size: 1.04rem;
+    }
+    .dark-band .section-lead { color: var(--dark-muted); }
+
+    /* Hero */
+    .hero {
+      background:
+        radial-gradient(ellipse at 85% 10%, rgba(34, 96, 75, 0.45), transparent 58%),
+        var(--dark-bg);
+      padding-block: clamp(2.5rem, 5.5vw, 4.2rem);
+      border-bottom: 1px solid var(--dark-line);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: clamp(1.5rem, 4vw, 3.2rem);
+      align-items: center;
+    }
+    h1 {
+      font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+      margin-bottom: 0.9rem;
+      letter-spacing: -0.035em;
+    }
+    .hook-callout {
+      padding: 0.95rem 1.1rem;
+      border-radius: 0.65rem;
+      border-left: 4px solid var(--mint);
+      background: rgba(134, 239, 172, 0.08);
+      margin-bottom: 1.15rem;
+    }
+    .hook-callout strong {
+      display: block;
+      color: var(--mint-bright);
+      font-size: 1.05rem;
+      margin-bottom: 0.25rem;
+    }
+    .hook-callout p { color: var(--dark-muted); font-size: 0.94rem; }
+
+    .workload-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.7rem;
+      margin-block: 1.1rem;
+    }
+    .workload-card {
+      padding: 0.8rem 0.9rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+    }
+    .workload-card .pill {
+      display: inline-block;
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      font: 700 0.72rem/1.3 var(--mono);
+      margin-bottom: 0.35rem;
+    }
+    .pill-fast { background: rgba(134, 239, 172, 0.16); color: var(--mint); }
+    .pill-heavy { background: rgba(252, 211, 77, 0.16); color: var(--amber-light); }
+    .workload-card h3 { font-size: 0.95rem; margin-bottom: 0.25rem; }
+    .workload-card p { font-size: 0.84rem; color: var(--dark-muted); line-height: 1.48; }
+
+    .why-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.7rem;
+      margin-top: 1.1rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--dark-line);
+      font-size: 0.85rem;
+    }
+    .why-strip div strong { display: block; color: var(--dark-ink); margin-bottom: 0.15rem; }
+    .why-strip div span { color: var(--dark-muted); }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem 1.1rem;
+      margin-top: 1.3rem;
+    }
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.62rem 1.05rem;
+      border-radius: 0.48rem;
+      background: var(--mint);
+      color: #0c2218 !important;
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-decoration: none;
+    }
+    .cta-btn:hover { background: var(--mint-bright); text-decoration: none; }
+    .glossary-inline {
+      font-size: 0.83rem;
+      color: var(--dark-muted);
+    }
+    .glossary-inline strong { color: var(--dark-ink); }
+
+    .figure-card {
+      border: 1px solid var(--dark-line);
+      border-radius: 0.75rem;
+      background: var(--dark-inset);
+      overflow: hidden;
+    }
+    .figure-card svg { display: block; width: 100%; height: auto; }
+    .figure-card figcaption {
+      padding: 0.7rem 0.95rem;
+      border-top: 1px solid var(--dark-line);
+      font-size: 0.82rem;
+      color: var(--dark-muted);
+    }
+
+    /* Section 2: Analogy */
+    .analogy-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 1.5rem;
+      align-items: start;
+      margin-top: 1.5rem;
+    }
+    .analogy-stage {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.8rem;
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    }
+    .step-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--line);
+      background: #141f1c;
+    }
+    .step-tabs button {
+      border: 0;
+      border-right: 1px solid var(--line);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      padding: 0.68rem 0.6rem;
+      font: 600 0.82rem/1.3 var(--sans);
+      cursor: pointer;
+      min-height: 2.8rem;
+    }
+    .step-tabs button:last-child { border-right: 0; }
+    .step-tabs button:hover { background: #23342f; color: var(--ink); }
+    .step-tabs button[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--emerald);
+      box-shadow: inset 0 -3px 0 var(--emerald);
+    }
+    .analogy-stage svg { display: block; width: 100%; height: auto; }
+    .stage-caption {
+      padding: 0.85rem 1rem;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+    .stage-caption strong { color: var(--emerald); }
+
+    .roi-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+    .roi-box {
+      padding: 0.8rem 0.9rem;
+      border-radius: 0.65rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .roi-box.good { border-color: #3b7d61; background: rgba(26, 92, 70, 0.26); }
+    .roi-box.skip { border-color: #7a582e; background: rgba(146, 64, 14, 0.2); }
+    .roi-tag {
+      display: inline-block;
+      font: 700 0.72rem/1.2 var(--mono);
+      text-transform: uppercase;
+      margin-bottom: 0.3rem;
+    }
+    .roi-box.good .roi-tag { color: var(--emerald); }
+    .roi-box.skip .roi-tag { color: var(--amber-ink); }
+    .roi-box p { font-size: 0.85rem; color: var(--ink-muted); line-height: 1.45; }
+    .roi-box strong { color: var(--ink); }
+
+    .mapping-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+    }
+    .map-card {
+      padding: 0.85rem 0.95rem;
+      border-radius: 0.65rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .map-card h3 {
+      font-size: 0.9rem;
+      color: var(--ink);
+      margin-bottom: 0.3rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .map-arrow { color: var(--emerald); font-family: var(--mono); }
+    .map-card p { font-size: 0.84rem; color: var(--ink-muted); line-height: 1.48; }
+
+    /* Section 3: Interactive Lab */
+    .missions-bar {
+      margin-top: 1.35rem;
+      margin-bottom: 1rem;
+    }
+    .missions-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .missions-head h3 { font-size: 0.96rem; color: var(--dark-ink); }
+    .mission-score {
+      font: 700 0.78rem/1.2 var(--mono);
+      padding: 0.22rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(134, 239, 172, 0.14);
+      color: var(--mint);
+    }
+    .mission-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
+      padding: 0;
+      list-style: none;
+    }
+    .mission-grid li {
+      display: grid;
+      grid-template-columns: 1.6rem 1fr;
+      gap: 0.2rem 0.6rem;
+      align-items: start;
+      padding: 0.75rem 0.85rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .mission-grid li[data-done="true"] {
+      border-color: #4ea87c;
+      background: rgba(34, 96, 75, 0.25);
+    }
+    .mission-num {
+      grid-row: span 2;
+      display: grid;
+      place-items: center;
+      width: 1.6rem;
+      height: 1.6rem;
+      border-radius: 50%;
+      border: 1px solid #577166;
+      color: var(--dark-muted);
+      font: 700 0.76rem var(--mono);
+    }
+    .mission-grid li[data-done="true"] .mission-num {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #0c2218;
+    }
+    .mission-grid strong { font-size: 0.87rem; color: var(--dark-ink); line-height: 1.35; }
+    .mission-grid p { font-size: 0.79rem; color: var(--dark-muted); line-height: 1.42; }
+
+    .lab-shell {
+      border: 1px solid #3c544a;
+      border-radius: 0.85rem;
+      background: var(--dark-panel);
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+    .thread-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      padding: 0.7rem 1.1rem;
+      border-bottom: 1px solid #355845;
+      background: #142c21;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .thread-left {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+    }
+    .thread-dot {
+      width: 0.72rem;
+      height: 0.72rem;
+      border-radius: 50%;
+      background: var(--mint);
+      flex-shrink: 0;
+      box-shadow: 0 0 0 4px rgba(134, 239, 172, 0.2);
+    }
+    .thread-label {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--dark-muted);
+    }
+    .thread-message {
+      font: 700 0.92rem/1.3 var(--mono);
+      color: var(--mint-bright);
+    }
+    .thread-strip[data-state="pause"] {
+      background: #362717;
+      border-bottom-color: #8c622b;
+    }
+    .thread-strip[data-state="pause"] .thread-dot {
+      background: var(--amber-light);
+      border-radius: 2px;
+      box-shadow: 0 0 0 4px rgba(252, 211, 77, 0.22);
+    }
+    .thread-strip[data-state="pause"] .thread-message { color: var(--amber-light); }
+    .thread-strip[data-state="full"] {
+      background: #3b1f1e;
+      border-bottom-color: #964943;
+    }
+    .thread-strip[data-state="full"] .thread-dot {
+      background: var(--coral);
+      border-radius: 2px;
+      box-shadow: 0 0 0 4px rgba(252, 165, 165, 0.22);
+    }
+    .thread-strip[data-state="full"] .thread-message { color: var(--coral); }
+
+    .mode-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      color: var(--dark-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .mode-switch input {
+      width: 1rem;
+      height: 1rem;
+      accent-color: var(--mint);
+      cursor: pointer;
+    }
+
+    .metrics-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--dark-line);
+      background: #14211d;
+    }
+    .metrics-bar div {
+      padding: 0.65rem 1rem;
+      border-left: 1px solid var(--dark-line);
+    }
+    .metrics-bar div:first-child { border-left: 0; }
+    .metrics-bar dt { font-size: 0.75rem; color: var(--dark-muted); }
+    .metrics-bar dd {
+      font: 700 clamp(0.95rem, 2vw, 1.25rem)/1.35 var(--mono);
+      color: var(--dark-ink);
+    }
+
+    .lab-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 1fr);
+    }
+    .heap-col {
+      padding: 1rem 1.1rem;
+      border-right: 1px solid var(--dark-line);
+      background: var(--dark-inset);
+    }
+    .heap-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.75rem;
+      margin-bottom: 0.6rem;
+    }
+    .heap-header strong { font-size: 0.9rem; color: var(--dark-ink); }
+    .heap-header span { font-size: 0.78rem; color: var(--dark-muted); font-family: var(--mono); }
+
+    #region-grid { display: block; width: 100%; height: auto; }
     .region { cursor: pointer; }
-    .region .tile { stroke-width: 1.5; }
-    .region.free .tile, .key-free { fill: #212c27; background: #212c27; stroke: #52665a; border-color: #52665a; }
-    .region.eden .tile, .key-eden { fill: #22604b; background: #22604b; stroke: #70bd96; border-color: #70bd96; }
-    .region.survivor .tile, .key-survivor { fill: #254a61; background: #254a61; stroke: #81bacf; border-color: #81bacf; }
-    .region.old .tile, .key-old { fill: #5d492d; background: #5d492d; stroke: #c0a065; border-color: #c0a065; }
-    .region.humongous .tile, .key-humongous { fill: #624563; background: #624563; stroke: #d7a9d9; border-color: #d7a9d9; }
-    .region.chosen .tile { stroke: #ffdc9a; stroke-width: 3.2; }
+    .region .tile { stroke-width: 1.5; transition: stroke 0.15s; }
+    .region.free .tile, .swatch-free { fill: #1b2622; background: #1b2622; stroke: #40544b; border-color: #40544b; }
+    .region.eden .tile, .swatch-eden { fill: #1a5c46; background: #1a5c46; stroke: #5fc297; border-color: #5fc297; }
+    .region.survivor .tile, .swatch-survivor { fill: #1f4d6b; background: #1f4d6b; stroke: #7cc4e3; border-color: #7cc4e3; }
+    .region.old .tile, .swatch-old { fill: #634a26; background: #634a26; stroke: #d4aa62; border-color: #d4aa62; }
+    .region.humongous .tile, .swatch-humongous { fill: #5e3866; background: #5e3866; stroke: #d89de3; border-color: #d89de3; }
+    .region.chosen .tile { stroke: #fde047; stroke-width: 3.4; }
     .region.reclaimed .tile { stroke: var(--mint); stroke-width: 2.6; stroke-dasharray: 4 3; }
-    .region.destination .tile { stroke: #e6f9ea; stroke-width: 2.6; stroke-dasharray: 1 3; }
-    .region.inspected .tile, .region:hover .tile { stroke: white; stroke-width: 3; }
-    .region text { fill: var(--ink); font-family: var(--mono); pointer-events: none; }
-    .region .region-id { font-size: 17px; }
-    .region .region-type { font-size: 20px; font-weight: 700; }
-    .region .region-note { fill: #ffe1a7; font-size: 16px; font-weight: 700; }
+    .region.destination .tile { stroke: #ffffff; stroke-width: 2.6; stroke-dasharray: 2 3; }
+    .region.inspected .tile, .region:hover .tile { stroke: #ffffff; stroke-width: 3; }
+    .region text { fill: #f4f7f2; font-family: var(--mono); pointer-events: none; }
+    .region .region-id { font-size: 15px; opacity: 0.88; }
+    .region .region-type { font-size: 19px; font-weight: 700; }
+    .region .region-note { fill: #fde68a; font-size: 15px; font-weight: 700; }
     .slot, .heap-motion { pointer-events: none; }
-    .slot[data-state="live"], .live-copy { fill: #e3ffb7; }
-    .slot[data-state="garbage"] { fill: #201d1a; stroke: #e9c994; stroke-width: 1.4; }
-    .slot[data-state="empty"] { fill: none; stroke: #e5e9da; stroke-opacity: .33; stroke-width: 1; }
-    .copy-destination { fill: #d6efcf24; stroke: #e6f9ea; stroke-width: 2.8; stroke-dasharray: 2 4; }
-    .scan-tile { opacity: 0; fill: #bbe9cf40; stroke: #dcffeb; stroke-width: 2; pointer-events: none; }
-    .marking .scan-tile { animation: scan .42s ease-out var(--scan-delay) both; }
+    .slot[data-state="live"], .live-copy { fill: #d9f99d; }
+    .slot[data-state="garbage"] { fill: #141210; stroke: #f3ca82; stroke-width: 1.6; }
+    .slot[data-state="empty"] { fill: none; stroke: #dce5dc; stroke-opacity: 0.25; stroke-width: 1; }
+    .copy-destination { fill: rgba(187, 247, 208, 0.14); stroke: #bbf7d0; stroke-width: 2.6; stroke-dasharray: 3 3; }
+    .scan-tile { opacity: 0; fill: rgba(134, 239, 172, 0.28); stroke: #bbf7d0; stroke-width: 2; pointer-events: none; }
+    .marking .scan-tile { animation: scan 0.45s ease-out var(--scan-delay) both; }
     @keyframes scan { 0%, 100% { opacity: 0; } 35%, 65% { opacity: 1; } }
-    .legend { display: flex; flex-wrap: wrap; gap: .25rem .85rem; padding: 0; list-style: none; color: var(--muted); font-size: .76rem; }
-    .legend li { display: flex; align-items: center; gap: .32rem; }
-    .legend i { display: inline-grid; place-items: center; width: 1.08rem; height: 1rem; border: 1px solid; border-radius: .16rem; color: var(--ink); font: 700 .65rem var(--mono); font-style: normal; }
-    .legend .key-selected { border: 2px solid var(--amber); }
-    .legend .key-reclaimed { border: 1px dashed var(--mint); }
-    .legend .key-destination { border: 1px dotted var(--ink); }
-    .legend .key-live, .legend .key-garbage, .legend .key-empty { width: .67rem; height: .67rem; margin-inline: .18rem; border-radius: 50%; }
-    .legend .key-live { background: #e3ffb7; border-color: #e3ffb7; }
-    .legend .key-garbage { background: #201d1a; border-color: #e9c994; }
-    .legend .key-empty { border-color: #7c8a80; }
-    .heap-inspect { display: grid; grid-template-columns: auto 1fr; align-items: center; margin-top: .8rem; padding-top: .75rem; border-top: 1px solid var(--line); min-height: 3.8rem; }
-    select, button { border: 1px solid #62786a; border-radius: .4rem; background: #26362d; color: var(--ink); font: 650 .86rem/1.35 system-ui, sans-serif; }
-    select { min-height: 2.6rem; margin-left: .25rem; padding-inline: .25rem; }
-    button { min-height: 2.7rem; padding: .5rem .72rem; cursor: pointer; }
-    button:hover, select:hover { border-color: var(--mint); background: #33493b; }
-    button[aria-disabled="true"] { opacity: .52; cursor: default; }
-    button.primary { color: #13261a; background: var(--mint); border-color: var(--mint); }
-    button.primary:hover { background: #d1f5d8; }
-    .lab-controls { min-width: 0; padding: clamp(.85rem, 2.4vw, 1.25rem); }
-    .budget { padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
-    .budget label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; color: var(--ink); font-size: .85rem; }
-    .budget output { color: var(--amber); font: 700 .9rem var(--mono); }
-    .budget input { display: block; width: 100%; min-height: 1.75rem; margin: .35rem 0 0; accent-color: var(--amber); }
-    .ticks { display: flex; justify-content: space-between; color: var(--muted); font: .76rem var(--mono); }
-    .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .42rem; margin-block: .85rem .55rem; }
-    .actions button { text-align: left; }
-    #huge-export, #finish-exports, #mark-gc { grid-column: 1 / -1; }
-    .transport { display: flex; flex-wrap: wrap; gap: .35rem; }
-    .transport button { flex: 1; white-space: nowrap; }
-    .heap-panel .transport { margin-bottom: .75rem; }
-    #grid-anchor { scroll-margin-top: 5.25rem; }
-    .playback-jump { display: none; }
-    .event { margin-top: .85rem; padding: .65rem .75rem; border-left: 3px solid var(--mint); background: var(--inset); }
-    .event[data-kind="pause"] { border-color: var(--amber); }
-    .event[data-kind="full"] { border-color: var(--peach); }
-    .event h3 { color: var(--mint); font: 700 .83rem/1.4 var(--mono); }
-    .event[data-kind="pause"] h3 { color: var(--amber); }
-    .event[data-kind="full"] h3 { color: var(--peach); }
-    .event p, .plan { font-size: .83rem; color: var(--muted); }
-    .event p { margin-top: .32rem; }
-    .plan { padding-top: .75rem; }
-    .plan strong { color: var(--ink); }
-    .plan p { margin-top: .3rem; }
-    .pause-history { padding: .75rem clamp(.65rem, 2.1vw, 1.25rem) .9rem; border-top: 1px solid var(--line); }
-    .pause-history h3 { font-size: .93rem; }
-    .pause-history > p { color: var(--muted); font-size: .79rem; }
-    #pause-chart { display: block; width: min(100%, 38rem); height: auto; margin-top: .4rem; overflow: visible; }
-    #pause-chart text { fill: var(--muted); font: 11px var(--mono); }
-    #pause-chart .chart-value { fill: var(--ink); font-weight: 700; }
-    #pause-chart .chart-goal { stroke: var(--amber); stroke-dasharray: 5 4; }
-    #pause-chart .chart-axis { stroke: #708077; }
-    .pause-young { fill: #83c6d9; color: #a2d9e7; }
-    .pause-mixed { fill: #dfb577; color: #f3c085; }
-    .pause-full { fill: #f99080; color: #ffab99; }
-    .pause-history .legend { margin-top: .3rem; }
-    details { border: 1px solid var(--line); border-radius: .6rem; padding: .75rem .9rem; background: var(--panel); }
-    summary { cursor: pointer; color: var(--mint); font-weight: 700; }
-    details p, details ol, details pre { margin-top: .6rem; }
-    details ol { padding-left: 1.25rem; }
-    details li + li { margin-top: .4rem; }
-    .worked, .notes, .command { margin-top: 1rem; }
-    .command code { color: var(--amber); }
-    .log-board { display: grid; gap: .65rem; margin-top: 1rem; }
-    .log-board details { padding: .6rem .8rem; }
-    .log-board summary { color: var(--muted); font: .87rem/1.65 var(--mono); overflow-wrap: anywhere; }
-    .log-board summary:hover, .log-board summary:focus-visible, .log-board details[open] summary { color: var(--mint); }
-    .log-board summary code { color: inherit; }
-    .log-board .term { color: var(--amber); font-weight: 700; }
-    .log-board details p { padding-inline: .7rem; font-size: .89rem; color: var(--muted); }
-    .log-board details[open] p { padding-top: .5rem; border-top: 1px solid var(--line); }
-    .tokens { display: flex; flex-wrap: wrap; gap: .25rem .4rem; margin-top: .6rem; padding-inline: .7rem; }
-    .tokens button { font: 650 .79rem/1.35 var(--mono); }
-    .tokens button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
-    .token-help { display: block; margin: .5rem .7rem .25rem; font-size: .84rem; color: var(--mint); }
-    .checklist { padding: 0; list-style: none; counter-reset: check; margin-top: 1.15rem; }
-    .checklist li { position: relative; padding: .8rem 0 .8rem 2.1rem; border-top: 1px solid var(--line); counter-increment: check; color: var(--muted); }
-    .checklist li::before { content: counter(check, decimal-leading-zero); position: absolute; left: 0; top: 1.05rem; color: var(--amber); font: 700 .76rem var(--mono); }
-    .checklist strong { color: var(--ink); }
-    .code-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: .7rem; margin-top: 1rem; }
-    .code-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
-    .code-card h3, .code-card p { padding: .65rem .85rem; }
-    .code-card h3 { color: var(--peach); font-size: .97rem; }
-    .code-card:last-child h3 { color: var(--mint); }
-    .code-card p { color: var(--muted); font-size: .86rem; }
-    .code-card pre { border-inline: 0; border-radius: 0; font-size: .84rem; }
-    .code-memory { margin-top: .7rem; }
-    .quiz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: 1.1rem; }
-    .question { min-width: 0; padding: .9rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
-    .question h3 { min-height: 3.1em; margin-bottom: .7rem; font-size: 1rem; }
-    .quiz-options { display: grid; gap: .35rem; }
-    .quiz-options button { text-align: left; overflow-wrap: anywhere; }
-    .quiz-options button[aria-pressed="true"] { border-color: var(--amber); box-shadow: inset 3px 0 var(--amber); }
-    .feedback { margin-top: .7rem; color: var(--mint); font-size: .86rem; }
-    .feedback:empty { margin: 0; }
-    .feedback[data-correct="false"] { color: var(--peach); }
-    .answer { margin-top: .65rem; padding: .5rem .65rem; font-size: .84rem; }
-    .sources { padding-block: 1.5rem 2.5rem; color: var(--muted); font-size: .87rem; }
-    .sources h2 { margin-bottom: .45rem; font: 700 1rem system-ui, sans-serif; letter-spacing: 0; }
-    .sources ul { padding-left: 1.2rem; margin-bottom: 1rem; }
-    @media (max-width: 850px) {
-      .hero .shell, .split { grid-template-columns: 1fr; align-items: start; }
-      .graph, .floor { max-width: 38rem; }
-      .quiz { grid-template-columns: 1fr; }
-      .question h3 { min-height: 0; }
-      .experiment-list { grid-template-columns: 1fr; }
+
+    .legend-groups {
+      display: grid;
+      gap: 0.45rem;
+      margin-top: 0.75rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--dark-line);
     }
-    @media (max-width: 680px) {
-      .shell { width: calc(100% - 1.5rem); }
-      .lab-body { grid-template-columns: minmax(0, 1fr); }
-      .heap-panel { border-right: 0; border-bottom: 1px solid var(--line); }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .metrics div:nth-child(odd) { border-left: 0; }
-      .metrics div:nth-child(n+3) { border-top: 1px solid var(--line); }
-      .code-compare { grid-template-columns: 1fr; }
-      .playback-jump { display: inline-block; margin-top: .55rem; font-size: .84rem; }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3rem 0.8rem;
+      padding: 0;
+      list-style: none;
+      font-size: 0.76rem;
+      color: var(--dark-muted);
     }
-    @media (max-width: 360px) {
-      .actions { grid-template-columns: 1fr; }
+    .legend-row li { display: inline-flex; align-items: center; gap: 0.32rem; }
+    .legend-row i {
+      display: inline-grid;
+      place-items: center;
+      width: 1.05rem;
+      height: 1rem;
+      border: 1px solid;
+      border-radius: 0.2rem;
+      color: #fff;
+      font: 700 0.65rem var(--mono);
+      font-style: normal;
+    }
+    .swatch-selected { border: 2px solid #fde047 !important; background: transparent; }
+    .swatch-reclaimed { border: 1.5px dashed var(--mint) !important; background: transparent; }
+    .swatch-dest { border: 1.5px dotted #fff !important; background: transparent; }
+    .swatch-dot { width: 0.68rem !important; height: 0.68rem !important; border-radius: 50% !important; }
+    .swatch-live { background: #d9f99d; border-color: #d9f99d !important; }
+    .swatch-garbage { background: #141210; border-color: #f3ca82 !important; }
+    .swatch-empty { background: transparent; border-color: #6b7d74 !important; }
+
+    .inspector-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      margin-top: 0.75rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+      font-size: 0.81rem;
+      color: var(--dark-muted);
+    }
+    .inspector-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--dark-ink);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .inspector-bar select {
+      min-height: 2.1rem;
+      padding: 0.2rem 0.45rem;
+      border-radius: 0.35rem;
+      border: 1px solid #4e685c;
+      background: var(--dark-inset);
+      color: var(--dark-ink);
+      font: 600 0.82rem var(--mono);
+    }
+    #inspect-region { flex: 1; min-width: 12rem; }
+
+    /* Controls Column */
+    .controls-col {
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .budget-card {
+      padding: 0.85rem 0.9rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--dark-line);
+      background: var(--dark-inset);
+    }
+    .budget-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 0.4rem;
+    }
+    .budget-top label { font-size: 0.83rem; color: var(--dark-ink); font-weight: 600; }
+    .budget-top output { font: 700 0.95rem var(--mono); color: var(--amber-light); }
+    .budget-card input[type="range"] {
+      width: 100%;
+      margin: 0.25rem 0 0.35rem;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+    .goal-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.35rem;
+    }
+    .goal-pills button {
+      min-height: 2rem;
+      padding: 0.25rem 0.4rem;
+      border-radius: 0.35rem;
+      border: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+      color: var(--dark-muted);
+      font: 700 0.76rem var(--mono);
+      cursor: pointer;
+    }
+    .goal-pills button[aria-pressed="true"] {
+      border-color: var(--amber);
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber-light);
+    }
+
+    /* Live Pause Budget Bar */
+    .budget-meter {
+      margin-top: 0.75rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--dark-line);
+    }
+    .budget-meter-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--dark-muted);
+      margin-bottom: 0.35rem;
+    }
+    .budget-meter-head strong { font-family: var(--mono); color: var(--dark-ink); }
+    .budget-meter-head strong.over { color: var(--coral); }
+    .meter-track {
+      position: relative;
+      display: flex;
+      gap: 2px;
+      height: 1.45rem;
+      padding: 2px;
+      border-radius: 0.35rem;
+      background: #1b2823;
+      border: 1px solid var(--dark-line);
+      overflow: hidden;
+    }
+    .meter-seg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      border-radius: 0.2rem;
+      font: 700 0.68rem/1 var(--mono);
+      color: #0e1a16;
+      white-space: nowrap;
+      overflow: hidden;
+      padding-inline: 2px;
+    }
+    .meter-seg.seg-young { background: #7cc4e3; }
+    .meter-seg.seg-old { background: #f3c06c; }
+    .meter-seg.seg-over { background: #fca5a5; }
+    .meter-goal-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.75);
+      pointer-events: none;
+    }
+    .budget-meter-note {
+      margin-top: 0.35rem;
+      font-size: 0.76rem;
+      color: var(--dark-muted);
+      line-height: 1.4;
+    }
+
+    .control-group h4 {
+      font: 700 0.72rem/1.2 var(--mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--dark-muted);
+      margin-bottom: 0.45rem;
+    }
+    .btn-stack {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+    }
+    .lab-btn {
+      min-height: 2.55rem;
+      padding: 0.45rem 0.68rem;
+      border-radius: 0.45rem;
+      border: 1px solid #496357;
+      background: #22352d;
+      color: var(--dark-ink);
+      font: 600 0.82rem/1.3 var(--sans);
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .lab-btn:hover:not([aria-disabled="true"]) {
+      border-color: var(--mint);
+      background: #2b453a;
+    }
+    .lab-btn[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .lab-btn.full-span { grid-column: 1 / -1; }
+    .lab-btn.primary {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #0c2218;
+      font-weight: 700;
+      text-align: center;
+    }
+    .lab-btn.primary:hover:not([aria-disabled="true"]) { background: var(--mint-bright); }
+    .lab-btn.warn {
+      border-color: #9e6b3b;
+      background: #332619;
+      color: #fde68a;
+    }
+    .lab-btn.warn:hover:not([aria-disabled="true"]) {
+      border-color: var(--amber-light);
+      background: #42301e;
+    }
+
+    .step-bar {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    .step-bar .lab-btn { flex: 1; text-align: center; }
+    .step-bar .lab-btn.pulse-cta {
+      background: var(--amber-light);
+      border-color: var(--amber-light);
+      color: #1f1404;
+      font-weight: 700;
+    }
+
+    .event-card {
+      padding: 0.72rem 0.85rem;
+      border-radius: 0.5rem;
+      border-left: 3.5px solid var(--mint);
+      background: var(--dark-inset);
+    }
+    .event-card[data-kind="pause"] { border-left-color: var(--amber-light); }
+    .event-card[data-kind="full"] { border-left-color: var(--coral); }
+    .event-card h4 {
+      font: 700 0.82rem/1.35 var(--mono);
+      color: var(--mint);
+      margin-bottom: 0.25rem;
+    }
+    .event-card[data-kind="pause"] h4 { color: var(--amber-light); }
+    .event-card[data-kind="full"] h4 { color: var(--coral); }
+    .event-card p { font-size: 0.82rem; color: var(--dark-muted); line-height: 1.48; }
+
+    .pause-strip {
+      padding: 0.85rem 1.1rem;
+      border-top: 1px solid var(--dark-line);
+      background: #14211d;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+    .pause-strip-info { max-width: 19rem; }
+    .pause-strip-info h3 { font-size: 0.92rem; color: var(--dark-ink); margin-bottom: 0.2rem; }
+    .pause-strip-info p { font-size: 0.78rem; color: var(--dark-muted); }
+    #pause-chart { display: block; width: min(100%, 34rem); height: auto; overflow: visible; }
+    #pause-chart text { fill: var(--dark-muted); font: 11px var(--mono); }
+    #pause-chart .chart-value { fill: var(--dark-ink); font-weight: 700; }
+    #pause-chart .chart-goal { stroke: var(--amber-light); stroke-dasharray: 5 4; stroke-width: 1.5; }
+    #pause-chart .chart-axis { stroke: #4b6157; }
+    .pause-young { fill: #7cc4e3; }
+    .pause-mixed { fill: #f3c06c; }
+    .pause-full { fill: #fca5a5; }
+
+    /* Collapsible details */
+    details.collapsible {
+      margin-top: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 0.6rem;
+      background: var(--surface);
+      padding: 0.75rem 1rem;
+    }
+    .dark-band details.collapsible {
+      border-color: var(--dark-line);
+      background: var(--dark-panel);
+      color: var(--dark-muted);
+    }
+    details.collapsible summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--emerald);
+    }
+    .dark-band details.collapsible summary { color: var(--mint); }
+    details.collapsible ol, details.collapsible p, details.collapsible pre {
+      margin-top: 0.65rem;
+      font-size: 0.88rem;
+    }
+    details.collapsible ol { padding-left: 1.25rem; }
+    details.collapsible li + li { margin-top: 0.45rem; }
+
+    /* Section 4: Flags & GC Logs */
+    .flag-explorer {
+      margin-top: 1.4rem;
+      border: 1px solid var(--dark-line);
+      border-radius: 0.8rem;
+      background: var(--dark-bg);
+      color: var(--dark-ink);
+      overflow: hidden;
+    }
+    .flag-cmd-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 1rem 1.15rem;
+      background: var(--dark-inset);
+      border-bottom: 1px solid var(--dark-line);
+      font: 600 0.9rem/1.5 var(--mono);
+    }
+    .flag-static { color: var(--dark-muted); }
+    .flag-pill {
+      padding: 0.25rem 0.55rem;
+      border-radius: 0.38rem;
+      border: 1px solid #446155;
+      background: #1c2f28;
+      color: var(--mint-bright);
+      font: 700 0.86rem/1.35 var(--mono);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .flag-pill:hover, .flag-pill[aria-pressed="true"] {
+      border-color: var(--amber-light);
+      background: rgba(252, 211, 77, 0.16);
+      color: var(--amber-light);
+    }
+    .flag-detail {
+      padding: 0.9rem 1.15rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.4rem 0.9rem;
+      font-size: 0.9rem;
+    }
+    .flag-detail strong { font-family: var(--mono); color: var(--amber-light); }
+    .flag-detail span { color: var(--dark-muted); flex: 1; min-width: 15rem; }
+
+    .soft-goal-banner {
+      margin-top: 1rem;
+      padding: 0.9rem 1.1rem;
+      border-radius: 0.65rem;
+      border: 1px solid #6b4e22;
+      border-left: 4px solid var(--amber);
+      background: rgba(245, 158, 11, 0.11);
+      color: var(--ink);
+      font-size: 0.92rem;
+    }
+    .soft-goal-banner strong { color: var(--amber-ink); }
+
+    .log-inspector {
+      margin-top: 1.3rem;
+      border: 1px solid var(--dark-line);
+      border-radius: 0.8rem;
+      background: var(--dark-bg);
+      color: var(--dark-ink);
+      overflow: hidden;
+    }
+    .log-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      padding: 0.65rem 1.1rem;
+      border-bottom: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+      font-size: 0.8rem;
+      color: var(--dark-muted);
+    }
+    .log-toolbar strong { color: var(--dark-ink); font-family: var(--mono); }
+    .log-lines {
+      padding: 1rem 1.1rem;
+      background: var(--dark-inset);
+      font: 0.84rem/2 var(--mono);
+      overflow-x: auto;
+    }
+    .log-line {
+      white-space: nowrap;
+      padding: 0.12rem 0.35rem;
+      border-radius: 0.3rem;
+      color: #9fb3a9;
+    }
+    .log-line + .log-line { margin-top: 0.25rem; }
+    .log-line.active-line { background: rgba(134, 239, 172, 0.07); }
+    .log-tok {
+      display: inline;
+      padding: 0.1rem 0.34rem;
+      margin-inline: 0.05rem;
+      border-radius: 0.28rem;
+      border: 1px solid rgba(134, 239, 172, 0.35);
+      background: rgba(134, 239, 172, 0.1);
+      color: var(--mint-bright);
+      font: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .log-tok:hover, .log-tok[aria-pressed="true"] {
+      border-color: var(--amber-light);
+      background: rgba(252, 211, 77, 0.22);
+      color: #fff8db;
+    }
+    .log-decoder {
+      padding: 0.95rem 1.15rem;
+      border-top: 1px solid var(--dark-line);
+      background: var(--dark-panel);
+      display: grid;
+      gap: 0.3rem;
+    }
+    .log-decoder-head {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .log-decoder-token {
+      padding: 0.15rem 0.5rem;
+      border-radius: 0.3rem;
+      background: rgba(252, 211, 77, 0.18);
+      color: var(--amber-light);
+      font: 700 0.84rem var(--mono);
+    }
+    .log-decoder-cat {
+      font-size: 0.78rem;
+      color: var(--dark-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-family: var(--mono);
+    }
+    .log-decoder p { font-size: 0.9rem; color: var(--dark-ink); line-height: 1.55; }
+
+    .code-wrap {
+      position: relative;
+      margin-top: 0.65rem;
+    }
+    .code-wrap pre {
+      padding: 0.95rem 1rem;
+      border-radius: 0.55rem;
+      background: var(--dark-inset);
+      color: #e6f4ea;
+      font: 0.82rem/1.55 var(--mono);
+      overflow-x: auto;
+      border: 1px solid var(--dark-line);
+    }
+    .copy-btn {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      padding: 0.3rem 0.6rem;
+      border-radius: 0.35rem;
+      border: 1px solid #4c685b;
+      background: var(--dark-panel);
+      color: var(--dark-ink);
+      font: 600 0.74rem var(--mono);
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--mint); color: var(--mint); }
+
+    /* Section 5: Tuning Checklist & Code Compare */
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-top: 1.4rem;
+      padding: 0;
+      list-style: none;
+    }
+    .checklist-grid li {
+      padding: 1rem 1.05rem;
+      border-radius: 0.7rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 2rem 1fr;
+      gap: 0.25rem 0.7rem;
+      align-items: start;
+    }
+    .checklist-grid li:last-child { grid-column: 1 / -1; }
+    .check-num {
+      grid-row: span 2;
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 0.45rem;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font: 700 0.82rem var(--mono);
+    }
+    .checklist-grid h3 { font-size: 0.98rem; color: var(--ink); }
+    .checklist-grid p { font-size: 0.88rem; color: var(--ink-muted); line-height: 1.52; }
+
+    .code-compare {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 1rem;
+      margin-top: 1.5rem;
+      align-items: start;
+    }
+    .code-panel {
+      border-radius: 0.75rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .code-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.7rem 0.95rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .code-panel-head h3 { font-size: 0.93rem; }
+    .badge-avoid {
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background: var(--coral-soft);
+      color: var(--coral-dark);
+      font: 700 0.72rem var(--mono);
+    }
+    .badge-prefer {
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font: 700 0.72rem var(--mono);
+    }
+    .code-panel pre {
+      padding: 0.9rem 1rem;
+      background: var(--dark-inset);
+      color: #e4f2e8;
+      font: 0.8rem/1.55 var(--mono);
+      overflow-x: auto;
+    }
+    .code-panel p {
+      padding: 0.75rem 0.95rem;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+    .kw { color: #93c5fd; }
+    .cm { color: #7e968b; font-style: italic; }
+    .st { color: #fde68a; }
+    .tp { color: #86efac; }
+
+    .memory-fig {
+      margin-top: 0.85rem;
+      border: 1px solid var(--dark-line);
+      border-radius: 0.7rem;
+      background: var(--dark-inset);
+      overflow: hidden;
+    }
+    .memory-fig svg { display: block; width: 100%; height: auto; }
+    .memory-fig figcaption {
+      padding: 0.6rem 0.85rem;
+      border-top: 1px solid var(--dark-line);
+      font-size: 0.8rem;
+      color: var(--dark-muted);
+    }
+
+    /* Section 6: Quiz */
+    .quiz-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.2rem;
+    }
+    .quiz-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .quiz-score {
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font: 700 0.82rem var(--mono);
+    }
+    .quiz-reset {
+      padding: 0.35rem 0.7rem;
+      border-radius: 0.4rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font: 600 0.82rem var(--sans);
+      cursor: pointer;
+    }
+    .quiz-reset:hover { border-color: var(--emerald); color: var(--emerald); }
+
+    .quiz-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+    .quiz-card {
+      padding: 1.05rem;
+      border-radius: 0.75rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+    }
+    .quiz-card .q-num {
+      font: 700 0.74rem var(--mono);
+      color: var(--emerald);
+      text-transform: uppercase;
+      margin-bottom: 0.3rem;
+    }
+    .quiz-card h3 {
+      font-size: 0.98rem;
+      margin-bottom: 0.85rem;
+      line-height: 1.35;
+    }
+    .quiz-options {
+      display: grid;
+      gap: 0.45rem;
+      margin-bottom: 0.75rem;
+    }
+    .quiz-options button {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      border-radius: 0.45rem;
+      border: 1px solid var(--line);
+      background: #16211e;
+      color: var(--ink);
+      font: 500 0.86rem/1.4 var(--sans);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .quiz-options button:hover {
+      border-color: var(--emerald);
+      background: #233630;
+    }
+    .quiz-options button[data-state="correct"] {
+      border-color: #5fc297;
+      background: rgba(26, 92, 70, 0.36);
+      color: #c7f9da;
+      font-weight: 600;
+    }
+    .quiz-options button[data-state="wrong"] {
+      border-color: #e06c75;
+      background: rgba(185, 28, 28, 0.25);
+      color: #fecaca;
+    }
+    .quiz-feedback {
+      margin-top: auto;
+      font-size: 0.85rem;
+      line-height: 1.48;
+      padding: 0.6rem 0.75rem;
+      border-radius: 0.45rem;
+      display: none;
+    }
+    .quiz-feedback.show { display: block; }
+    .quiz-feedback[data-correct="true"] {
+      background: rgba(26, 92, 70, 0.32);
+      color: #c7f9da;
+    }
+    .quiz-feedback[data-correct="false"] {
+      background: rgba(245, 158, 11, 0.13);
+      color: #fde68a;
+      border: 1px solid #6b4e22;
+    }
+
+    /* Footer */
+    footer.sources {
+      padding-block: 2rem 2.8rem;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+    footer.sources h2 {
+      font-size: 1rem;
+      margin-bottom: 0.55rem;
+      color: var(--ink);
+    }
+    footer.sources ul {
+      padding-left: 1.2rem;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.25rem 1.5rem;
+      margin-bottom: 1.2rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .hero-grid, .analogy-grid, .lab-columns, .code-compare { grid-template-columns: 1fr; }
+      .heap-col { border-right: 0; border-bottom: 1px solid var(--dark-line); }
+      .mission-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .checklist-grid { grid-template-columns: 1fr; }
+      .checklist-grid li:last-child { grid-column: auto; }
+      footer.sources ul { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .workload-cards, .why-strip, .roi-compare, .mapping-cards { grid-template-columns: 1fr; }
+      .metrics-bar { grid-template-columns: repeat(2, 1fr); }
+      .metrics-bar div:nth-child(odd) { border-left: 0; }
+      .metrics-bar div:nth-child(n+3) { border-top: 1px solid var(--dark-line); }
+      .btn-stack { grid-template-columns: 1fr; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .thread-light, .marking .scan-tile { animation: none; }
-      .marking .scan-tile { opacity: .65; }
+      html { scroll-behavior: auto; }
+      .marking .scan-tile { animation: none; opacity: 0.6; }
     }
   </style>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to the lesson</a>
-  <header class="top">
-    <div class="shell">
-      <a href="#main">G1 Garbage Collection</a>
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="#main">
+        <span>G1 Garbage Collection</span>
+        <span class="brand-badge">JDK 25 LTS</span>
+      </a>
       <nav aria-label="Lesson sections">
+        <a href="#hook">Overview</a>
         <a href="#restaurant">Analogy</a>
-        <a href="#lab">Region lab</a>
-        <a href="#logs">GC logs</a>
+        <a href="#lab">Region Lab</a>
+        <a href="#logs">Flags &amp; Logs</a>
         <a href="#tuning">Tuning</a>
         <a href="#quiz">Quiz</a>
       </nav>
     </div>
   </header>
+
   <main id="main" tabindex="-1">
-    <div class="hero">
-      <div class="shell">
+    <!-- SECTION 1: REAL-WORLD WEB HOOK -->
+    <section class="hero dark-band" id="hook" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
         <div>
-          <p class="eyebrow">Java GC · HotSpot JDK 25 LTS</p>
-          <h1>G1 Garbage Collection</h1>
-          <p class="lead">Product lookups are usually fast. Then a few customers export the catalog, and even simple requests start running late. What changed in your Spring Boot e-commerce API with an 8&nbsp;GiB heap?</p>
-          <p><strong>You are almost certainly already running G1 in production.</strong> It has been HotSpot’s server-class default since Java 9, including JDK 21 and 25. G1 took over from Parallel GC to give typical server workloads shorter, more predictable collection pauses while maintaining good throughput. Small JVMs and explicit collector flags can change that selection.</p>
-          <p class="prereq">The <strong>heap</strong> holds Java objects. An object is <strong>unreachable</strong> when running code can no longer reach it through a reference, so the JVM can reclaim its space. Try the lab to see how that affects requests.</p>
-        </div>
-        <figure class="graph">
-          <svg viewBox="0 0 470 250" role="img" aria-labelledby="traffic-title traffic-desc">
-            <title id="traffic-title">Product lookups slow during an export burst</title>
-            <desc id="traffic-desc">Illustrative chart. Product lookup latency is normally low, rises during overlapping export requests, then returns to baseline.</desc>
-            <rect x="0" y="0" width="470" height="250" fill="#111a16"/>
-            <rect x="250" y="54" width="94" height="145" fill="#352b1d"/>
-            <path d="M26 61H442 M26 107H442 M26 153H442 M26 199H442" stroke="#33473c"/>
-            <path d="M250 54V199 M344 54V199" stroke="#96744f" stroke-dasharray="4 5"/>
-            <path d="M27 175L46 171L64 177L83 173L103 176L123 169L144 173L164 171L181 177L202 173L219 174L236 169L250 158L263 133L276 143L293 79L307 109L322 96L335 151L351 169L366 176L384 172L405 176L421 170L443 173" fill="none" stroke="#b7ebc4" stroke-width="3.3" stroke-linejoin="round"/>
-            <circle cx="293" cy="79" r="5" fill="#b7ebc4"/>
-            <g font-family="monospace" font-size="13">
-              <text x="25" y="34" fill="#c9d7cb">GET /products · tail latency</text>
-              <text x="297" y="225" fill="#f3c085" text-anchor="middle">Exports overlap</text>
-              <text x="442" y="225" fill="#c9d7cb" text-anchor="end">Time →</text>
-            </g>
-          </svg>
-          <figcaption>Illustrative request timing. Compare GC pauses with request timestamps to see whether GC contributed to the slowdown.</figcaption>
-        </figure>
-      </div>
-    </div>
+          <p class="eyebrow">01 · Real-World Web Hook</p>
+          <h1 id="hero-title">G1 Garbage Collection</h1>
 
-    <section class="shell section" id="restaurant" aria-labelledby="restaurant-title">
-      <h2 id="restaurant-title">The Smart Restaurant Floor Manager</h2>
-      <p class="intro">A busy manager divides the floor into 32 equal square zones. When there’s a short break in service, say 200&nbsp;ms in our toy restaurant, staff start with zones piled high with empty plates. They move any meals still being eaten to clear tables and reopen the zones they’ve emptied. Picking a zone with one meal and seven empty plates means moving one meal to free an entire zone. That’s the idea behind the name Garbage-First (G1).</p>
-      <div class="split notes">
-        <figure class="floor">
-          <svg viewBox="0 0 456 242" role="img" aria-labelledby="floor-title floor-desc">
-            <title id="floor-title">32 square restaurant zones</title>
-            <desc id="floor-desc">Example floor of eight columns and four rows. The highlighted zone is mostly empty plates with one meal still being eaten. Staff move that meal to an available zone and recover the whole source zone.</desc>
-            <defs>
-              <pattern id="restaurant-square" width="52" height="52" patternUnits="userSpaceOnUse" x="20" y="17">
-                <rect x="2" y="2" width="46" height="46" rx="6" fill="#25362d" stroke="#506458"/>
-              </pattern>
-              <marker id="floor-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-                <path d="M0 0L6 3L0 6Z" fill="#b7ebc4"/>
-              </marker>
-            </defs>
-            <rect width="456" height="242" fill="#111a16"/>
-            <rect x="20" y="17" width="416" height="208" fill="url(#restaurant-square)"/>
-            <rect x="126" y="71" width="46" height="46" rx="6" fill="#5d492d" stroke="#f3c085" stroke-width="2"/>
-            <rect x="282" y="123" width="46" height="46" rx="6" fill="#264936" stroke="#b7ebc4" stroke-width="2" stroke-dasharray="3 3"/>
-            <g fill="none" stroke="#f3c085" stroke-width="1.3">
-              <circle cx="136" cy="81" r="3"/><circle cx="148" cy="81" r="3"/><circle cx="160" cy="81" r="3"/>
-              <circle cx="136" cy="93" r="3"/><circle cx="148" cy="93" r="3"/><circle cx="136" cy="105" r="3"/><circle cx="148" cy="105" r="3"/>
+          <div class="hook-callout">
+            <strong>You are almost certainly already running G1 in production.</strong>
+            <p>HotSpot made G1 (<code>-XX:+UseG1GC</code>) the default server-class collector in Java 9, and it remains the default on JDK 21 and JDK 25 LTS unless you explicitly switch collectors.</p>
+          </div>
+
+          <p class="section-lead">Picture an <strong>8 GiB Spring Boot e-commerce API</strong> on Tomcat. Normal product lookups stay snappy—until a few users trigger large catalog JSON exports and simple requests suddenly stall.</p>
+
+          <div class="workload-cards" aria-label="Spring Boot workload profile">
+            <div class="workload-card">
+              <span class="pill pill-fast">99% · Fast Lookups</span>
+              <h3><code>GET /products/{id}</code></h3>
+              <p>Allocates tiny ~32 KiB DTOs that die as soon as the HTTP response finishes.</p>
+            </div>
+            <div class="workload-card">
+              <span class="pill pill-heavy">1% · Heavy Exports</span>
+              <h3><code>GET /products/export</code></h3>
+              <p>Builds huge 8 MiB JSON <code>byte[]</code> buffers that stay live for seconds and overlap.</p>
+            </div>
+          </div>
+
+          <div class="why-strip">
+            <div>
+              <strong>Before Java 9 · Parallel GC</strong>
+              <span>Maximized raw throughput, but cleaned the whole Old generation at once—pauses grew as heaps grew.</span>
+            </div>
+            <div>
+              <strong>Default since Java 9 · G1 GC</strong>
+              <span>Splits the heap into equal regions so it can clean the dirtiest ones first and aim for short, predictable pauses.</span>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <a class="cta-btn" href="#lab">Explore the Interactive Region Lab ↓</a>
+            <span class="glossary-inline"><strong>Heap:</strong> where Java objects live · <strong>Unreachable:</strong> no longer referenced, ready to reclaim</span>
+          </div>
+        </div>
+
+        <figure class="figure-card">
+          <svg viewBox="0 0 470 258" role="img" aria-labelledby="traffic-title traffic-desc">
+            <title id="traffic-title">Product lookup latency spikes during overlapping JSON exports</title>
+            <desc id="traffic-desc">Illustrative chart showing GET /products p99 latency staying low around 12 ms, spiking during overlapping catalog exports, then returning to baseline.</desc>
+            <rect width="470" height="258" fill="#0d1613"/>
+            <rect x="242" y="48" width="106" height="156" fill="rgba(245, 158, 11, 0.14)"/>
+            <path d="M46 62H444 M46 109H444 M46 156H444 M46 204H444" stroke="#23362f" stroke-width="1"/>
+            <path d="M242 48V204 M348 48V204" stroke="#d97706" stroke-dasharray="4 4" stroke-width="1.2"/>
+            <path d="M48 182L68 179L88 184L108 180L128 182L148 177L168 181L188 179L208 183L228 178L242 164L256 132L270 144L290 74L308 112L324 94L340 156L358 178L378 182L398 179L418 183L442 180" fill="none" stroke="#86efac" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            <circle cx="290" cy="74" r="5" fill="#fcd34d"/>
+            <g font-family="ui-monospace, monospace" font-size="11.5">
+              <text x="46" y="28" fill="#f1f5f1" font-weight="700">GET /products · p99 latency</text>
+              <text x="40" y="66" fill="#8ca398" text-anchor="end">high</text>
+              <text x="40" y="185" fill="#8ca398" text-anchor="end">~12ms</text>
+              <text x="295" y="60" fill="#fcd34d" text-anchor="middle" font-weight="700">p99 spike</text>
+              <text x="295" y="226" fill="#fcd34d" text-anchor="middle">Exports overlap</text>
+              <text x="444" y="226" fill="#8ca398" text-anchor="end">Time →</text>
             </g>
-            <circle cx="160" cy="99" r="4.5" fill="#b7ebc4"/>
-            <path d="M166 99C224 92 238 151 289 146" fill="none" stroke="#b7ebc4" stroke-width="2.5" marker-end="url(#floor-arrow)"/>
-            <circle cx="305" cy="146" r="4.5" fill="#b7ebc4"/>
           </svg>
-          <figcaption>Hollow circles are empty plates. The green meal moves to a new zone so the entire source zone can reopen.</figcaption>
+          <figcaption>Illustrative latency trace. Lining up GC pause logs with request timestamps reveals whether GC caused the spike.</figcaption>
         </figure>
-        <dl class="terms">
-          <div><dt>Floor zones → heap regions</dt><dd>A region is an equally sized piece of the heap. Free regions can take on a new role as the application allocates.</dd></div>
-          <div><dt>Empty plates → unreachable objects</dt><dd>Marking traces which objects are still reachable. Much of it runs concurrently, while Tomcat can still serve requests.</dd></div>
-          <div><dt>Move the meals → evacuate live objects</dt><dd>During evacuation, Java threads pause while GC workers copy live objects out and release the selected regions. A normal young pause covers Eden and Survivor. A mixed pause also takes selected Old regions.</dd></div>
-          <div><dt>Short break → pause-time goal</dt><dd>G1 estimates how much work it can do in the pause, then gives preference to Old regions that offer more space back for the effort. Copying live objects and scanning incoming references both take time.</dd></div>
-        </dl>
       </div>
     </section>
 
-    <section class="shell section" id="lab" aria-labelledby="lab-title">
-      <h2 id="lab-title">Choose what fits in the pause</h2>
-      <p class="intro">Most new objects start in <strong>Eden</strong>. When the JVM finds they’re still in use, it may move them to <strong>Survivor</strong> and eventually to <strong>Old</strong>. Look for Old tiles with the most hollow dots. They have more garbage to collect and fewer live objects to copy.</p>
-      <div class="experiments" id="experiments" hidden>
-        <h3>Try These 3 Experiments</h3>
-        <ol class="experiment-list">
-          <li id="mission-mixed"><span class="mission-icon" aria-hidden="true">1</span><strong>Pick four Old regions</strong><p>At 200 ms, select Run Mixed GC. Look for ranks #1–#4, then Step or Play.</p></li>
-          <li id="mission-soft"><span class="mission-icon" aria-hidden="true">2</span><strong>Go over 50 ms</strong><p>Reset the heap, lower the goal to 50 ms, then run and step through a mixed pause to see 66 ms.</p></li>
-          <li id="mission-full"><span class="mission-icon" aria-hidden="true">3</span><strong>Make room for an export</strong><p>Simulate Traffic Spike, allocate the 8 MB export, then Step or Play through Full GC and retry.</p></li>
-        </ol>
-        <p class="visually-hidden" id="mission-status" role="status"></p>
-      </div>
-      <div class="lab" id="interactive-lab" hidden>
-        <div class="thread-strip" id="thread-strip" data-state="serving" role="status" aria-atomic="true">
-          <span class="thread-light" aria-hidden="true"></span>
-          <span class="thread-label">Spring Boot Request Threads</span>
-          <strong class="thread-message" id="thread-message">Serving GET /products</strong>
-        </div>
-        <dl class="metrics">
-          <div><dt>Heap used · modeled</dt><dd id="heap-used"></dd></div>
-          <div><dt>Free regions</dt><dd id="free-count"></dd></div>
-          <div><dt>Objects recycled</dt><dd id="recycled"></dd></div>
-          <div><dt>Last stop-the-world pause</dt><dd id="pause-readout"></dd></div>
-        </dl>
-        <div class="lab-body">
-          <div class="heap-panel">
-            <div class="heap-head" id="grid-anchor" tabindex="-1"><p><strong>Region map</strong></p><p>8 × 6 regions · 4 MiB each</p></div>
-            <svg id="region-grid" viewBox="0 0 636 476" role="img" aria-labelledby="map-title map-desc">
-              <title id="map-title">G1 heap region map</title>
-              <desc id="map-desc">Each tile shows a region number, a role, and eight dots. Bright dots are live objects, hollow dots are unreachable, and faint outlines are spare slots. Numbered Old candidates are ranked by garbage in this model. Use Inspect to read any tile.</desc>
+    <!-- SECTION 2: TOY ANALOGY -->
+    <section class="band" id="restaurant" aria-labelledby="restaurant-title">
+      <div class="wrap">
+        <p class="eyebrow">02 · Mental Model</p>
+        <h2 id="restaurant-title">The Smart Restaurant Floor Manager</h2>
+        <p class="section-lead">Instead of closing the whole restaurant to clean every table at once, the manager divides the floor into <strong>32 uniform square zones</strong>. Whenever there is a brief <strong>200 ms</strong> break, staff clear only the dirtiest zones packed with empty plates—<strong>Garbage-First</strong>.</p>
+
+        <div class="analogy-grid">
+          <div class="analogy-stage">
+            <div class="step-tabs" role="tablist" aria-label="Restaurant analogy steps">
+              <button type="button" role="tab" id="tab-step-1" aria-selected="true" data-step="1">1. Spot dirtiest zone</button>
+              <button type="button" role="tab" id="tab-step-2" aria-selected="false" data-step="2">2. Move 1 live meal</button>
+              <button type="button" role="tab" id="tab-step-3" aria-selected="false" data-step="3">3. Reopen whole zone</button>
+            </div>
+            <svg id="analogy-svg" viewBox="0 0 460 248" role="img" aria-labelledby="floor-title floor-desc">
+              <title id="floor-title">32 square restaurant floor zones</title>
+              <desc id="floor-desc">Eight columns by four rows of restaurant zones showing how moving one live meal out of a zone with seven empty plates reopens the entire zone.</desc>
+              <defs>
+                <pattern id="zone-grid" width="52" height="52" patternUnits="userSpaceOnUse" x="22" y="20">
+                  <rect x="2" y="2" width="46" height="46" rx="6" fill="#1e2d27" stroke="#3c5249"/>
+                </pattern>
+                <marker id="meal-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                  <path d="M0 0L6 3L0 6Z" fill="#86efac"/>
+                </marker>
+              </defs>
+              <rect width="460" height="248" fill="#111c19"/>
+              <rect x="22" y="20" width="416" height="208" fill="url(#zone-grid)"/>
+
+              <!-- Zone B3: Dirtiest zone (col 2, row 1 -> x=128, y=74) -->
+              <rect id="zone-dirty" x="128" y="74" width="46" height="46" rx="6" fill="#634a26" stroke="#fcd34d" stroke-width="2.4"/>
+              <g id="dirty-plates" fill="none" stroke="#fcd34d" stroke-width="1.4">
+                <circle cx="139" cy="85" r="3.2"/><circle cx="151" cy="85" r="3.2"/><circle cx="163" cy="85" r="3.2"/>
+                <circle cx="139" cy="97" r="3.2"/><circle cx="151" cy="97" r="3.2"/><circle cx="139" cy="109" r="3.2"/><circle cx="151" cy="109" r="3.2"/>
+              </g>
+              <circle id="dirty-live" cx="163" cy="106" r="4.8" fill="#86efac"/>
+              <text id="dirty-badge" x="151" y="67" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" text-anchor="middle">PICK #1 (7/8 empty)</text>
+
+              <!-- Zone F2: Busy zone (col 5, row 0 -> x=284, y=22) -->
+              <rect id="zone-busy" x="284" y="22" width="46" height="46" rx="6" fill="#2b3f36" stroke="#647a70" stroke-width="1.5"/>
+              <g fill="#86efac">
+                <circle cx="295" cy="33" r="3.4"/><circle cx="307" cy="33" r="3.4"/><circle cx="319" cy="33" r="3.4"/>
+                <circle cx="295" cy="45" r="3.4"/><circle cx="307" cy="45" r="3.4"/><circle cx="319" cy="45" r="3.4"/>
+              </g>
+              <g fill="none" stroke="#fcd34d" stroke-width="1.3">
+                <circle cx="295" cy="57" r="3"/><circle cx="307" cy="57" r="3"/>
+              </g>
+              <text x="352" y="48" fill="#adc0b7" font-family="ui-monospace, monospace" font-size="10">Skip (6 live)</text>
+
+              <!-- Destination zone (col 5, row 2 -> x=284, y=126) -->
+              <rect id="zone-dest" x="284" y="126" width="46" height="46" rx="6" fill="#183829" stroke="#86efac" stroke-width="2" stroke-dasharray="3 3" opacity="0.35"/>
+              <path id="move-path" d="M170 106C222 102 238 152 288 149" fill="none" stroke="#86efac" stroke-width="2.5" marker-end="url(#meal-arrow)" opacity="0"/>
+              <circle id="moved-live" cx="307" cy="149" r="4.8" fill="#86efac" opacity="0"/>
+              <text id="reopen-label" x="151" y="101" fill="#86efac" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" text-anchor="middle" opacity="0">FREE!</text>
             </svg>
-            <div class="transport" role="group" aria-label="Collection playback">
-              <button type="button" id="play" aria-disabled="true">Play</button>
-              <button type="button" id="step" aria-disabled="true">Step</button>
-              <button type="button" id="reset">Reset heap</button>
-            </div>
-            <ul class="legend" aria-label="Region map legend">
-              <li><i class="key-eden" aria-hidden="true">E</i> Eden</li>
-              <li><i class="key-survivor" aria-hidden="true">S</i> Survivor</li>
-              <li><i class="key-old" aria-hidden="true">O</i> Old</li>
-              <li><i class="key-free" aria-hidden="true">·</i> Free</li>
-              <li><i class="key-humongous" aria-hidden="true">H</i> Humongous</li>
-              <li><i class="key-selected" aria-hidden="true"></i> Selected</li>
-              <li><i class="key-reclaimed" aria-hidden="true"></i> Reclaimed</li>
-              <li><i class="key-destination" aria-hidden="true"></i> Copy destination</li>
-              <li><i class="key-live" aria-hidden="true"></i> Live</li>
-              <li><i class="key-garbage" aria-hidden="true"></i> Unreachable</li>
-              <li><i class="key-empty" aria-hidden="true"></i> Empty slot</li>
-            </ul>
-            <div class="heap-inspect">
-              <label for="region-picker">Inspect <select id="region-picker"></select></label>
-              <p id="inspect-region" aria-live="polite"></p>
+            <div class="stage-caption" id="analogy-caption">
+              <strong>Step 1 — Rank by garbage:</strong> Zone B3 has 7 empty plates and only 1 meal still being eaten. The busy zone at top-right has 6 live meals, so staff skip it for now.
             </div>
           </div>
-          <div class="lab-controls">
-            <div class="budget">
-              <label for="pause-budget"><code>-XX:MaxGCPauseMillis</code><output id="pause-goal" for="pause-budget">200 ms</output></label>
-              <input id="pause-budget" type="range" min="0" max="2" step="1" value="1" aria-valuetext="200 milliseconds" aria-describedby="budget-ticks">
-              <div class="ticks" id="budget-ticks"><span>50 ms</span><span>200 ms</span><span>500 ms</span></div>
+
+          <div>
+            <div class="roi-compare">
+              <div class="roi-box good">
+                <span class="roi-tag">✓ High ROI · Pick First</span>
+                <p><strong>7 empty plates + 1 live meal</strong><br>Move <strong>1</strong> meal → reopen <strong>1 full zone</strong>.</p>
+              </div>
+              <div class="roi-box skip">
+                <span class="roi-tag">✕ Low ROI · Skip for Now</span>
+                <p><strong>2 empty plates + 6 live meals</strong><br>Moving <strong>6</strong> meals wastes your 200 ms budget.</p>
+              </div>
             </div>
-            <div class="actions">
-              <button type="button" id="rest-traffic">Normal REST Traffic</button>
-              <button type="button" id="traffic-spike">Simulate Traffic Spike</button>
-              <button type="button" id="huge-export">Allocate Huge 8 MB JSON Array (Humongous Object)</button>
-              <button type="button" id="finish-exports">Finish In-Flight Exports</button>
-              <button type="button" id="mark-gc">Run Concurrent Mark</button>
-              <button type="button" id="young-gc">Run Young GC</button>
-              <button type="button" id="mixed-gc" class="primary">Run Mixed GC</button>
+
+            <div class="mapping-cards">
+              <article class="map-card">
+                <h3>32 Floor Zones <span class="map-arrow">→</span> Heap Regions</h3>
+                <p>Equal-sized slices of the heap. Any free region can become Eden, Survivor, Old, or Humongous on demand.</p>
+              </article>
+              <article class="map-card">
+                <h3>Empty Plates <span class="map-arrow">→</span> Garbage</h3>
+                <p>Concurrent Marking finds unreachable Old objects in the background while Tomcat keeps serving requests.</p>
+              </article>
+              <article class="map-card">
+                <h3>Move Meals <span class="map-arrow">→</span> Evacuation</h3>
+                <p>Java threads pause briefly while GC workers copy surviving objects out and free the emptied regions.</p>
+              </article>
+              <article class="map-card">
+                <h3>200 ms Break <span class="map-arrow">→</span> Pause Goal</h3>
+                <p>G1 estimates copy cost per region and packs only the highest-garbage Old regions that fit the budget.</p>
+              </article>
             </div>
-            <div class="event" id="event" role="status" aria-atomic="true">
-              <h3 id="event-title"></h3>
-              <p id="event-text"></p>
-            </div>
-            <div class="plan" id="plan"></div>
-            <a class="playback-jump" id="playback-jump" href="#grid-anchor" hidden>Go to the map and playback controls ↑</a>
           </div>
         </div>
-        <figure class="pause-history">
-          <h3>Pause history</h3>
-          <p>Last 10 modeled pauses across heap resets. The dashed line follows the current pause goal.</p>
-          <svg id="pause-chart" viewBox="0 0 424 130" role="img" aria-labelledby="pause-chart-title pause-chart-desc">
-            <title id="pause-chart-title">GC pause history in milliseconds</title>
-            <desc id="pause-chart-desc"></desc>
-            <g id="pause-chart-plot" aria-hidden="true"></g>
-          </svg>
-          <ul class="legend" aria-label="Pause chart legend">
-            <li><i class="pause-young" aria-hidden="true">Y</i> Young</li>
-            <li><i class="pause-mixed" aria-hidden="true">M</i> Mixed</li>
-            <li><i class="pause-full" aria-hidden="true">F</i> Full GC</li>
-          </ul>
-        </figure>
       </div>
-      <noscript><p class="notes">Open the worked example to follow the same heap with JavaScript turned off.</p></noscript>
-      <details class="worked">
-        <summary>Worked example and Full GC walkthrough</summary>
-        <ol>
-          <li><strong>Make a mixed collection plan.</strong> Young work costs 36&nbsp;ms in the starting heap. The marked Old candidates, from most to least garbage, cost 30, 36, 44, 52, 60, and 70&nbsp;ms. At 200&nbsp;ms, G1’s toy planner picks R03, R09, R14, and R22 for 198&nbsp;ms of predicted work. All eight young regions go too. At 50&nbsp;ms, the first Old region is still required for progress, so the plan takes 66&nbsp;ms. At 500&nbsp;ms all six fit for 328&nbsp;ms.</li>
-          <li><strong>Evacuate those regions.</strong> At 200&nbsp;ms, six live Eden objects move to one Survivor region. Four live Survivor objects promote to Old and join ten live objects copied from the selected Old regions. Together they use two new Old regions. Twelve source regions become free, three destination regions are used, and 60 unreachable toy objects are recycled.</li>
-          <li><strong>Try a fragmented heap.</strong> <em>Simulate Traffic Spike</em> loads a scenario with 24 free regions, all isolated by Old regions. Click the 8&nbsp;MB export allocation. Its 8&nbsp;MiB <code>byte[]</code> payload plus header needs three consecutive 4&nbsp;MiB regions. Here ordinary collection has made no such run available. Step through the Full GC: the application stops, Old objects compact into 15 regions in the toy model, and the allocation succeeds on retry.</li>
-        </ol>
-        <p class="muted">The grid shows 48 regions, whereas the restaurant uses 32. The 4&nbsp;MiB region size matches a JDK 25 run with an 8&nbsp;GiB maximum heap. The lab’s 192&nbsp;MiB map, eight toy object slots per ordinary region, cost model, and fixed heap capacity are for teaching. Heap used counts all non-free region capacity, including unused space in the last region of a humongous allocation. The dots on Humongous tiles show portions of one reserved span. The lab depicts the concurrent part of marking. HotSpot also has stop-the-world phases such as Remark. Real G1 scores Old candidates by reclaimable space and collection cost, adapts the young generation, and can choose additional Old regions during the pause. It can try other collections or expand the heap before Full GC. Finishing exports drops the lab’s last references to its primitive arrays. The next young or mixed pause models G1’s eager reclamation of eligible arrays; in HotSpot that depends on the references G1 observes.</p>
-      </details>
     </section>
 
-    <section class="shell section" id="logs" aria-labelledby="logs-title">
-      <h2 id="logs-title">Read a JDK 25 G1 log</h2>
-      <p class="intro">Run a Spring Boot jar with unified GC logging. <code>MaxGCPauseMillis</code> is a soft goal. A pause can exceed 200&nbsp;ms, and the flag does not set an HTTP request deadline.</p>
-      <pre class="command"><code>java -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Xlog:gc* -jar api.jar</code></pre>
-      <p class="notes muted">The lines below are from an OpenJDK Temurin 25.0.4 test run with a 128&nbsp;MiB heap. Open a line for its breakdown, then hover, focus, or select an individual field.</p>
-      <div class="log-board">
-        <details>
-          <summary><code>[0.003s][info][gc     ] <span class="term">Using G1</span></code></summary>
-          <p>The startup banner confirms which collector this JVM selected. The bracketed parts show JVM uptime, log level, and log tags.</p>
-        </details>
-        <details open>
-          <summary><code>[0.359s][info][gc          ] GC(0) Pause Young (Normal) (G1 Evacuation Pause) <span class="term">38M-&gt;12M(128M) 2.979ms</span></code></summary>
-          <p>GC event 0 ended at 0.359&nbsp;s of uptime. G1 evacuated young regions and paused Java threads for 2.979&nbsp;ms. Used heap fell from about 38 to 12&nbsp;MiB out of 128&nbsp;MiB currently committed.</p>
-          <div class="tokens" hidden>
-            <button type="button" data-note="Elapsed JVM uptime when the log entry was emitted. Use wall-clock decorators if you need to match request timestamps from another process.">[0.359s]</button>
-            <button type="button" data-note="An info-level entry with the gc tag. A gc,heap entry gives counts by region role for the same GC event.">[info][gc]</button>
-            <button type="button" data-note="Event ID 0. Use the ID to join gc,heap and gc,phases entries to this pause.">GC(0)</button>
-            <button type="button" data-note="Normal young pause. Java threads stop while GC workers copy live objects from Eden and Survivor. Some live objects may move into Old.">Pause Young (Normal)</button>
-            <button type="button" data-note="G1 is copying live objects out of the regions it selected.">G1 Evacuation Pause</button>
-            <button type="button" data-note="About 38 MiB used before, 12 MiB used after, and 128 MiB committed. The top-level figures are rounded.">38M→12M(128M)</button>
-            <button type="button" data-note="2.979 ms of elapsed pause time for this event.">2.979ms</button>
+    <!-- SECTION 3: INTERACTIVE REGION-GRID VISUALIZER -->
+    <section class="band dark-band" id="lab" aria-labelledby="lab-title">
+      <div class="wrap">
+        <p class="eyebrow">03 · Interactive Region-Grid Visualizer</p>
+        <h2 id="lab-title">Watch G1 Pack the Pause Budget</h2>
+        <p class="section-lead">Each tile is one <strong>4 MiB region</strong> (an 8 × 6 teaching model of your 8 GiB heap). Drag the pause slider to see which ranked Old regions fit, allocate an 8 MB JSON export, and see what triggers a Full GC fallback.</p>
+
+        <!-- 3 Guided Experiments -->
+        <div class="missions-bar" id="experiments" hidden>
+          <div class="missions-head">
+            <h3>Try These 3 Guided Experiments</h3>
+            <span class="mission-score" id="mission-score">0 / 3 Complete</span>
           </div>
-        </details>
-        <details>
-          <summary><code>[0.453s][info][gc          ] GC(19) <span class="term">Pause Young (Mixed)</span> (G1 Evacuation Pause) 119M-&gt;50M(128M) 0.411ms</code></summary>
-          <p>“Mixed” means G1 also evacuated selected Old regions. A concurrent mark cycle finished at 0.448&nbsp;s. The mixed collection freed about 69&nbsp;MiB overall, with a net decrease of one Old region. That net count does not tell you how many Old regions G1 selected because copies and promotions can use new Old regions.</p>
-          <div class="tokens" hidden>
-            <button type="button" data-note="GC event 19 ended at about 0.453 s of uptime. Match the Old and Humongous region entries using this ID.">[0.453s] GC(19)</button>
-            <button type="button" data-note="HotSpot logs the event as Pause Young (Mixed) because young regions are collected along with selected Old regions.">Pause Young (Mixed)</button>
-            <button type="button" data-note="This is still an evacuation pause. Concurrent marking identified live old objects before this event.">G1 Evacuation Pause</button>
-            <button type="button" data-note="About 119 MiB used before and 50 MiB after. This pause lasted 0.411 ms in the small test run.">119M→50M(128M) 0.411ms</button>
+          <ol class="mission-grid">
+            <li id="mission-mixed">
+              <span class="mission-num" aria-hidden="true">1</span>
+              <strong>Pick 4 Old regions at 200 ms</strong>
+              <p>Keep the goal at <code>200 ms</code> and click <strong>Run Mixed GC</strong>. Watch G1 select ranks #1–#4 (198 ms).</p>
+            </li>
+            <li id="mission-soft">
+              <span class="mission-num" aria-hidden="true">2</span>
+              <strong>Overshoot a 50 ms soft goal</strong>
+              <p>Click <strong>Reset heap</strong>, lower the slider to <code>50 ms</code>, then click <strong>Run Mixed GC</strong> to see a 66 ms pause.</p>
+            </li>
+            <li id="mission-full">
+              <span class="mission-num" aria-hidden="true">3</span>
+              <strong>Trigger Full GC via fragmentation</strong>
+              <p>Click <strong>Load Fragmented Spike</strong>, then <strong>Allocate 8 MB Export</strong> to watch compaction rescue it.</p>
+            </li>
+          </ol>
+          <p class="sr-only" id="mission-status" role="status"></p>
+        </div>
+
+        <div class="lab-shell" id="interactive-lab" hidden>
+          <!-- Thread status strip -->
+          <div class="thread-strip" id="thread-strip" data-state="serving" role="status" aria-atomic="true">
+            <div class="thread-left">
+              <span class="thread-dot" aria-hidden="true"></span>
+              <div>
+                <span class="thread-label">Spring Boot Request Threads</span>
+                <strong class="thread-message" id="thread-message">Serving GET /products</strong>
+              </div>
+            </div>
+            <label class="mode-switch">
+              <input type="checkbox" id="step-mode">
+              <span>Step-by-step mode</span>
+            </label>
           </div>
-        </details>
-        <details>
-          <summary><code>[0.453s][info][gc,heap     ] GC(19) <span class="term">Old regions: 33-&gt;32</span><br>[0.453s][info][gc,heap     ] GC(19) <span class="term">Humongous regions: 18-&gt;18</span></code></summary>
-          <p>These are region counts for the same event. Old dropped from 33 to 32. The separate Humongous count stayed at 18. The test heap used 1&nbsp;MiB regions, so two retained 8&nbsp;MiB payload arrays plus headers occupied nine regions each.</p>
-          <div class="tokens" hidden>
-            <button type="button" data-note="The gc,heap tag describes heap occupancy by region role. Read it alongside the pause with the same event ID.">[gc,heap] GC(19)</button>
-            <button type="button" data-note="Ordinary Old region count declined by one overall. Promotions and evacuation destinations can offset some reclaimed source regions.">Old regions: 33→32</button>
-            <button type="button" data-note="Eighteen Humongous regions were present before and after. One array can occupy several regions.">Humongous regions: 18→18</button>
+
+          <!-- 4 Key Metrics -->
+          <dl class="metrics-bar">
+            <div><dt>Heap used (modeled)</dt><dd id="heap-used">—</dd></div>
+            <div><dt>Free regions</dt><dd id="free-count">—</dd></div>
+            <div><dt>Objects recycled</dt><dd id="recycled">0</dd></div>
+            <div><dt>Last STW pause</dt><dd id="pause-readout">—</dd></div>
+          </dl>
+
+          <div class="lab-columns">
+            <!-- Left: Region Grid -->
+            <div class="heap-col">
+              <div class="heap-header" id="grid-anchor" tabindex="-1">
+                <strong>Region Map (8 × 6)</strong>
+                <span>48 regions · 4 MiB each</span>
+              </div>
+
+              <svg id="region-grid" viewBox="0 0 636 476" role="img" aria-labelledby="map-title map-desc">
+                <title id="map-title">G1 heap 8 by 6 region map</title>
+                <desc id="map-desc">48 heap region tiles color-coded as Eden, Survivor, Old, Free, and Humongous. Each tile displays 8 object slots: bright dots are live, hollow amber rings are garbage, and faint rings are empty. Click any tile to inspect it.</desc>
+              </svg>
+
+              <div class="legend-groups" aria-label="Region map legend">
+                <ul class="legend-row">
+                  <li><i class="swatch-eden" aria-hidden="true">E</i> Eden</li>
+                  <li><i class="swatch-survivor" aria-hidden="true">S</i> Survivor</li>
+                  <li><i class="swatch-old" aria-hidden="true">O</i> Old</li>
+                  <li><i class="swatch-humongous" aria-hidden="true">H</i> Humongous</li>
+                  <li><i class="swatch-free" aria-hidden="true">·</i> Free</li>
+                </ul>
+                <ul class="legend-row">
+                  <li><i class="swatch-dot swatch-live" aria-hidden="true"></i> Live object</li>
+                  <li><i class="swatch-dot swatch-garbage" aria-hidden="true"></i> Garbage</li>
+                  <li><i class="swatch-dot swatch-empty" aria-hidden="true"></i> Empty slot</li>
+                  <li><i class="swatch-selected" aria-hidden="true"></i> Selected</li>
+                  <li><i class="swatch-reclaimed" aria-hidden="true"></i> Reclaimed</li>
+                  <li><i class="swatch-dest" aria-hidden="true"></i> Copy target</li>
+                </ul>
+              </div>
+
+              <div class="inspector-bar">
+                <label for="region-picker">Inspect <select id="region-picker"></select></label>
+                <span id="inspect-region" aria-live="polite">Click any tile above to see its contents.</span>
+              </div>
+            </div>
+
+            <!-- Right: Controls & Live Pause Budget -->
+            <div class="controls-col">
+              <!-- Pause Budget Slider + Live Visual Bar -->
+              <div class="budget-card">
+                <div class="budget-top">
+                  <label for="pause-budget"><code>-XX:MaxGCPauseMillis</code></label>
+                  <output id="pause-goal" for="pause-budget">200 ms</output>
+                </div>
+                <input id="pause-budget" type="range" min="0" max="2" step="1" value="1" aria-valuetext="200 milliseconds">
+                <div class="goal-pills" role="group" aria-label="Pause goal presets">
+                  <button type="button" data-goal-idx="0" aria-pressed="false">50 ms</button>
+                  <button type="button" data-goal-idx="1" aria-pressed="true">200 ms</button>
+                  <button type="button" data-goal-idx="2" aria-pressed="false">500 ms</button>
+                </div>
+
+                <div class="budget-meter" aria-live="polite">
+                  <div class="budget-meter-head">
+                    <span>Next Mixed GC preview</span>
+                    <strong id="meter-total">198 ms / 200 ms</strong>
+                  </div>
+                  <div class="meter-track" id="meter-track"></div>
+                  <p class="budget-meter-note" id="meter-note"></p>
+                </div>
+              </div>
+
+              <!-- Control Group 1: App Workload -->
+              <div class="control-group">
+                <h4>1. Spring Boot App Workload</h4>
+                <div class="btn-stack">
+                  <button type="button" class="lab-btn" id="rest-traffic">Normal REST Traffic</button>
+                  <button type="button" class="lab-btn" id="finish-exports">Finish Exports</button>
+                  <button type="button" class="lab-btn full-span" id="huge-export">Allocate Huge 8 MB JSON Array (Humongous)</button>
+                  <button type="button" class="lab-btn warn full-span" id="traffic-spike">Load Fragmented Spike (Trigger Full GC)</button>
+                </div>
+              </div>
+
+              <!-- Control Group 2: G1 Collector -->
+              <div class="control-group">
+                <h4>2. G1 Collector Actions</h4>
+                <div class="btn-stack">
+                  <button type="button" class="lab-btn" id="mark-gc">Concurrent Mark</button>
+                  <button type="button" class="lab-btn" id="young-gc">Run Young GC</button>
+                  <button type="button" class="lab-btn primary full-span" id="mixed-gc">Run Mixed GC</button>
+                </div>
+              </div>
+
+              <!-- Playback / Reset -->
+              <div class="step-bar" role="group" aria-label="Step and reset controls">
+                <button type="button" class="lab-btn" id="step" aria-disabled="true">Step Next Phase</button>
+                <button type="button" class="lab-btn" id="reset">Reset Heap</button>
+              </div>
+
+              <!-- Event Narration -->
+              <div class="event-card" id="event" role="status" aria-atomic="true">
+                <h4 id="event-title">Ready</h4>
+                <p id="event-text"></p>
+              </div>
+            </div>
           </div>
+
+          <!-- Pause History Bar Chart -->
+          <figure class="pause-strip">
+            <div class="pause-strip-info">
+              <h3>Pause History (Last 10 Pauses)</h3>
+              <p>Persists across heap resets. The dashed amber line tracks your current <code>MaxGCPauseMillis</code> goal.</p>
+            </div>
+            <svg id="pause-chart" viewBox="0 0 424 128" role="img" aria-labelledby="pause-chart-title pause-chart-desc">
+              <title id="pause-chart-title">GC pause history in milliseconds</title>
+              <desc id="pause-chart-desc"></desc>
+              <g id="pause-chart-plot" aria-hidden="true"></g>
+            </svg>
+          </figure>
+        </div>
+
+        <noscript>
+          <p style="margin-top:1rem;color:#fcd34d;">JavaScript is turned off. Open the worked walkthrough below to trace the exact same heap scenarios.</p>
+        </noscript>
+
+        <details class="collapsible">
+          <summary>Worked Walkthrough &amp; Model Assumptions (No-JS Reference)</summary>
+          <ol>
+            <li><strong>Mixed GC at 200 ms vs. 50 ms:</strong> In the starting heap, Young work (6 Eden + 2 Survivor regions) costs 36 ms. Six marked Old candidates—ranked from most to least garbage—cost 30, 36, 44, 52, 60, and 70 ms. At <code>200 ms</code>, G1 picks R03, R09, R14, and R22 for <strong>198 ms</strong>. At <code>50 ms</code>, G1 still includes the first Old region to make forward progress, resulting in a <strong>66 ms</strong> pause (proving the target is a soft goal). At <code>500 ms</code>, all six Old candidates fit for <strong>328 ms</strong>.</li>
+            <li><strong>Humongous Fragmentation → Full GC:</strong> <em>Load Fragmented Spike</em> leaves 24 free regions (96 MiB free!), but every single one is isolated between Old regions. An 8 MiB <code>byte[]</code> plus array header requires <strong>3 contiguous 4 MiB regions</strong>. With no run of 3 available, G1 falls back to a Stop-the-World Full GC compaction (~836 ms in this model), packs live Old objects together, and succeeds on retry.</li>
+            <li><strong>Simplifications in this teaching model:</strong> Real HotSpot G1 uses 2,048 regions on an 8 GiB heap (4 MiB each), has brief STW Remark/Cleanup pauses during marking, dynamically resizes Eden, and can expand the heap before falling back to Full GC.</li>
+          </ol>
         </details>
       </div>
-      <details class="worked">
-        <summary>Reproduce the log with JDK 25</summary>
-        <p>Save this as <code>G1LogDemo.java</code>. Short-lived 32&nbsp;KiB buffers represent normal lookups, the cache keeps some buffers alive, and two exports overlap. Times, counts, and the exact sequence vary by run.</p>
-        <pre><code>import java.util.ArrayDeque;
+    </section>
+
+    <!-- SECTION 4: FLAGS & ANNOTATED JDK 25 GC LOG -->
+    <section class="band" id="logs" aria-labelledby="logs-title">
+      <div class="wrap">
+        <p class="eyebrow">04 · Flags &amp; Production Logs</p>
+        <h2 id="logs-title">Real-World Flags &amp; JDK 25 GC Log</h2>
+        <p class="section-lead">Click or hover any flag in the launch command below to see what it controls, then inspect a real JDK 25 G1 Young + Mixed GC log directly inline.</p>
+
+        <!-- Interactive Command Flag Explorer -->
+        <div class="flag-explorer" aria-label="Interactive JVM launch flags">
+          <div class="flag-cmd-row">
+            <span class="flag-static">java</span>
+            <button type="button" class="flag-pill" data-flag="g1" aria-pressed="false">-XX:+UseG1GC</button>
+            <button type="button" class="flag-pill" data-flag="pause" aria-pressed="true">-XX:MaxGCPauseMillis=200</button>
+            <button type="button" class="flag-pill" data-flag="log" aria-pressed="false">-Xlog:gc*</button>
+            <span class="flag-static">-jar api.jar</span>
+          </div>
+          <div class="flag-detail" role="status" aria-live="polite">
+            <strong id="flag-name">-XX:MaxGCPauseMillis=200</strong>
+            <span id="flag-desc">Sets G1's default 200 ms soft pause target. G1 dynamically resizes Eden and chooses how many Old regions to include in Mixed GCs to aim for this budget.</span>
+          </div>
+        </div>
+
+        <div class="soft-goal-banner">
+          <strong>Important — Soft Goal, Not a Hard Guarantee:</strong> <code>-XX:MaxGCPauseMillis=200</code> tells G1 what to <em>aim</em> for when planning a collection set. It does not abort a pause at 200 ms, does not prevent Full GCs, and is not an HTTP request timeout.
+        </div>
+
+        <!-- Inline Clickable JDK 25 GC Log Inspector -->
+        <div class="log-inspector">
+          <div class="log-toolbar">
+            <span><strong>JDK 25 Unified GC Log</strong> · OpenJDK 25 test run (128 MiB heap, 1 MiB regions)</span>
+            <span>Hover or click any highlighted token</span>
+          </div>
+
+          <div class="log-lines" id="log-lines">
+            <div class="log-line">
+              <button type="button" class="log-tok" data-cat="Startup" data-title="[0.003s]" data-note="JVM uptime in seconds when this log line was written. Add -Xlog:gc*:file=gc.log:time,uptime,level,tags in production so wall-clock timestamps match your HTTP access logs.">[0.003s]</button>[info][gc     ]
+              <button type="button" class="log-tok" data-cat="Startup" data-title="Using G1" data-note="Confirms HotSpot selected Garbage-First (G1). Always verify this line first during a latency incident so you know which collector is actually running.">Using G1</button>
+            </div>
+            <div class="log-line active-line">
+              <button type="button" class="log-tok" data-cat="Young GC" data-title="[0.359s] GC(0)" data-note="GC event #0 finished at 0.359 seconds of uptime. Use the GC(N) event ID to join related gc,heap and gc,phases lines belonging to the same pause.">[0.359s][info][gc     ] GC(0)</button>
+              <button type="button" class="log-tok" data-cat="Young GC" data-title="Pause Young (Normal)" data-note="A standard Stop-the-World young collection. Tomcat threads pause while GC workers copy surviving objects out of Eden and Survivor regions.">Pause Young (Normal)</button>
+              (<button type="button" class="log-tok" data-cat="Young GC" data-title="G1 Evacuation Pause" data-note="Evacuation means copying live objects from selected source regions into fresh destination regions, then reclaiming the entire source regions at once.">G1 Evacuation Pause</button>)
+              <button type="button" class="log-tok" data-cat="Young GC" data-title="38M->12M(128M)" data-note="Total heap used dropped from ~38 MiB before the pause to ~12 MiB after, out of 128 MiB currently committed to the JVM.">38M-&gt;12M(128M)</button>
+              <button type="button" class="log-tok" data-cat="Young GC" data-title="2.979ms" data-note="Actual Stop-the-World pause duration: 2.979 ms. Well inside the 200 ms soft goal.">2.979ms</button>
+            </div>
+            <div class="log-line">
+              <button type="button" class="log-tok" data-cat="Mixed GC" data-title="[0.453s] GC(19)" data-note="GC event #19 occurred right after a concurrent marking cycle finished identifying garbage-heavy Old regions.">[0.453s][info][gc     ] GC(19)</button>
+              <button type="button" class="log-tok" data-cat="Mixed GC" data-title="Pause Young (Mixed)" data-note="A Mixed GC collects all young regions PLUS the highest-garbage Old regions that fit inside the pause budget—this is Garbage-First in action." aria-pressed="true">Pause Young (Mixed)</button>
+              (G1 Evacuation Pause)
+              <button type="button" class="log-tok" data-cat="Mixed GC" data-title="119M->50M(128M) 0.411ms" data-note="Reclaimed ~69 MiB across Young + selected Old regions in just 0.411 ms on this small test heap.">119M-&gt;50M(128M) 0.411ms</button>
+            </div>
+            <div class="log-line">
+              [0.453s][info][<button type="button" class="log-tok" data-cat="Heap Regions" data-title="gc,heap" data-note="Enabled by -Xlog:gc*. Breaks down region counts by role (Eden, Survivor, Old, Humongous) before and after GC(19).">gc,heap</button>] GC(19)
+              <button type="button" class="log-tok" data-cat="Heap Regions" data-title="Old regions: 33->32" data-note="Net Old region count dropped from 33 to 32. Because promoted young objects and copied Old survivors take new Old regions, the net drop can be smaller than the number of Old regions reclaimed.">Old regions: 33-&gt;32</button>
+              ·
+              <button type="button" class="log-tok" data-cat="Heap Regions" data-title="Humongous regions: 18->18" data-note="Two live 8 MiB export arrays (plus headers) occupy 9 contiguous 1 MiB regions each = 18 Humongous regions. Watch this counter for sustained growth or leaks!">Humongous regions: 18-&gt;18</button>
+            </div>
+          </div>
+
+          <div class="log-decoder" role="status" aria-live="polite">
+            <div class="log-decoder-head">
+              <span class="log-decoder-token" id="dec-token">Pause Young (Mixed)</span>
+              <span class="log-decoder-cat" id="dec-cat">Mixed GC</span>
+            </div>
+            <p id="dec-text">A Mixed GC collects all young regions PLUS the highest-garbage Old regions that fit inside the pause budget—this is Garbage-First in action.</p>
+          </div>
+        </div>
+
+        <details class="collapsible">
+          <summary>Run this exact workload yourself on JDK 25 (<code>G1LogDemo.java</code>)</summary>
+          <p>Short-lived 32 KiB arrays simulate product lookups, <code>cache</code> retains a steady Old set, and <code>inFlight</code> overlaps two 8 MiB exports.</p>
+          <div class="code-wrap">
+            <button type="button" class="copy-btn" data-copy="demo-code">Copy</button>
+            <pre id="demo-code"><code>import java.util.ArrayDeque;
 
 class G1LogDemo {
     static volatile byte[] request;
@@ -499,142 +1766,261 @@ class G1LogDemo {
         }
     }
 }</code></pre>
-        <pre><code>java -Xms128m -Xmx128m -XX:ActiveProcessorCount=4 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 '-Xlog:gc*:file=g1-demo.log' G1LogDemo.java</code></pre>
-      </details>
+          </div>
+          <div class="code-wrap">
+            <button type="button" class="copy-btn" data-copy="demo-cmd">Copy</button>
+            <pre id="demo-cmd"><code>java -Xms128m -Xmx128m -XX:ActiveProcessorCount=4 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 '-Xlog:gc*:file=g1-demo.log' G1LogDemo.java</code></pre>
+          </div>
+        </details>
+      </div>
     </section>
 
-    <section class="shell section" id="tuning" aria-labelledby="tuning-title">
-      <h2 id="tuning-title">What to tune on a web service</h2>
-      <ol class="checklist">
-        <li><strong>Confirm G1 and correlate the pauses.</strong> Look for <code>Using G1</code> and the startup <code>Heap Region Size</code>. Line up pause duration and frequency with p99 latency, the time below which 99% of requests finished. Check request queues and CPU throttling in the same window.</li>
-        <li><strong>Look for large allocations and retention.</strong> A single object over half a G1 region is humongous and goes straight into a contiguous run in the old generation. Check <code>Humongous regions</code> for sustained growth and use allocation profiling to find large <code>byte[]</code> or String backing arrays. Large buffers stay live while requests, queues, or caches hold references.</li>
-        <li><strong>Change the export path first.</strong> Write JSON in bounded batches to the response, page the database reads, and limit simultaneous exports. Check that downstream layers also avoid buffering the entire response. Assembling a large String before encoding can create another large buffer.</li>
-        <li><strong>Keep the flag set small.</strong> Start with G1’s adaptive defaults and size <code>-Xmx</code> with room for metaspace, thread stacks, direct buffers, and other memory outside the heap. Try a different pause target only after measuring. Fixing young size with <code>-Xmn</code> or <code>-XX:NewRatio</code> takes away one of G1’s main controls.</li>
-        <li><strong>Investigate Full GC before changing collectors.</strong> A request can fail to find a contiguous run or an evacuation can run short of space for live copies. Repeated <code>Pause Full (G1 Compaction Pause)</code> calls for checking allocation rate, live-set growth, and headroom. If healthy G1 still causes your service to miss its tail-latency objective, compare Generational ZGC (<code>-XX:+UseZGC</code>) on the same load. Test latency, CPU, throughput, and memory headroom together.</li>
-      </ol>
-      <div class="code-compare">
-        <div class="code-before">
-          <article class="code-card">
-            <h3>Before · Humongous allocation spike</h3>
-            <pre><code>// products holds the entire catalog as export rows.
-byte[] body =
-    objectMapper.writeValueAsBytes(products);
-return ResponseEntity.ok()
-    .contentType(MediaType.APPLICATION_JSON)
+    <!-- SECTION 5: WEB-DEV TUNING CHECKLIST -->
+    <section class="band tint-band" id="tuning" aria-labelledby="tuning-title">
+      <div class="wrap">
+        <p class="eyebrow">05 · Production Tuning Checklist</p>
+        <h2 id="tuning-title">What to Tune on a Spring Boot Service</h2>
+        <p class="section-lead">Most G1 latency problems in web services come from allocation patterns—not missing JVM flags. Follow this order before touching collector internals.</p>
+
+        <ol class="checklist-grid">
+          <li>
+            <span class="check-num" aria-hidden="true">01</span>
+            <h3>Confirm G1 &amp; correlate pauses with p99</h3>
+            <p>Check logs for <code>Using G1</code> and <code>Heap Region Size</code>. Line up GC pause spikes with HTTP p99 timestamps alongside CPU throttling and thread-pool queues.</p>
+          </li>
+          <li>
+            <span class="check-num" aria-hidden="true">02</span>
+            <h3>Hunt Humongous allocations (&gt; 50% of a region)</h3>
+            <p>Any single object larger than half a region (e.g., &gt; 2 MiB on an 8 GiB heap) skips Eden and needs contiguous Old regions. Profile large <code>byte[]</code> and <code>String</code> buffers.</p>
+          </li>
+          <li>
+            <span class="check-num" aria-hidden="true">03</span>
+            <h3>Stream &amp; page exports before tuning flags</h3>
+            <p>Write JSON in bounded slices directly to the HTTP stream and cap concurrent exports. Avoid assembling an entire multi-megabyte <code>String</code> or <code>byte[]</code> in memory.</p>
+          </li>
+          <li>
+            <span class="check-num" aria-hidden="true">04</span>
+            <h3>Skip legacy flag bloat</h3>
+            <p>Start with <code>-Xmx</code> (leaving container RAM for metaspace, stacks, and direct buffers) and G1's defaults. Never pin young size with <code>-Xmn</code> or <code>-XX:NewRatio</code>—it disables G1's pause-time control.</p>
+          </li>
+          <li>
+            <span class="check-num" aria-hidden="true">05</span>
+            <h3>Know when G1 stops being enough</h3>
+            <p>Always investigate <code>Pause Full (G1 Compaction Pause)</code> first (check live-set growth and headroom). If a <em>healthy</em> G1 with zero Full GCs still misses strict sub-10 ms p99/p99.9 SLAs, benchmark <strong>Generational ZGC</strong> (<code>-XX:+UseZGC</code>) on the same load—measuring latency, CPU, and memory headroom together.</p>
+          </li>
+        </ol>
+
+        <!-- Before vs After Code Comparison -->
+        <div class="code-compare">
+          <div>
+            <article class="code-panel">
+              <div class="code-panel-head">
+                <h3>Buffering the Entire Export</h3>
+                <span class="badge-avoid">Avoid · Humongous Spike</span>
+              </div>
+              <pre><code><span class="cm">// Holds every row AND the full JSON byte[] live at once</span>
+<span class="kw">byte</span>[] body = objectMapper.writeValueAsBytes(products);
+<span class="kw">return</span> <span class="tp">ResponseEntity</span>.ok()
+    .contentType(<span class="tp">MediaType</span>.APPLICATION_JSON)
     .body(body);</code></pre>
-            <p>All rows and their serialized bytes can be live together. Each overlapping export can add another large array.</p>
-          </article>
-          <figure class="graph code-memory">
-            <svg viewBox="0 0 452 186" role="img" aria-labelledby="export-memory-title export-memory-desc">
-              <title id="export-memory-title">Export data held live over time</title>
-              <desc id="export-memory-desc">Illustration. Buffered serialization holds a large body in memory until delivery. Paging and streaming use a much smaller working set with repeated peaks as each slice is read and released.</desc>
-              <path d="M28 47V149H427 M28 82H427 M28 116H427" fill="none" stroke="#3a4a42"/>
-              <path d="M30 148L82 114L130 67L181 53H358L372 148H427V149H30Z" fill="#ffab9921"/>
-              <path d="M30 148L82 114L130 67L181 53H358L372 148H427" fill="none" stroke="#ffab99" stroke-width="2.5"/>
-              <path d="M30 148L78 128L95 144L148 125L167 144L218 128L238 144L289 125L311 144L357 128L375 144L427 148" fill="none" stroke="#b7ebc4" stroke-width="2.5" stroke-dasharray="7 4"/>
-              <g font-family="monospace" font-size="13">
-                <text x="28" y="29" fill="#c9d7cb">Export data held live</text>
-                <text x="194" y="73" fill="#ffab99">Full response buffered</text>
-                <text x="192" y="115" fill="#b7ebc4">One slice at a time</text>
-                <text x="427" y="174" text-anchor="end" fill="#c9d7cb">Time →</text>
-              </g>
-            </svg>
-            <figcaption>Illustrative memory use for one export. The same JSON can reach the client in either case.</figcaption>
-          </figure>
-        </div>
-        <article class="code-card">
-          <h3>After · Streaming &amp; paged</h3>
-          <pre><code>// Spring MVC + Jackson 2
-@GetMapping("/products/export")
-ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
-    ObjectWriter rows = objectMapper.writer()
-        .without(SerializationFeature.FLUSH_AFTER_WRITE_VALUE);
-    StreamingResponseBody body = out -&gt; {
-        Pageable page = PageRequest.of(0, 200, Sort.by("id"));
-        try (JsonGenerator json =
+              <p>Each overlapping export allocates another huge contiguous <code>byte[]</code> that survives until the client finishes downloading.</p>
+            </article>
+
+            <figure class="memory-fig">
+              <svg viewBox="0 0 452 182" role="img" aria-labelledby="export-mem-title export-mem-desc">
+                <title id="export-mem-title">Live memory held during buffered vs streamed export</title>
+                <desc id="export-mem-desc">Buffered serialization holds a large plateau of live memory until response delivery finishes; paged streaming uses tiny sawtooth slices that die quickly in Eden.</desc>
+                <rect width="452" height="182" fill="#0d1613"/>
+                <path d="M28 42V144H428 M28 76H428 M28 110H428" fill="none" stroke="#243830"/>
+                <path d="M30 143L82 108L130 62L180 48H358L372 143H428V144H30Z" fill="rgba(252, 165, 165, 0.14)"/>
+                <path d="M30 143L82 108L130 62L180 48H358L372 143H428" fill="none" stroke="#fca5a5" stroke-width="2.5"/>
+                <path d="M30 143L78 124L95 140L148 122L167 140L218 124L238 140L289 122L311 140L357 124L375 140L428 143" fill="none" stroke="#86efac" stroke-width="2.5" stroke-dasharray="6 4"/>
+                <g font-family="ui-monospace, monospace" font-size="12">
+                  <text x="28" y="25" fill="#adc0b7">Live memory per export</text>
+                  <text x="192" y="68" fill="#fca5a5" font-weight="700">Full response buffered</text>
+                  <text x="192" y="110" fill="#86efac" font-weight="700">Streamed one slice at a time</text>
+                  <text x="428" y="168" text-anchor="end" fill="#adc0b7">Time →</text>
+                </g>
+              </svg>
+              <figcaption>Same JSON payload delivered to the client, dramatically smaller live footprint.</figcaption>
+            </figure>
+          </div>
+
+          <article class="code-panel">
+            <div class="code-panel-head">
+              <h3>Paged &amp; Streamed Export</h3>
+              <span class="badge-prefer">Prefer · Eden-Friendly</span>
+            </div>
+            <pre><code><span class="cm">// Spring MVC + Jackson streaming</span>
+@GetMapping(<span class="st">"/products/export"</span>)
+<span class="tp">ResponseEntity</span>&lt;<span class="tp">StreamingResponseBody</span>&gt; exportProducts() {
+    <span class="tp">ObjectWriter</span> rows = objectMapper.writer()
+        .without(<span class="tp">SerializationFeature</span>.FLUSH_AFTER_WRITE_VALUE);
+
+    <span class="tp">StreamingResponseBody</span> body = out -&gt; {
+        <span class="tp">Pageable</span> page = <span class="tp">PageRequest</span>.of(0, 200, <span class="tp">Sort</span>.by(<span class="st">"id"</span>));
+        <span class="kw">try</span> (<span class="tp">JsonGenerator</span> json =
                  objectMapper.getFactory().createGenerator(out)) {
-            json.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+            json.disable(<span class="tp">JsonGenerator.Feature</span>.AUTO_CLOSE_TARGET);
             json.writeStartArray();
-            while (true) {
-                Slice&lt;Product&gt; batch = repository.findAllBy(page);
-                for (Product product : batch) {
-                    rows.writeValue(json, new ExportProduct(
-                        product.getId(), product.getName()));
+            <span class="kw">while</span> (<span class="kw">true</span>) {
+                <span class="tp">Slice</span>&lt;<span class="tp">Product</span>&gt; batch = repository.findAllBy(page);
+                <span class="kw">for</span> (<span class="tp">Product</span> p : batch) {
+                    rows.writeValue(json,
+                        <span class="kw">new</span> <span class="tp">ExportProduct</span>(p.getId(), p.getName()));
                 }
                 json.flush();
-                if (!batch.hasNext()) break;
+                <span class="kw">if</span> (!batch.hasNext()) <span class="kw">break</span>;
                 page = batch.nextPageable();
             }
             json.writeEndArray();
         }
     };
-    return ResponseEntity.ok()
-        .contentType(MediaType.APPLICATION_JSON)
+    <span class="kw">return</span> <span class="tp">ResponseEntity</span>.ok()
+        .contentType(<span class="tp">MediaType</span>.APPLICATION_JSON)
         .body(body);
 }</code></pre>
-          <p>Jackson writes one JSON array directly to the response stream, flushing once per slice. Rows and temporary objects can become unreachable a slice at a time, often while still in Eden.</p>
-        </article>
+            <p>Each 200-row <code>Slice</code> streams straight to the socket and dies quickly in Eden—zero Humongous arrays allocated.</p>
+          </article>
+        </div>
       </div>
-      <p class="notes muted">Declare <code>Slice&lt;Product&gt; findAllBy(Pageable page)</code> on your Spring Data repository. <code>ExportProduct</code> is the same ID-and-name record used on both paths. Read the scalar fields needed by that record and keep the persistence context scoped to each slice so it can release the entities. A <code>Slice</code> tells you whether another batch exists without requiring a total row count. Check that servlet and proxy layers send the response incrementally.</p>
     </section>
 
-    <section class="shell section" id="quiz" aria-labelledby="quiz-title">
-      <h2 id="quiz-title">Check your intuition</h2>
-      <div class="quiz">
-        <article class="question" data-hint="Check the young cost and the first Old region cost in the lab’s collection plan.">
-          <h3>At 50 ms, why does the toy mixed pause plan 66 ms?</h3>
-          <div class="quiz-options" hidden>
-            <button type="button" data-correct="false">All Old regions must be copied.</button>
-            <button type="button" data-correct="true">Young work and the minimum Old set cost 66 ms.</button>
-            <button type="button" data-correct="false">The timer starts after the first 16 ms.</button>
+    <!-- SECTION 6: 3-QUESTION QUIZ -->
+    <section class="band" id="quiz" aria-labelledby="quiz-title">
+      <div class="wrap">
+        <p class="eyebrow">06 · Check Your Intuition</p>
+        <div class="quiz-head">
+          <h2 id="quiz-title">3-Question Quick Check</h2>
+          <div class="quiz-controls">
+            <span class="quiz-score" id="quiz-score">0 / 3 Correct</span>
+            <button type="button" class="quiz-reset" id="quiz-reset">Reset Quiz</button>
           </div>
-          <p class="feedback" role="status"></p>
-          <details class="answer"><summary>Show explanation</summary><p>Young work costs 36&nbsp;ms, and the first Old candidate adds 30&nbsp;ms for progress. The target can be exceeded.</p></details>
-        </article>
-        <article class="question" data-hint="Look at where the free tiles sit after Simulate Traffic Spike.">
-          <h3>Why can an 8 MiB payload fail to fit in 24 free regions?</h3>
-          <div class="quiz-options" hidden>
-            <button type="button" data-correct="false">Every region in the heap is too small for any part of the array.</button>
-            <button type="button" data-correct="false">It must first occupy an Eden region.</button>
-            <button type="button" data-correct="true">The array needs a run of three adjacent free regions.</button>
-          </div>
-          <p class="feedback" role="status"></p>
-          <details class="answer"><summary>Show explanation</summary><p>With 4&nbsp;MiB regions, an 8&nbsp;MiB payload plus its array header spans three regions. They must be adjacent in heap address order.</p></details>
-        </article>
-        <article class="question" data-hint="Find the step that changes what the export allocates in the first place.">
-          <h3>Exports drive up Humongous regions and p99. What should you try first?</h3>
-          <div class="quiz-options" hidden>
-            <button type="button" data-correct="true">Profile allocations, stream or page exports, and remeasure.</button>
-            <button type="button" data-correct="false">Pin the young generation with <code>-Xmn</code>.</button>
-            <button type="button" data-correct="false">Set a 10 ms target and expect a hard pause cap.</button>
-          </div>
-          <p class="feedback" role="status"></p>
-          <details class="answer"><summary>Show explanation</summary><p>Bound the large allocations and how many overlap, then compare GC logs and request latency under the same load.</p></details>
-        </article>
+        </div>
+
+        <div class="quiz-grid">
+          <article class="quiz-card" data-qid="q1" data-hint="Look at the Pause Budget bar when the slider is at 50 ms: Young work alone is 36 ms, plus the minimum Old region." data-explain="Young work costs 36 ms, and G1 includes at least the first Old candidate (30 ms) to make progress = 66 ms. MaxGCPauseMillis is a soft goal, not a hard cap.">
+            <span class="q-num">Question 1 of 3</span>
+            <h3>At 50 ms, why does the lab's Mixed GC plan a 66 ms pause?</h3>
+            <div class="quiz-options">
+              <button type="button" data-correct="false">G1 must copy every Old region in the heap.</button>
+              <button type="button" data-correct="true">Young work + the minimum Old region already cost 66 ms.</button>
+              <button type="button" data-correct="false">The pause timer ignores the first 16 ms of GC work.</button>
+            </div>
+            <p class="quiz-feedback" role="status"></p>
+          </article>
+
+          <article class="quiz-card" data-qid="q2" data-hint="Remember how Humongous objects are laid out in memory—they cannot be split across scattered tiles." data-explain="With 4 MiB regions, an 8 MiB byte[] plus its array header requires 3 contiguous (adjacent) free regions in heap address order. Scattered free tiles cannot satisfy it without compaction.">
+            <span class="q-num">Question 2 of 3</span>
+            <h3>Why can an 8 MiB export fail to fit even with 24 free regions?</h3>
+            <div class="quiz-options">
+              <button type="button" data-correct="false">Individual regions are too small to hold any part of an array.</button>
+              <button type="button" data-correct="false">Humongous arrays must be allocated inside Eden first.</button>
+              <button type="button" data-correct="true">The array needs 3 adjacent (contiguous) free regions.</button>
+            </div>
+            <p class="quiz-feedback" role="status"></p>
+          </article>
+
+          <article class="quiz-card" data-qid="q3" data-hint="Think about the tuning checklist order: fix the root allocation pattern before tweaking JVM flags." data-explain="Profile allocations to locate the oversized buffers, stream or page the export so it stops creating Humongous arrays, and remeasure. Pinning -Xmn hurts G1's adaptive sizing.">
+            <span class="q-num">Question 3 of 3</span>
+            <h3>Exports spike Humongous regions and p99 latency. What should you do first?</h3>
+            <div class="quiz-options">
+              <button type="button" data-correct="true">Profile allocations, stream/page the export, and remeasure.</button>
+              <button type="button" data-correct="false">Pin the young generation size with <code>-Xmn</code>.</button>
+              <button type="button" data-correct="false">Set <code>-XX:MaxGCPauseMillis=10</code> to force a hard 10 ms cap.</button>
+            </div>
+            <p class="quiz-feedback" role="status"></p>
+          </article>
+        </div>
       </div>
     </section>
   </main>
-  <footer class="shell sources">
-    <h2>References</h2>
+
+  <footer class="wrap sources">
+    <h2>Primary References</h2>
     <ul>
-      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">Oracle JDK 25 G1 collector guide</a></li>
-      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-garbage-collector-tuning.html">Oracle JDK 25 G1 tuning guide</a></li>
-      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html">Oracle JDK 25 collector selection and tuning goals</a></li>
-      <li><a href="https://github.com/openjdk/jdk/blob/jdk-25-ga/src/hotspot/share/gc/g1/g1CollectedHeap.hpp">OpenJDK 25 HotSpot source for the exact humongous size cutoff</a></li>
-      <li><a href="https://docs.oracle.com/javase/9/whatsnew/toc.htm">Oracle JDK 9 release notes for the G1 default</a></li>
-      <li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/mvc/method/annotation/StreamingResponseBody.html">Spring MVC StreamingResponseBody</a></li>
-      <li><a href="https://docs.spring.io/spring-data/commons/reference/repositories/query-methods-details.html#repositories.special-parameters">Spring Data paging and slices</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html" target="_blank" rel="noopener">Oracle JDK 25 — Garbage-First (G1) Collector Guide</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-garbage-collector-tuning.html" target="_blank" rel="noopener">Oracle JDK 25 — G1 Garbage Collector Tuning</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html" target="_blank" rel="noopener">Oracle JDK 25 — Ergonomics &amp; Pause-Time Goals</a></li>
+      <li><a href="https://github.com/openjdk/jdk/blob/jdk-25-ga/src/hotspot/share/gc/g1/g1CollectedHeap.hpp" target="_blank" rel="noopener">OpenJDK 25 Source — Exact Humongous Size Cutoff</a></li>
+      <li><a href="https://docs.oracle.com/javase/9/whatsnew/toc.htm" target="_blank" rel="noopener">Oracle JDK 9 Release Notes — G1 as Default Collector</a></li>
+      <li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/mvc/method/annotation/StreamingResponseBody.html" target="_blank" rel="noopener">Spring MVC — StreamingResponseBody Javadoc</a></li>
     </ul>
-    <nav aria-label="Optional course navigation">
-      <a href="#main">Back to top</a> · Optional course links (full site) ·
-      <a href="./">Java GC foundations</a> · <a href="../">Interactive Learning directory</a>
-    </nav>
+    <p><a href="#main">Back to top ↑</a></p>
   </footer>
+
   <script>
     (() => {
       'use strict';
-
       const get = id => document.getElementById(id);
+
+      /* =========================================================
+         1. INTERACTIVE RESTAURANT ANALOGY (3 STEPS)
+      ========================================================= */
+      const analogySteps = {
+        1: {
+          dirtyFill: '#634a26',
+          dirtyStroke: '#fcd34d',
+          platesOp: '1',
+          liveOp: '1',
+          badgeText: 'PICK #1 (7/8 empty)',
+          destOp: '0.35',
+          pathOp: '0',
+          movedOp: '0',
+          reopenOp: '0',
+          caption: '<strong>Step 1 — Rank by garbage:</strong> Zone B3 has 7 empty plates and only 1 meal still being eaten. The busy zone at top-right has 6 live meals, so staff skip it for now.'
+        },
+        2: {
+          dirtyFill: '#634a26',
+          dirtyStroke: '#fcd34d',
+          platesOp: '0.45',
+          liveOp: '0.3',
+          badgeText: 'EVACUATING 1 MEAL',
+          destOp: '1',
+          pathOp: '1',
+          movedOp: '1',
+          reopenOp: '0',
+          caption: '<strong>Step 2 — Evacuate the live meal:</strong> During a short pause, staff carry that single active meal across to an open table in a fresh zone.'
+        },
+        3: {
+          dirtyFill: '#173828',
+          dirtyStroke: '#86efac',
+          platesOp: '0',
+          liveOp: '0',
+          badgeText: 'RECLAIMED!',
+          destOp: '1',
+          pathOp: '0.25',
+          movedOp: '1',
+          reopenOp: '1',
+          caption: '<strong>Step 3 — Reopen the whole zone:</strong> Moving just 1 meal freed an entire square zone for new diners. That is why G1 collects the highest-garbage regions first.'
+        }
+      };
+
+      const stepTabs = [...document.querySelectorAll('.step-tabs button')];
+      function setAnalogyStep(num) {
+        const s = analogySteps[num];
+        if (!s) return;
+        for (const btn of stepTabs) {
+          btn.setAttribute('aria-selected', String(btn.dataset.step === String(num)));
+        }
+        get('zone-dirty').setAttribute('fill', s.dirtyFill);
+        get('zone-dirty').setAttribute('stroke', s.dirtyStroke);
+        get('dirty-plates').setAttribute('opacity', s.platesOp);
+        get('dirty-live').setAttribute('opacity', s.liveOp);
+        get('dirty-badge').textContent = s.badgeText;
+        get('zone-dest').setAttribute('opacity', s.destOp);
+        get('move-path').setAttribute('opacity', s.pathOp);
+        get('moved-live').setAttribute('opacity', s.movedOp);
+        get('reopen-label').setAttribute('opacity', s.reopenOp);
+        get('analogy-caption').innerHTML = s.caption;
+      }
+      for (const btn of stepTabs) {
+        btn.addEventListener('click', () => setAnalogyStep(btn.dataset.step));
+      }
+
+      /* =========================================================
+         2. INTERACTIVE REGION-GRID LAB
+      ========================================================= */
       const regionSize = 4;
       const regionCount = 48;
       const slots = 8;
@@ -650,69 +2036,86 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
         { number: 36, garbage: 2, cost: 70 }
       ];
       const roles = {
-        free: ['Free', '·'], eden: ['Eden', 'E'], survivor: ['Survivor', 'S'],
-        old: ['Old', 'O'], humongous: ['Humongous', 'H']
+        free: ['Free', '·'],
+        eden: ['Eden', 'E'],
+        survivor: ['Survivor', 'S'],
+        old: ['Old', 'O'],
+        humongous: ['Humongous', 'H']
       };
+
       const map = get('region-grid');
-      const motionLayer = svg('g', { class: 'heap-motion', 'aria-hidden': 'true' });
       const picker = get('region-picker');
       const slider = get('pause-budget');
+      const stepModeToggle = get('step-mode');
+      const goalPills = [...document.querySelectorAll('.goal-pills button')];
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
       const buttons = {
-        traffic: get('rest-traffic'), export: get('huge-export'),
-        finish: get('finish-exports'), mark: get('mark-gc'), young: get('young-gc'),
-        mixed: get('mixed-gc'), spike: get('traffic-spike'),
-        play: get('play'), step: get('step')
+        traffic: get('rest-traffic'),
+        export: get('huge-export'),
+        finish: get('finish-exports'),
+        mark: get('mark-gc'),
+        young: get('young-gc'),
+        mixed: get('mixed-gc'),
+        spike: get('traffic-spike'),
+        step: get('step'),
+        reset: get('reset')
       };
-      const actionButtons = [buttons.traffic, buttons.export, buttons.finish, buttons.mark, buttons.young, buttons.mixed, buttons.spike];
+      const actionButtons = [
+        buttons.traffic, buttons.export, buttons.finish,
+        buttons.mark, buttons.young, buttons.mixed, buttons.spike
+      ];
+
+      function svg(tag, attrs = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+      }
+
+      const motionLayer = svg('g', { class: 'heap-motion', 'aria-hidden': 'true' });
       const empty = () => ({ role: 'free', live: 0, garbage: 0 });
       const region = (role, live, garbage = 0) => ({ role, live, garbage });
-      const name = index => 'R' + String(index + 1).padStart(2, '0');
+      const rName = idx => 'R' + String(idx + 1).padStart(2, '0');
       const history = [];
-      const rankedCandidates = () => [...candidates.keys()].sort((first, second) => heap[second].garbage - heap[first].garbage);
+      const doneMissions = new Set();
 
-      let heap;
-      let candidates;
-      let recycled;
-      let stage;
-      let timer = null;
+      let heap = [];
+      let candidates = new Map();
+      let recycled = 0;
+      let stage = null;
       let phaseTimer = null;
+      let autoTimer = null;
       let animations = [];
-      let event;
-      let inspected = null;
+      let eventState = { title: '', text: '', kind: '' };
+      let inspected = 2;
       let reclaimed = [];
       let destinations = [];
       let fullCount = 0;
       let resetByLearner = false;
       let spikeLoaded = false;
-      let threadState = '';
 
-      function svg(tag, attributes = {}) {
-        const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-        return element;
-      }
+      const rankedCandidates = () =>
+        [...candidates.keys()].sort((a, b) => heap[b].garbage - heap[a].garbage);
 
-      function tilePosition(index) {
+      function tilePos(index) {
         return [2 + (index % 8) * 80, 2 + Math.floor(index / 8) * 80];
       }
-
-      function slotPosition(slot) {
-        return [11 + (slot % 4) * 16, 48 + Math.floor(slot / 4) * 13];
+      function slotPos(slot) {
+        return [12 + (slot % 4) * 16, 48 + Math.floor(slot / 4) * 13];
       }
 
       const tiles = Array.from({ length: regionCount }, (_, index) => {
-        const group = svg('g', { transform: 'translate(' + tilePosition(index).join(' ') + ')' });
+        const group = svg('g', { transform: 'translate(' + tilePos(index).join(' ') + ')' });
         const rect = svg('rect', { width: 72, height: 72, rx: 6, class: 'tile' });
         const scan = svg('rect', { x: 2, y: 2, width: 68, height: 68, rx: 5, class: 'scan-tile' });
-        scan.style.setProperty('--scan-delay', (index % 8) * 95 + Math.floor(index / 8) * 28 + 'ms');
-        const label = svg('text', { x: 6, y: 19, class: 'region-id' });
-        label.textContent = name(index);
+        scan.style.setProperty('--scan-delay', ((index % 8) * 90 + Math.floor(index / 8) * 26) + 'ms');
+        const label = svg('text', { x: 6, y: 18, class: 'region-id' });
+        label.textContent = rName(index);
         const type = svg('text', { x: 65, y: 19, 'text-anchor': 'end', class: 'region-type' });
-        const note = svg('text', { x: 6, y: 36, class: 'region-note' });
+        const note = svg('text', { x: 6, y: 35, class: 'region-note' });
         const dots = Array.from({ length: slots }, (_, slot) => {
-          const [cx, cy] = slotPosition(slot);
-          return svg('circle', { cx, cy, r: 4.4, class: 'slot' });
+          const [cx, cy] = slotPos(slot);
+          return svg('circle', { cx, cy, r: 4.3, class: 'slot' });
         });
         const tooltip = svg('title');
         group.append(tooltip, rect, scan, label, type, note, ...dots);
@@ -722,71 +2125,109 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
           renderMap();
         });
         map.append(group);
-        picker.add(new Option(name(index), index));
+        picker.add(new Option(rName(index), index));
         return { group, type, note, dots, tooltip };
       });
       map.append(motionLayer);
 
       function setEvent(title, text, kind = '') {
-        event = { title, text, kind };
+        eventState = { title, text, kind };
       }
-
-      function cancelPlayback() {
-        clearInterval(timer);
-        timer = null;
+      function clearTimers() {
+        clearTimeout(phaseTimer);
+        clearTimeout(autoTimer);
+        phaseTimer = null;
+        autoTimer = null;
       }
-
       function clearMotion() {
-        for (const animation of animations) animation.cancel();
+        for (const a of animations) a.cancel();
         animations = [];
         motionLayer.replaceChildren();
       }
-
-      function reset() {
-        cancelPlayback();
-        clearTimeout(phaseTimer);
-        phaseTimer = null;
-        clearMotion();
-        heap = Array.from({ length: regionCount }, empty);
-        candidates = new Map();
-        for (const number of [1, 5, 10, 13, 18, 23]) heap[number - 1] = region('eden', 1, 6);
-        for (const number of [7, 20]) heap[number - 1] = region('survivor', 2, 1);
-        for (const number of [2, 6, 11, 15, 17, 24, 30, 34, 39, 45]) heap[number - 1] = region('old', 7, 1);
-        for (const { number, garbage, cost } of oldCandidates) {
-          heap[number - 1] = region('old', slots - garbage, garbage);
-          candidates.set(number - 1, cost);
-        }
-        stage = null;
-        recycled = 0;
-        fullCount = 0;
-        spikeLoaded = false;
-        inspected = null;
-        picker.value = '2';
-        slider.value = '1';
-        clearHighlights();
-        setEvent('Ready · Old candidates already marked', 'Six Old tiles are ranked by their hollow dots. Try a mixed collection, or run Concurrent Mark to watch the scan while requests keep serving.');
-        render();
-      }
-
       function clearHighlights() {
         reclaimed = [];
         destinations = [];
       }
+      function indices(pred) {
+        return heap.flatMap((area, i) => (pred(area) ? [i] : []));
+      }
 
-      function indices(predicate) {
-        return heap.flatMap((area, index) => predicate(area) ? [index] : []);
+      function computeMixedPreview() {
+        const young = indices(a => a.role === 'eden' || a.role === 'survivor');
+        const goal = pauseGoals[Number(slider.value)];
+        const youngCost = young.length ? 20 + 2 * young.length : 0;
+        let cost = youngCost;
+        const old = [];
+        for (const idx of rankedCandidates()) {
+          const c = candidates.get(idx);
+          if (old.length && cost + c > goal) break;
+          old.push(idx);
+          cost += c;
+        }
+        return { young, old, youngCost, cost, goal };
+      }
+
+      function renderBudgetMeter() {
+        const preview = stage?.kind === 'evacuate' ? stage : computeMixedPreview();
+        const goal = pauseGoals[Number(slider.value)];
+        const maxScale = Math.max(goal, preview.cost, 100) * 1.12;
+        const totalEl = get('meter-total');
+        const track = get('meter-track');
+        const note = get('meter-note');
+
+        totalEl.textContent = preview.cost + ' ms / ' + goal + ' ms goal';
+        totalEl.classList.toggle('over', preview.cost > goal);
+
+        track.replaceChildren();
+        if (preview.youngCost > 0) {
+          const seg = document.createElement('div');
+          seg.className = 'meter-seg seg-young';
+          seg.style.width = (preview.youngCost / maxScale * 100) + '%';
+          seg.textContent = 'Y:' + preview.youngCost;
+          seg.title = 'Young regions: ' + preview.youngCost + ' ms';
+          track.append(seg);
+        }
+        let running = preview.youngCost;
+        for (const idx of preview.old) {
+          const c = candidates.get(idx) || 30;
+          running += c;
+          const seg = document.createElement('div');
+          seg.className = 'meter-seg ' + (running > goal ? 'seg-over' : 'seg-old');
+          seg.style.width = (c / maxScale * 100) + '%';
+          seg.textContent = rName(idx);
+          seg.title = rName(idx) + ': ' + c + ' ms';
+          track.append(seg);
+        }
+
+        const goalLine = document.createElement('div');
+        goalLine.className = 'meter-goal-line';
+        goalLine.style.left = Math.min(98, (goal / maxScale * 100)) + '%';
+        goalLine.title = goal + ' ms soft goal';
+        track.append(goalLine);
+
+        if (preview.old.length === 0 && preview.young.length === 0) {
+          note.textContent = 'No Young or marked Old regions ready. Add REST traffic or run Concurrent Mark.';
+        } else if (preview.cost > goal) {
+          note.textContent = 'Minimum set (' + preview.young.length + ' young + ' + preview.old.map(rName).join(', ') + ') costs ' + preview.cost + ' ms — exceeds the soft ' + goal + ' ms goal.';
+        } else if (preview.old.length > 0) {
+          note.textContent = 'Fits ' + preview.young.length + ' young + ' + preview.old.length + ' Old (' + preview.old.map(rName).join(', ') + ') inside the ' + goal + ' ms goal.';
+        } else {
+          note.textContent = 'Young-only pause (' + preview.young.length + ' regions) estimated at ' + preview.youngCost + ' ms.';
+        }
       }
 
       function describeRegion(index) {
         const area = heap[index];
         const role = roles[area.role][0];
-        if (area.role === 'free') return name(index) + ' · Free · 4 MiB available.';
+        if (area.role === 'free') return rName(index) + ' · Free · 4 MiB available.';
         if (area.role === 'humongous') {
-          return name(index) + ' · Humongous · export ' + area.exportId + ', part ' + area.part + ' of ' + exportRegions +
-            (area.released ? ' · unreachable, waiting for GC.' : ' · still held by a request.');
+          return rName(index) + ' · Humongous · export #' + area.exportId + ' (part ' + area.part + '/' + exportRegions + ')' +
+            (area.released ? ' · unreachable, waiting for GC.' : ' · live, held by active export.');
         }
-        const detail = candidates.has(index) ? ' Marked Old candidate, ' + candidates.get(index) + ' ms predicted copy and scan cost.' : '';
-        return name(index) + ' · ' + role + ' · ' + area.live + ' live, ' + area.garbage + ' unreachable of eight slots.' + detail;
+        const cand = candidates.has(index)
+          ? ' · Ranked Old candidate (' + candidates.get(index) + ' ms copy cost).'
+          : '';
+        return rName(index) + ' · ' + role + ' · ' + area.live + ' live, ' + area.garbage + ' garbage of 8 slots' + cand;
       }
 
       function renderMap() {
@@ -795,8 +2236,11 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
         for (const [index, tile] of tiles.entries()) {
           const area = heap[index];
           tile.group.setAttribute('class', [
-            'region', area.role, selected.includes(index) && 'chosen',
-            reclaimed.includes(index) && 'reclaimed', destinations.includes(index) && 'destination',
+            'region',
+            area.role,
+            selected.includes(index) && 'chosen',
+            reclaimed.includes(index) && 'reclaimed',
+            destinations.includes(index) && 'destination',
             stage?.kind === 'mark' && area.role === 'old' && 'marking',
             inspected === index && 'inspected'
           ].filter(Boolean).join(' '));
@@ -806,70 +2250,56 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
           if (area.role === 'humongous') tile.note.textContent = area.part + '/' + exportRegions;
           if (reclaimed.includes(index)) tile.note.textContent = 'free';
           if (destinations.includes(index)) tile.note.textContent = 'copy';
-          const occupied = area.role === 'humongous' ? (area.part < exportRegions ? slots : 1) : area.live + area.garbage;
+
+          const occupied = area.role === 'humongous'
+            ? (area.part < exportRegions ? slots : 1)
+            : area.live + area.garbage;
           const live = area.role === 'humongous' && !area.released ? occupied : area.live;
           for (const [slot, dot] of tile.dots.entries()) {
             dot.dataset.state = slot < live ? 'live' : slot < occupied ? 'garbage' : 'empty';
           }
           tile.tooltip.textContent = describeRegion(index);
         }
-        const description = describeRegion(Number(picker.value));
-        if (get('inspect-region').textContent !== description) get('inspect-region').textContent = description;
-      }
-
-      function showPlan() {
-        const plan = get('plan');
-        plan.replaceChildren();
-        if (stage?.kind !== 'evacuate') return;
-
-        const summary = document.createElement('strong');
-        summary.textContent = 'Collection set · ' + stage.young.length + ' young + ' + stage.old.length + ' Old';
-        const detail = document.createElement('p');
-        const costs = stage.old.map(index => name(index) + ' (' + candidates.get(index) + ' ms)');
-        detail.textContent = 'Young work ' + stage.youngCost + ' ms' +
-          (costs.length ? ' + ' + costs.join(' + ') : '') + ' = ' + stage.cost + ' ms predicted.';
-        plan.append(summary, detail);
-        if (stage.cost > stage.goal) {
-          const warning = document.createElement('p');
-          warning.textContent = 'The minimum collection set already exceeds the soft ' + stage.goal + ' ms goal.';
-          plan.append(warning);
-        }
+        get('inspect-region').textContent = describeRegion(Number(picker.value));
       }
 
       function drawPauseChart(goal) {
         const plot = get('pause-chart-plot');
-        const scale = Math.ceil(Math.max(goal, ...history.map(pause => pause.ms)) * 1.13 / 50) * 50;
-        const baseline = 108;
-        const y = ms => baseline - ms / scale * 88;
-        const text = (value, x, line, attributes) => {
-          const label = svg('text', { x, y: line, ...attributes });
-          label.textContent = value;
-          return label;
+        const scale = Math.ceil(Math.max(goal, ...history.map(p => p.ms), 100) * 1.15 / 50) * 50;
+        const baseline = 104;
+        const y = ms => baseline - (ms / scale) * 84;
+        const label = (txt, x, yPos, attrs) => {
+          const el = svg('text', { x, y: yPos, ...attrs });
+          el.textContent = txt;
+          return el;
         };
         plot.replaceChildren(
-          text(scale + ' ms', 44, 20, { 'text-anchor': 'end' }),
-          text(goal + ' ms', 44, y(goal) + 4, { 'text-anchor': 'end' }),
-          svg('line', { x1: 52, y1: baseline, x2: 423, y2: baseline, class: 'chart-axis' }),
-          svg('line', { x1: 52, y1: y(goal), x2: 423, y2: y(goal), class: 'chart-goal' })
+          label(scale + 'ms', 46, 20, { 'text-anchor': 'end' }),
+          label(goal + 'ms', 46, y(goal) + 4, { 'text-anchor': 'end' }),
+          svg('line', { x1: 54, y1: baseline, x2: 420, y2: baseline, class: 'chart-axis' }),
+          svg('line', { x1: 54, y1: y(goal), x2: 420, y2: y(goal), class: 'chart-goal' })
         );
-        const centered = { 'text-anchor': 'middle' };
-        if (!history.length) plot.append(text('No pauses yet. Run Young GC, then Step.', 237, 70, centered));
-        for (const [index, pause] of history.entries()) {
-          const x = 73 + index * 36;
+        if (!history.length) {
+          plot.append(label('Click Run Mixed GC or Run Young GC to record pauses.', 237, 68, { 'text-anchor': 'middle' }));
+        }
+        for (const [i, pause] of history.entries()) {
+          const x = 74 + i * 35;
           const top = y(pause.ms);
-          const bar = svg('rect', { x: x - 11, y: top, width: 22, height: baseline - top, rx: 2, class: 'pause-' + pause.type.toLowerCase() });
-          const label = svg('title');
-          label.textContent = pause.type + ' GC · ' + pause.ms + ' ms';
-          bar.append(label);
+          const bar = svg('rect', {
+            x: x - 11, y: top, width: 22, height: Math.max(2, baseline - top), rx: 2.5,
+            class: 'pause-' + pause.type.toLowerCase()
+          });
+          const tip = svg('title');
+          tip.textContent = pause.type + ' GC · ' + pause.ms + ' ms';
+          bar.append(tip);
           plot.append(
             bar,
-            text(pause.ms, x, top - 4, { ...centered, class: 'chart-value' }),
-            text(pause.type[0], x, 123, centered)
+            label(String(pause.ms), x, top - 4, { 'text-anchor': 'middle', class: 'chart-value' }),
+            label(pause.type[0], x, 120, { 'text-anchor': 'middle' })
           );
         }
-        get('pause-chart-desc').textContent = 'Current pause goal ' + goal + ' milliseconds. ' + (history.length
-          ? 'Oldest to newest: ' + history.map(pause => pause.type + ' ' + pause.ms + ' milliseconds').join(', ') + '.'
-          : 'No pauses recorded.');
+        get('pause-chart-desc').textContent = 'Current pause goal ' + goal + ' ms. ' +
+          (history.length ? history.map(p => p.type + ' ' + p.ms + ' ms').join(', ') : 'No pauses yet.');
       }
 
       function recordPause(type, ms) {
@@ -877,64 +2307,155 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
         if (history.length > recentPauseLimit) history.shift();
       }
 
-      function completeMission(name, detail) {
-        const mission = get('mission-' + name);
-        if (mission.dataset.done === 'true') return;
-        mission.dataset.done = 'true';
-        mission.querySelector('.mission-icon').textContent = '✓';
-        mission.querySelector('p').textContent = 'Complete · ' + detail;
-        get('mission-status').textContent = mission.querySelector('strong').textContent + ' complete. ' + detail;
+      function completeMission(key, detail) {
+        if (doneMissions.has(key)) return;
+        doneMissions.add(key);
+        const li = get('mission-' + key);
+        li.dataset.done = 'true';
+        li.querySelector('.mission-num').textContent = '✓';
+        li.querySelector('p').textContent = 'Done · ' + detail;
+        get('mission-score').textContent = doneMissions.size + ' / 3 Complete';
+        get('mission-status').textContent = li.querySelector('strong').textContent + ' complete. ' + detail;
       }
 
       function render() {
-        const free = indices(area => area.role === 'free').length;
+        const free = indices(a => a.role === 'free').length;
         const goal = pauseGoals[Number(slider.value)];
-        get('heap-used').textContent = (regionCount - free) * regionSize + ' / ' + regionCount * regionSize + ' MiB';
+
+        get('heap-used').textContent = (regionCount - free) * regionSize + ' / ' + (regionCount * regionSize) + ' MiB';
         get('free-count').textContent = free + ' / ' + regionCount;
         get('recycled').textContent = String(recycled);
         const latest = history.at(-1);
         get('pause-readout').textContent = latest ? latest.ms + ' ms' : '—';
         get('pause-goal').textContent = goal + ' ms';
         slider.setAttribute('aria-valuetext', goal + ' milliseconds');
-        for (const button of actionButtons) button.setAttribute('aria-disabled', String(Boolean(stage)));
-        const working = phaseTimer !== null;
-        const canPlay = Boolean(stage) && stage.kind !== 'mark';
-        buttons.play.textContent = timer === null ? 'Play' : 'Pause';
-        buttons.play.setAttribute('aria-disabled', String(!canPlay || (working && timer === null)));
-        buttons.step.setAttribute('aria-disabled', String(!canPlay || working || timer !== null));
-        const nextThreadState = stage?.kind === 'resume' || (working && stage?.kind === 'full')
-          ? 'full' : working && stage?.kind === 'evacuate' ? 'pause' : stage?.kind === 'mark' ? 'marking' : 'serving';
-        if (threadState !== nextThreadState) {
-          threadState = nextThreadState;
-          get('thread-strip').dataset.state = threadState;
-          // Re-entering an active state restarts the brief pulse without leaving an endless animation.
-          const light = get('thread-strip').querySelector('.thread-light');
-          light.replaceWith(light.cloneNode());
+        for (const pill of goalPills) {
+          pill.setAttribute('aria-pressed', String(Number(pill.dataset.goalIdx) === Number(slider.value)));
         }
-        const message = threadState === 'full' || threadState === 'pause'
-          ? 'STOP-THE-WORLD PAUSE — Tomcat threads frozen'
-          : threadState === 'marking' ? 'Serving GET /products · GC marking in background' : 'Serving GET /products';
-        if (get('thread-message').textContent !== message) get('thread-message').textContent = message;
-        get('playback-jump').hidden = !canPlay;
-        get('event').dataset.kind = event.kind;
-        if (get('event-title').textContent !== event.title) get('event-title').textContent = event.title;
-        if (get('event-text').textContent !== event.text) get('event-text').textContent = event.text;
+
+        const busy = Boolean(stage);
+        for (const btn of actionButtons) btn.setAttribute('aria-disabled', String(busy));
+
+        const working = phaseTimer !== null;
+        const waitingStep = Boolean(stage) && stage.kind !== 'mark' && !working && autoTimer === null;
+        buttons.step.setAttribute('aria-disabled', String(!waitingStep));
+        buttons.step.classList.toggle('pulse-cta', waitingStep);
+        buttons.step.textContent = waitingStep
+          ? (stage.kind === 'evacuate' ? '▶ Evacuate Now' : stage.kind === 'full' ? '▶ Run Full GC' : '▶ Resume App')
+          : 'Step Next Phase';
+
+        const tState = stage?.kind === 'resume' || (working && stage?.kind === 'full')
+          ? 'full'
+          : working && stage?.kind === 'evacuate'
+            ? 'pause'
+            : stage?.kind === 'mark'
+              ? 'marking'
+              : 'serving';
+        get('thread-strip').dataset.state = tState;
+        get('thread-message').textContent =
+          tState === 'full'
+            ? 'STOP-THE-WORLD FULL GC — Compacting entire heap'
+            : tState === 'pause'
+              ? 'STOP-THE-WORLD PAUSE — Tomcat threads frozen'
+              : tState === 'marking'
+                ? 'Serving GET /products · Concurrent Marking in background'
+                : 'Serving GET /products';
+
+        get('event').dataset.kind = eventState.kind;
+        get('event-title').textContent = eventState.title;
+        get('event-text').textContent = eventState.text;
+
+        renderBudgetMeter();
         renderMap();
-        showPlan();
         drawPauseChart(goal);
       }
 
+      function scheduleAutoAdvance(delayMs = 700) {
+        if (stepModeToggle.checked) return;
+        clearTimeout(autoTimer);
+        autoTimer = setTimeout(() => {
+          autoTimer = null;
+          advance();
+        }, reducedMotion.matches ? 250 : delayMs);
+      }
+
+      function runPhase(duration, finish) {
+        phaseTimer = setTimeout(() => {
+          phaseTimer = null;
+          clearMotion();
+          finish();
+          render();
+          if (stage && !stepModeToggle.checked) {
+            scheduleAutoAdvance(650);
+          }
+        }, duration);
+        render();
+      }
+
+      function slotsOf(source, kind) {
+        return source.reduce((sum, idx) => sum + heap[idx][kind], 0);
+      }
+      function liveObjects(sources) {
+        return sources.flatMap(idx => Array.from({ length: heap[idx].live }, (_, slot) => ({ index: idx, slot })));
+      }
+      function pack(role, objects, space) {
+        const placements = [];
+        for (let off = 0; off < objects.length; off += slots) {
+          placements.push({ index: space.shift(), role, objects: objects.slice(off, off + slots) });
+        }
+        return placements;
+      }
+      function applyPlacements(placements) {
+        destinations = placements.map(({ index, role, objects }) => {
+          heap[index] = region(role, objects.length);
+          return index;
+        });
+      }
+
+      function animateCopies(placements, discarded) {
+        for (const { index, objects } of placements) {
+          const [x, y] = tilePos(index);
+          motionLayer.append(svg('rect', { x, y, width: 72, height: 72, rx: 6, class: 'copy-destination' }));
+          if (reducedMotion.matches) continue;
+          for (const [destSlot, src] of objects.entries()) {
+            if (src.index === index && src.slot === destSlot) continue;
+            const orig = tiles[src.index].dots[src.slot];
+            animations.push(orig.animate({ opacity: 0 }, { duration: 1, fill: 'forwards' }));
+            const [ox, oy] = tilePos(src.index);
+            const [sx, sy] = slotPos(src.slot);
+            const [dxSlot, dySlot] = slotPos(destSlot);
+            const dot = svg('circle', { cx: ox + sx, cy: oy + sy, r: 4.5, class: 'live-copy' });
+            motionLayer.append(dot);
+            animations.push(dot.animate(
+              [
+                { transform: 'translate(0, 0)' },
+                { transform: 'translate(' + (x + dxSlot - ox - sx) + 'px, ' + (y + dySlot - oy - sy) + 'px)' }
+              ],
+              { duration: 540, delay: destSlot * 16, easing: 'cubic-bezier(.34,.04,.27,1)', fill: 'forwards' }
+            ));
+          }
+        }
+        if (reducedMotion.matches) return;
+        for (const idx of discarded) {
+          for (const dot of tiles[idx].dots) {
+            if (dot.dataset.state === 'garbage') {
+              animations.push(dot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }));
+            }
+          }
+        }
+      }
+
       function planEvacuation(mixed) {
-        const young = indices(area => area.role === 'eden' || area.role === 'survivor');
+        const young = indices(a => a.role === 'eden' || a.role === 'survivor');
         const goal = pauseGoals[Number(slider.value)];
         const youngCost = 20 + 2 * young.length;
         let cost = youngCost;
         const old = [];
         if (mixed) {
-          for (const index of rankedCandidates()) {
-            const next = cost + candidates.get(index);
+          for (const idx of rankedCandidates()) {
+            const next = cost + candidates.get(idx);
             if (old.length && next > goal) break;
-            old.push(index);
+            old.push(idx);
             cost = next;
           }
         }
@@ -943,357 +2464,415 @@ ResponseEntity&lt;StreamingResponseBody&gt; exportProducts() {
 
       function beginEvacuation(mixed, reason) {
         clearHighlights();
-        if (!mixed && !heap.some(area => area.role === 'eden' || area.role === 'survivor' || area.released)) {
-          setEvent('No collection set available', 'Add REST traffic for young regions, or run Concurrent Mark to find Old candidates.');
+        if (!mixed && !heap.some(a => a.role === 'eden' || a.role === 'survivor' || a.released)) {
+          setEvent('Nothing to collect', 'Add Normal REST Traffic for young objects, or run Concurrent Mark to find Old candidates.');
           return;
         }
         planEvacuation(mixed);
-        const title = mixed ? 'Mixed collection set selected' : 'Young collection set selected';
-        setEvent(title, reason + ' Step or Play to stop Java threads and evacuate the outlined regions.');
+        setEvent(
+          mixed ? 'Mixed collection set planned' : 'Young collection set planned',
+          reason + (stepModeToggle.checked ? ' Click "▶ Evacuate Now" to run the pause.' : ' Evacuating selected regions...')
+        );
+        scheduleAutoAdvance(750);
       }
 
       function beginMark() {
         clearHighlights();
         candidates.clear();
         stage = { kind: 'mark' };
-        setEvent('Concurrent mark running', 'GC workers trace reachable objects in Old regions while Spring Boot keeps serving requests.');
-        runPhase(1300, () => {
-          for (const index of indices(area => area.role === 'old' && area.garbage >= 2)) {
-            const { cost } = oldCandidates.find(candidate => candidate.garbage === heap[index].garbage);
-            candidates.set(index, cost);
+        setEvent('Concurrent Mark running', 'GC workers scan Old regions in the background while Tomcat keeps serving requests.');
+        runPhase(1100, () => {
+          for (const idx of indices(a => a.role === 'old' && a.garbage >= 2)) {
+            const match = oldCandidates.find(c => c.garbage === heap[idx].garbage);
+            candidates.set(idx, match ? match.cost : 48);
           }
           stage = null;
-          setEvent('Old regions ranked', candidates.size + ' Old candidates are now ranked by garbage in the model. ' +
-            (candidates.size ? 'Run Mixed GC to pick a collection set.' : 'There are no eligible Old regions to add.'));
+          setEvent(
+            'Concurrent Mark complete',
+            candidates.size
+              ? candidates.size + ' Old regions ranked (#1–#' + candidates.size + ') by garbage. Click Run Mixed GC to collect them.'
+              : 'No garbage-heavy Old regions found yet.'
+          );
         });
-      }
-
-      function slotsOf(source, kind) {
-        return source.reduce((sum, index) => sum + heap[index][kind], 0);
-      }
-
-      function liveObjects(sources) {
-        return sources.flatMap(index => Array.from({ length: heap[index].live }, (_, slot) => ({ index, slot })));
-      }
-
-      // One placement plan drives both the animation and the resulting heap.
-      function pack(role, objects, space) {
-        const placements = [];
-        for (let offset = 0; offset < objects.length; offset += slots) {
-          placements.push({ index: space.shift(), role, objects: objects.slice(offset, offset + slots) });
-        }
-        return placements;
-      }
-
-      function applyPlacements(placements) {
-        destinations = placements.map(({ index, role, objects }) => {
-          heap[index] = region(role, objects.length);
-          return index;
-        });
-      }
-
-      function runPhase(duration, finish) {
-        phaseTimer = setTimeout(() => {
-          phaseTimer = null;
-          clearMotion();
-          finish();
-          if (!stage) cancelPlayback();
-          render();
-        }, duration);
-        render();
-      }
-
-      function animateCopies(placements, discarded) {
-        for (const { index, objects } of placements) {
-          const [x, y] = tilePosition(index);
-          motionLayer.append(svg('rect', { x, y, width: 72, height: 72, rx: 6, class: 'copy-destination' }));
-          if (reducedMotion.matches) continue;
-          for (const [destSlot, source] of objects.entries()) {
-            if (source.index === index && source.slot === destSlot) continue;
-            const original = tiles[source.index].dots[source.slot];
-            animations.push(original.animate({ opacity: 0 }, { duration: 1, fill: 'forwards' }));
-            const [originX, originY] = tilePosition(source.index);
-            const [slotX, slotY] = slotPosition(source.slot);
-            const [destX, destY] = slotPosition(destSlot);
-            const dx = x + destX - originX - slotX;
-            const dy = y + destY - originY - slotY;
-            const dot = svg('circle', { cx: originX + slotX, cy: originY + slotY, r: 4.6, class: 'live-copy' });
-            motionLayer.append(dot);
-            animations.push(dot.animate([
-              { transform: 'translate(0, 0)' },
-              { transform: 'translate(' + dx + 'px, ' + dy + 'px)' }
-            ], { duration: 560, delay: destSlot * 18, easing: 'cubic-bezier(.34,.04,.27,1)', fill: 'forwards' }));
-          }
-        }
-        if (reducedMotion.matches) return;
-        for (const index of discarded) {
-          for (const dot of tiles[index].dots) {
-            if (dot.dataset.state === 'garbage') {
-              animations.push(dot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 410, fill: 'forwards' }));
-            }
-          }
-        }
       }
 
       function evacuate() {
-        const current = stage;
-        const toSurvivor = liveObjects(current.young.filter(index => heap[index].role === 'eden'));
-        const toOld = liveObjects(current.sources.filter(index => heap[index].role !== 'eden'));
+        const cur = stage;
+        const toSurvivor = liveObjects(cur.young.filter(i => heap[i].role === 'eden'));
+        const toOld = liveObjects(cur.sources.filter(i => heap[i].role !== 'eden'));
         const needed = Math.ceil(toSurvivor.length / slots) + Math.ceil(toOld.length / slots);
-        const free = indices(area => area.role === 'free');
-        const released = indices(area => area.released);
+        const free = indices(a => a.role === 'free');
+        const released = indices(a => a.released);
         const canCopy = free.length >= needed;
         const placements = canCopy ? [...pack('survivor', toSurvivor, free), ...pack('old', toOld, free)] : [];
-        const type = current.old.length ? 'Mixed' : 'Young';
-        setEvent(type + ' pause in progress', canCopy ? 'Live dots move to destination tiles. Hollow dots fade as their source regions are reclaimed.' :
-          'The collector is trying to reserve space to copy live objects.', 'pause');
-        runPhase(reducedMotion.matches ? 400 : 780, () => {
-          recordPause(type, current.cost);
+        const type = cur.old.length ? 'Mixed' : 'Young';
+
+        setEvent(
+          type + ' GC pause in progress',
+          canCopy
+            ? 'Copying live dots to fresh regions while reclaiming emptied source tiles.'
+            : 'Trying to reserve destination regions for live copies...',
+          'pause'
+        );
+
+        runPhase(reducedMotion.matches ? 350 : 720, () => {
+          recordPause(type, cur.cost);
           if (!canCopy) {
             stage = { kind: 'full', retryExport: false };
-            setEvent('Evacuation failure · allocation', 'Live copies need ' + needed + ' destination regions. Only ' + free.length +
-              ' are free. This toy pause made no progress. Step to trigger Full GC.', 'pause');
+            setEvent(
+              'Evacuation failure → Full GC needed',
+              'Needed ' + needed + ' free destination regions but only ' + free.length + ' available. Falling back to Full GC compaction.',
+              'pause'
+            );
             return;
           }
-          const collected = slotsOf(current.sources, 'garbage');
-          reclaimed = [...current.sources, ...released];
-          for (const index of reclaimed) {
-            heap[index] = empty();
-            candidates.delete(index);
+          const collected = slotsOf(cur.sources, 'garbage');
+          reclaimed = [...cur.sources, ...released];
+          for (const idx of reclaimed) {
+            heap[idx] = empty();
+            candidates.delete(idx);
           }
           applyPlacements(placements);
           const exportCount = released.length / exportRegions;
           recycled += collected + exportCount;
           stage = null;
-          const timing = current.cost > current.goal ? ' (over the ' + current.goal + ' ms goal)' : '';
-          const exportNote = exportCount ? ' Reclaimed ' + exportCount + ' finished ' + (exportCount === 1 ? 'export' : 'exports') +
-            ' and freed ' + released.length + ' Humongous regions.' : '';
-          setEvent(type + ' pause complete · Java threads resumed',
-            collected + ' ordinary objects recycled. ' + current.sources.length + ' source regions freed and ' + destinations.length +
-            ' destinations used. Modeled pause ' + current.cost + ' ms' + timing + '.' + exportNote, 'pause');
-          if (current.goal === 200 && current.old.length === 4) {
-            completeMission('mixed', current.old.map(name).join(', ') + ' selected.');
+
+          const overTxt = cur.cost > cur.goal ? ' (exceeded ' + cur.goal + ' ms soft goal!)' : '';
+          const expTxt = exportCount ? ' Also freed ' + released.length + ' Humongous regions from finished exports.' : '';
+          setEvent(
+            type + ' GC complete · ' + cur.cost + ' ms',
+            'Recycled ' + collected + ' garbage objects, freed ' + cur.sources.length + ' regions using ' + destinations.length + ' copy destinations' + overTxt + '.' + expTxt,
+            'pause'
+          );
+
+          if (cur.goal === 200 && cur.old.length === 4) {
+            completeMission('mixed', cur.old.map(rName).join(', ') + ' collected in 198 ms.');
           }
-          if (resetByLearner && current.goal === 50 && current.old.length === 1 && current.cost === 66) {
-            completeMission('soft', '36 ms young + 30 ms Old = 66 ms.');
+          if (resetByLearner && cur.goal === 50 && cur.old.length === 1 && cur.cost === 66) {
+            completeMission('soft', '36 ms young + 30 ms Old = 66 ms (> 50 ms goal).');
           }
         });
-        if (canCopy) animateCopies(placements, [...current.sources, ...released]);
-      }
-
-      function allocateREST() {
-        clearHighlights();
-        const available = indices(area => area.role === 'free').slice(0, 3);
-        for (const index of available) heap[index] = region('eden', 1, 6);
-        const eden = indices(area => area.role === 'eden').length;
-        if (eden >= 12 || available.length < 3) {
-          if (eden || heap.some(area => area.role === 'survivor')) {
-            beginEvacuation(false, 'REST traffic put pressure on Eden.');
-          } else {
-            stage = { kind: 'full', retryExport: false };
-            setEvent('REST allocation stalled', 'No free regions or young collection set are available. Step to compact the heap.', 'pause');
-          }
-          return;
-        }
-        setEvent('REST burst allocated in Eden', 'Three free regions became Eden. Most objects from these completed lookup requests are already unreachable.');
+        if (canCopy) animateCopies(placements, [...cur.sources, ...released]);
       }
 
       function exportStart() {
         let run = 0;
-        for (const [index, area] of heap.entries()) {
+        for (const [idx, area] of heap.entries()) {
           run = area.role === 'free' ? run + 1 : 0;
-          if (run === exportRegions) return index - exportRegions + 1;
+          if (run === exportRegions) return idx - exportRegions + 1;
         }
         return -1;
+      }
+
+      function allocateREST() {
+        clearHighlights();
+        const avail = indices(a => a.role === 'free').slice(0, 3);
+        for (const idx of avail) heap[idx] = region('eden', 1, 6);
+        const eden = indices(a => a.role === 'eden').length;
+        if (eden >= 12 || avail.length < 3) {
+          if (eden || heap.some(a => a.role === 'survivor')) {
+            beginEvacuation(false, 'Eden filled up from REST traffic.');
+          } else {
+            stage = { kind: 'full', retryExport: false };
+            setEvent('Allocation stalled → Full GC', 'No free or young regions left. Compacting heap via Full GC.', 'pause');
+            scheduleAutoAdvance(750);
+          }
+          return;
+        }
+        setEvent('REST burst allocated in Eden', 'Claimed 3 free regions as Eden. Most lookup DTOs are already unreachable garbage.');
       }
 
       function allocateExport(retrying) {
         const start = exportStart();
         if (start === -1) {
-          const free = indices(area => area.role === 'free').length;
+          const free = indices(a => a.role === 'free').length;
           if (retrying) {
-            setEvent('Export still cannot fit', 'After compaction, ' + free + ' free regions remain with no run of three. This model stops the allocation here. HotSpot can make further last-resort attempts before an out-of-memory error.', 'full');
+            setEvent('Export still cannot fit', free + ' free regions remain, still with no run of 3 contiguous tiles.', 'full');
           } else {
             stage = { kind: 'full', retryExport: true };
-            setEvent('Export allocation stalled', free + ' free regions, with no run of three. Step to see the Full GC fallback when ordinary recovery cannot make the run available.', 'pause');
+            setEvent(
+              'Humongous allocation stalled!',
+              free + ' free regions exist, but none form 3 adjacent tiles. Triggering Stop-the-World Full GC compaction to defragment.',
+              'pause'
+            );
+            scheduleAutoAdvance(850);
           }
           return;
         }
-        const exportId = 1 + Math.max(0, ...heap.map(area => area.exportId || 0));
+        const exportId = 1 + Math.max(0, ...heap.map(a => a.exportId || 0));
         for (let part = 1; part <= exportRegions; part++) {
           heap[start + part - 1] = { ...region('humongous', 0), exportId, part };
         }
-        reclaimed = reclaimed.filter(index => index < start || index >= start + exportRegions);
-        setEvent(retrying ? 'Full GC complete · export retry succeeded' : 'Humongous allocation succeeded',
-          name(start) + '–' + name(start + exportRegions - 1) + ' hold one live 8 MiB byte array. Its header spills into the third region, whose spare space stays reserved.', retrying ? 'full' : '');
+        reclaimed = reclaimed.filter(i => i < start || i >= start + exportRegions);
+        setEvent(
+          retrying ? 'Full GC rescued the export!' : 'Humongous 8 MB export allocated',
+          rName(start) + '–' + rName(start + exportRegions - 1) + ' hold one contiguous 8 MiB byte[] (the header spills into the 3rd region, reserving its unused tail).',
+          retrying ? 'full' : ''
+        );
       }
 
       function finishExports() {
         clearHighlights();
-        const inFlight = indices(area => area.role === 'humongous' && !area.released);
-        for (const index of inFlight) heap[index].released = true;
-        if (inFlight.length) {
-          setEvent('Exports finished · arrays now unreachable', 'The requests dropped their last references. The H tiles turn hollow and remain reserved. Run Young GC, then Step or Play to reclaim them. An array still held by a cache or queue would stay live.');
+        const liveH = indices(a => a.role === 'humongous' && !a.released);
+        for (const idx of liveH) heap[idx].released = true;
+        if (liveH.length) {
+          setEvent('Exports finished · arrays unreachable', 'Last references dropped—H tiles turned hollow. Run Young GC to reclaim them.');
         } else {
-          setEvent('No in-flight exports to finish', 'Allocate an 8 MB JSON array to see the effect of releasing the last reference.');
+          setEvent('No active exports', 'Click "Allocate Huge 8 MB JSON Array" first to see Humongous allocation.');
         }
       }
 
       function loadSpike() {
-        heap = Array.from({ length: regionCount }, (_, index) => index % 2 ? empty() : region('old', 5, 2));
+        clearTimers();
+        clearMotion();
+        heap = Array.from({ length: regionCount }, (_, i) => (i % 2 ? empty() : region('old', 5, 2)));
         candidates.clear();
         recycled = 0;
         fullCount = 0;
+        stage = null;
         spikeLoaded = true;
         clearHighlights();
-        setEvent('Traffic spike · fragmented heap loaded', 'This scenario has 24 free regions, with an Old region between each pair. There is no marked Old collection set ready. Try the 8 MB export.');
+        setEvent(
+          'Fragmented heap loaded (24 isolated free tiles)',
+          'Half the heap is free, yet every free tile is trapped between Old tiles. Now click "Allocate Huge 8 MB JSON Array" to trigger Full GC!'
+        );
       }
 
       function compact() {
         const retryExport = stage.retryExport;
-        const released = indices(area => area.released);
-        const movable = indices(area => area.role !== 'humongous' || area.released);
-        const used = movable.filter(index => heap[index].role !== 'free');
+        const released = indices(a => a.released);
+        const movable = indices(a => a.role !== 'humongous' || a.released);
+        const used = movable.filter(i => heap[i].role !== 'free');
         const placements = pack('old', liveObjects(used), [...movable]);
         const cost = 740 + 4 * used.length;
         stage.sources = used;
-        setEvent('Full GC · compacting the heap', 'Live ordinary objects bunch together, opening a longer run of free regions. Active Humongous arrays stay in place in this model.', 'full');
-        runPhase(reducedMotion.matches ? 450 : 780, () => {
+
+        setEvent('Full GC · compacting entire heap', 'Sliding all live Old objects together to open contiguous free runs...', 'full');
+        runPhase(reducedMotion.matches ? 400 : 760, () => {
           recycled += slotsOf(used, 'garbage') + released.length / exportRegions;
-          for (const index of movable) heap[index] = empty();
+          for (const idx of movable) heap[idx] = empty();
           applyPlacements(placements);
-          reclaimed = used.filter(index => heap[index].role === 'free');
+          reclaimed = used.filter(i => heap[i].role === 'free');
           candidates.clear();
           recordPause('Full', cost);
           fullCount++;
           stage = { kind: 'resume', retryExport };
-          setEvent('Full GC #' + fullCount + ' · compaction complete', 'Live ordinary objects now fit in ' + destinations.length +
-            ' Old regions. Modeled pause ' + cost + ' ms. ' +
-            (retryExport ? 'Step again to resume requests and retry the export.' : 'Step again to resume requests.'), 'full');
+          setEvent(
+            'Full GC #' + fullCount + ' complete (' + cost + ' ms pause)',
+            'Compacted live Old data into ' + destinations.length + ' contiguous regions.' + (retryExport ? ' Retrying 8 MB export...' : ''),
+            'full'
+          );
         });
         animateCopies(placements, used);
       }
 
       function advance() {
         if (!stage || phaseTimer !== null) return;
-        switch (stage.kind) {
-          case 'evacuate':
-            evacuate();
-            break;
-          case 'full':
-            compact();
-            break;
-          case 'resume': {
-            const retryExport = stage.retryExport;
-            stage = null;
-            if (retryExport) {
-              const hasRoom = exportStart() !== -1;
-              allocateExport(true);
-              if (spikeLoaded && hasRoom) completeMission('full', history.at(-1).ms + ' ms Full GC, then the export fit.');
+        if (stage.kind === 'evacuate') {
+          evacuate();
+        } else if (stage.kind === 'full') {
+          compact();
+        } else if (stage.kind === 'resume') {
+          const retryExport = stage.retryExport;
+          stage = null;
+          if (retryExport) {
+            const hasRoom = exportStart() !== -1;
+            allocateExport(true);
+            if (spikeLoaded && hasRoom) {
+              completeMission('full', history.at(-1).ms + ' ms Full GC compacted heap so export fit.');
             }
-            else setEvent('Full GC complete · Java threads resumed', 'The lab leaves all remaining live data in Old or Humongous regions. Reset to restore the marked-heap example.', 'full');
-            break;
+          } else {
+            setEvent('Full GC complete · app resumed', 'Heap compacted. Click Reset Heap to return to the starting scenario.', 'full');
           }
         }
-        if (!stage) cancelPlayback();
         render();
       }
 
-      function action(button, run) {
-        button.addEventListener('click', () => {
+      function reset() {
+        clearTimers();
+        clearMotion();
+        heap = Array.from({ length: regionCount }, empty);
+        candidates = new Map();
+        for (const n of [1, 5, 10, 13, 18, 23]) heap[n - 1] = region('eden', 1, 6);
+        for (const n of [7, 20]) heap[n - 1] = region('survivor', 2, 1);
+        for (const n of [2, 6, 11, 15, 17, 24, 30, 34, 39, 45]) heap[n - 1] = region('old', 7, 1);
+        for (const { number, garbage, cost } of oldCandidates) {
+          heap[number - 1] = region('old', slots - garbage, garbage);
+          candidates.set(number - 1, cost);
+        }
+        stage = null;
+        recycled = 0;
+        fullCount = 0;
+        spikeLoaded = false;
+        inspected = 2;
+        picker.value = '2';
+        slider.value = '1';
+        clearHighlights();
+        setEvent(
+          'Ready · 6 Old candidates ranked (#1–#6)',
+          'Drag the pause slider to watch the budget bar update live, then click Run Mixed GC.'
+        );
+        render();
+      }
+
+      function bindAction(btn, fn) {
+        btn.addEventListener('click', () => {
           if (stage) return;
-          run();
+          fn();
           render();
         });
       }
 
-      action(buttons.traffic, allocateREST);
-      action(buttons.export, () => {
-        clearHighlights();
-        allocateExport(false);
+      bindAction(buttons.traffic, allocateREST);
+      bindAction(buttons.export, () => { clearHighlights(); allocateExport(false); });
+      bindAction(buttons.finish, finishExports);
+      bindAction(buttons.mark, beginMark);
+      bindAction(buttons.young, () => beginEvacuation(false, 'Collecting Young regions and any eligible finished exports.'));
+      bindAction(buttons.mixed, () => {
+        if (candidates.size) beginEvacuation(true, 'Selected highest-garbage Old regions that fit the pause goal.');
+        else beginEvacuation(false, 'No marked Old candidates left—running a Young-only pause.');
       });
-      action(buttons.finish, finishExports);
-      action(buttons.mark, beginMark);
-      action(buttons.young, () => beginEvacuation(false, 'G1 collects the young regions and can reclaim eligible finished exports.'));
-      action(buttons.mixed, () => {
-        if (candidates.size) beginEvacuation(true, 'Old candidates are ranked by garbage in this model.');
-        else beginEvacuation(false, 'No marked Old candidates remain. This pause collects young regions only.');
-      });
-      action(buttons.spike, loadSpike);
-      get('reset').addEventListener('click', () => {
+      bindAction(buttons.spike, loadSpike);
+
+      buttons.reset.addEventListener('click', () => {
         resetByLearner = true;
         reset();
       });
       buttons.step.addEventListener('click', () => {
-        if (timer === null) advance();
-      });
-      buttons.play.addEventListener('click', () => {
-        if (!stage || stage.kind === 'mark') return;
-        if (timer !== null) {
-          cancelPlayback();
-        } else if (phaseTimer === null) {
-          timer = setInterval(advance, 1100);
-          advance();
-        }
-        render();
+        clearTimeout(autoTimer);
+        autoTimer = null;
+        advance();
       });
       slider.addEventListener('input', () => {
         if (stage?.kind === 'evacuate' && phaseTimer === null) planEvacuation(stage.mixed);
         render();
       });
+      for (const pill of goalPills) {
+        pill.addEventListener('click', () => {
+          slider.value = pill.dataset.goalIdx;
+          if (stage?.kind === 'evacuate' && phaseTimer === null) planEvacuation(stage.mixed);
+          render();
+        });
+      }
       picker.addEventListener('change', () => {
         inspected = Number(picker.value);
         renderMap();
       });
 
-      for (const tokens of document.querySelectorAll('.tokens')) {
-        const notes = [...tokens.querySelectorAll('button')];
-        const help = document.createElement('span');
-        const prompt = 'Focus, hover, or select a field to read it.';
-        help.className = 'token-help';
-        help.setAttribute('role', 'status');
-        help.textContent = prompt;
-        let selected = null;
-        tokens.after(help);
-        for (const token of notes) {
-          token.setAttribute('aria-pressed', 'false');
-          const explain = () => { help.textContent = token.dataset.note; };
-          const restore = () => {
-            const active = notes.includes(document.activeElement) ? document.activeElement : selected;
-            help.textContent = active?.dataset.note || prompt;
+      /* =========================================================
+         3. INTERACTIVE FLAG EXPLORER & INLINE GC LOG DECODER
+      ========================================================= */
+      const flagInfo = {
+        g1: {
+          name: '-XX:+UseG1GC',
+          desc: 'Explicitly enables HotSpot Garbage-First GC. Already the default on server-class JVMs since Java 9 (including JDK 21 and JDK 25 LTS).'
+        },
+        pause: {
+          name: '-XX:MaxGCPauseMillis=200',
+          desc: 'Sets G1\'s default 200 ms soft pause target. G1 dynamically resizes Eden and chooses how many Old regions to include in Mixed GCs to aim for this budget.'
+        },
+        log: {
+          name: '-Xlog:gc*',
+          desc: 'Turns on JDK unified GC logging across all gc tags (gc, gc+heap, gc+phases, etc.). In production, write to a rotating file with wall-clock timestamps.'
+        }
+      };
+      const flagPills = [...document.querySelectorAll('.flag-pill')];
+      function selectFlag(key) {
+        const info = flagInfo[key];
+        if (!info) return;
+        for (const p of flagPills) p.setAttribute('aria-pressed', String(p.dataset.flag === key));
+        get('flag-name').textContent = info.name;
+        get('flag-desc').textContent = info.desc;
+      }
+      for (const p of flagPills) {
+        p.addEventListener('click', () => selectFlag(p.dataset.flag));
+        p.addEventListener('mouseenter', () => selectFlag(p.dataset.flag));
+      }
+
+      const logTokens = [...document.querySelectorAll('.log-tok')];
+      function selectLogToken(tok) {
+        for (const t of logTokens) t.setAttribute('aria-pressed', String(t === tok));
+        for (const line of document.querySelectorAll('.log-line')) {
+          line.classList.toggle('active-line', line.contains(tok));
+        }
+        get('dec-token').textContent = tok.dataset.title;
+        get('dec-cat').textContent = tok.dataset.cat;
+        get('dec-text').textContent = tok.dataset.note;
+      }
+      for (const tok of logTokens) {
+        tok.addEventListener('click', () => selectLogToken(tok));
+        tok.addEventListener('mouseenter', () => selectLogToken(tok));
+        tok.addEventListener('focus', () => selectLogToken(tok));
+      }
+
+      /* Copy buttons with sandbox-safe fallback */
+      for (const btn of document.querySelectorAll('.copy-btn')) {
+        btn.addEventListener('click', () => {
+          const text = get(btn.dataset.copy).textContent;
+          const done = () => {
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
           };
-          token.addEventListener('mouseenter', explain);
-          token.addEventListener('mouseleave', restore);
-          token.addEventListener('focus', explain);
-          token.addEventListener('blur', restore);
-          token.addEventListener('click', () => {
-            selected = token;
-            for (const note of notes) note.setAttribute('aria-pressed', String(note === selected));
-            explain();
-          });
-        }
-        tokens.hidden = false;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+          } else {
+            fallbackCopy(text, done);
+          }
+        });
+      }
+      function fallbackCopy(text, onDone) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+        ta.remove();
+        onDone();
       }
 
-      for (const question of document.querySelectorAll('.question')) {
-        const options = question.querySelector('.quiz-options');
-        const choices = [...options.querySelectorAll('button')];
-        const answer = question.querySelector('.answer');
-        const explanation = answer.querySelector('p').textContent;
-        const feedback = question.querySelector('.feedback');
-        for (const choice of choices) {
-          choice.setAttribute('aria-pressed', 'false');
-          choice.addEventListener('click', () => {
-            for (const button of choices) button.setAttribute('aria-pressed', String(button === choice));
-            const correct = choice.dataset.correct === 'true';
-            feedback.dataset.correct = String(correct);
-            feedback.textContent = correct ? 'Correct. ' + explanation : 'Hint. ' + question.dataset.hint;
-            answer.hidden = correct;
-          });
-        }
-        options.hidden = false;
+      /* =========================================================
+         4. 3-QUESTION QUIZ WITH SCORE TRACKER
+      ========================================================= */
+      const quizCards = [...document.querySelectorAll('.quiz-card')];
+      const correctAnswers = new Set();
+
+      function updateQuizScore() {
+        get('quiz-score').textContent = correctAnswers.size + ' / ' + quizCards.length + ' Correct';
       }
 
+      for (const card of quizCards) {
+        const qid = card.dataset.qid;
+        const opts = [...card.querySelectorAll('.quiz-options button')];
+        const fb = card.querySelector('.quiz-feedback');
+        for (const btn of opts) {
+          btn.addEventListener('click', () => {
+            for (const o of opts) delete o.dataset.state;
+            const isRight = btn.dataset.correct === 'true';
+            btn.dataset.state = isRight ? 'correct' : 'wrong';
+            fb.classList.add('show');
+            fb.dataset.correct = String(isRight);
+            fb.textContent = isRight ? 'Correct! ' + card.dataset.explain : 'Hint: ' + card.dataset.hint;
+            if (isRight) correctAnswers.add(qid);
+            else correctAnswers.delete(qid);
+            updateQuizScore();
+          });
+        }
+      }
+
+      get('quiz-reset').addEventListener('click', () => {
+        correctAnswers.clear();
+        updateQuizScore();
+        for (const card of quizCards) {
+          for (const btn of card.querySelectorAll('.quiz-options button')) delete btn.dataset.state;
+          const fb = card.querySelector('.quiz-feedback');
+          fb.classList.remove('show');
+          fb.textContent = '';
+        }
+      });
+
+      /* Init */
       reset();
       get('experiments').hidden = false;
       get('interactive-lab').hidden = false;
