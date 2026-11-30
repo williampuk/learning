@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1714">
+  <meta name="description" content="Explore Java allocation pressure, rewrite six allocation-prone snippets, and measure a reusable order decoder on heap and native memory.">
+  <title>Garbage Collection, Zero-Allocation Java &amp; Off-Heap Memory</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #0e1714;
+      --surface: #17241e;
+      --inset: #101c17;
+      --raised: #22372d;
+      --ink: #edf5ee;
+      --muted: #b5c9bf;
+      --rule: #394f45;
+      --control: #78978b;
+      --accent: #cceea2;
+      --on-accent: #172417;
+      --cursor: #ffbd8a;
+      --focus: #9cddff;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); font: 1rem/1.65 system-ui, sans-serif; }
+    h1, h2, h3, p, figure, dl { margin: 0; }
+    h1, h2, h3 { line-height: 1.1; letter-spacing: -.035em; }
+    h2 { max-width: 24ch; font-size: clamp(2rem, 4vw, 3.45rem); text-wrap: balance; }
+    h3 { font-size: 1.24rem; }
+    p + p { margin-top: .8rem; }
+    a { color: inherit; text-underline-offset: .22em; }
+    a:hover { color: var(--accent); }
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 4px;
+    }
+    ::selection { color: var(--on-accent); background: var(--accent); }
+    code, .mono { font: .92em var(--mono); }
+    p code, li code { overflow-wrap: anywhere; }
+    pre { margin: 0; padding: 1rem; overflow: auto; background: var(--inset); color: var(--ink); line-height: 1.55; tab-size: 4; }
+    pre code { font-size: .83rem; }
+    .wrap { width: min(calc(100% - 3rem), 74rem); margin-inline: auto; }
+    .skip { position: fixed; z-index: 3; left: 1rem; top: .5rem; padding: .55rem .9rem; color: var(--on-accent); background: var(--accent); transform: translateY(-160%); }
+    .skip:focus { transform: none; }
+    .skip:hover { color: var(--on-accent); }
+    .top { border-bottom: 1px solid var(--rule); background: var(--surface); }
+    .top .wrap { min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .top a { font-weight: 720; text-decoration: none; }
+    .kicker, .tag, .slot-title, .readout dt {
+      font: 720 .73rem/1.4 var(--mono);
+      letter-spacing: .065em;
+      text-transform: uppercase;
+    }
+    .top .tag { color: var(--muted); text-align: right; white-space: nowrap; }
+    .hero { border-bottom: 1px solid var(--rule); background: radial-gradient(ellipse at 76% 0%, #20382c, transparent 76%); }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+      gap: clamp(1.5rem, 4.8vw, 5rem);
+      align-items: center;
+      padding-block: clamp(2.8rem, 6vw, 6rem);
+    }
+    .kicker { margin-bottom: .75rem; color: var(--accent); }
+    h1 { font-size: clamp(2.45rem, 5.2vw, 4.8rem); line-height: 1.02; letter-spacing: -.065em; text-wrap: balance; }
+    h1 span { color: var(--accent); }
+    .lead { max-width: 52ch; margin-top: 1.2rem; color: var(--ink); font-size: clamp(1.04rem, 1.55vw, 1.22rem); }
+    .prereq { color: var(--muted); font-size: .9rem; }
+    .overview { padding: clamp(1rem, 2.7vw, 1.8rem); border: 1px solid var(--control); border-radius: .85rem; background: var(--inset); }
+    .overview .tag { color: var(--muted); margin-bottom: .55rem; }
+    .cursor-box { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem; padding: .7rem .8rem; background: var(--raised); border: 1px solid var(--rule); border-radius: .4rem; }
+    .cursor-box code { font-weight: 700; }
+    .cursor-box small { color: var(--cursor); }
+    .pointer { display: block; width: 20%; margin-left: 20%; text-align: center; color: var(--cursor); line-height: 1.5; font-size: 1.5rem; }
+    .overview-records { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; }
+    .overview-records span { display: grid; min-height: 2.75rem; place-items: center; font: .9rem var(--mono); border: 1px solid var(--rule); border-radius: .25rem; }
+    .overview-records .active { background: var(--cursor); color: var(--on-accent); font-weight: 800; }
+    .overview figcaption { margin-top: .75rem; color: var(--muted); font-size: .86rem; }
+    .toc { display: flex; flex-wrap: wrap; gap: .35rem 1.35rem; padding-block: .8rem; border-bottom: 1px solid var(--rule); }
+    .toc a { display: inline-flex; align-items: center; min-height: 2.25rem; color: var(--muted); font-weight: 700; font-size: .91rem; text-decoration: none; }
+    .toc a:hover { text-decoration: underline; color: var(--accent); }
+    .chapter { padding-block: clamp(2.8rem, 6vw, 5rem); border-bottom: 1px solid var(--rule); }
+    .intro { max-width: 72ch; margin-top: .85rem; color: var(--muted); }
+    .gc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-block: 1.55rem; padding: 0; list-style: none; }
+    .gc-grid li, .practice { padding: 1.1rem; min-width: 0; border: 1px solid var(--rule); border-radius: .55rem; background: var(--surface); }
+    .gc-grid h3 { margin-bottom: .42rem; }
+    .gc-grid p, .practice p { font-size: .94rem; }
+    .reading { display: flex; flex-wrap: wrap; gap: .35rem 1.15rem; margin-top: .8rem; font-size: .91rem; font-weight: 720; }
+    .reading a { color: var(--accent); }
+    .reading span { color: var(--muted); }
+    .budget { margin-block: 1.4rem; padding: clamp(1rem, 2.5vw, 1.65rem); border: 1px solid var(--rule); border-radius: .75rem; background: var(--surface); }
+    .budget-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: .6rem 1.15rem; margin-top: .7rem; }
+    .budget-controls label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .15rem .5rem; font-weight: 700; font-size: .88rem; }
+    .budget-controls label span { color: var(--accent); }
+    input[type="range"] { width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--accent); }
+    .budget-result { margin-top: .75rem; font: 700 clamp(.9rem, 2.1vw, 1.15rem)/1.5 var(--mono); color: var(--accent); }
+    .budget p:last-child { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
+    .spotter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; align-items: start; margin-top: 1.55rem; }
+    .exercise { min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: .55rem; }
+    .exercise > header { padding: 1.05rem 1rem .85rem; }
+    .exercise > header p { margin-top: .3rem; color: var(--muted); font-size: .86rem; }
+    .exercise pre { margin-inline: 1rem; border-radius: .3rem; }
+    .exercise .answer { border-top: 1px solid var(--rule); margin-top: .9rem; }
+    summary { cursor: pointer; font-weight: 770; }
+    .answer summary { min-height: 2.75rem; padding: .65rem 1rem; color: var(--accent); }
+    .answer[open] .reveal, .answer:not([open]) .hide { display: none; }
+    .answer p { margin: .65rem 1rem .9rem; font-size: .9rem; }
+    .exercise .answer pre { border-left: 2px solid var(--accent); }
+    .lab {
+      margin-top: 1.5rem; min-width: 0; padding: clamp(1rem, 3vw, 2.15rem);
+      border: 1px solid var(--control); border-radius: .85rem; background: var(--inset);
+    }
+    .lab-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .45rem 1rem; }
+    .lab-header .tag, .lab figcaption, .lab .note, .lab .noscript { color: var(--muted); }
+    .controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; margin-top: 1.1rem; }
+    .controls label { grid-column: 1 / -1; font-weight: 700; }
+    .controls input { accent-color: var(--cursor); }
+    button, select { min-height: 2.75rem; padding: .45rem .78rem; border: 1px solid var(--control); border-radius: .35rem; background: var(--raised); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover, select:hover { background: #314d40; }
+    .ribbon { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 3fr)) minmax(4.6rem, 1fr); gap: .4rem; padding: 0; margin: 1rem 0 .65rem; }
+    .slot { min-width: 0; padding: .5rem .38rem .42rem; border: 1px solid var(--rule); border-radius: .34rem; background: var(--surface); }
+    .slot[aria-current] { background: #3d3528; border-color: var(--cursor); box-shadow: inset 0 3px var(--cursor); }
+    .slot-title { display: block; padding-inline: .15rem; color: var(--muted); }
+    .byte-range { white-space: nowrap; }
+    .slot[aria-current] .slot-title { color: var(--cursor); }
+    .cursor-mark { display: none; }
+    .slot[aria-current] .cursor-mark { display: inline; }
+    .bytes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .12rem; margin-top: .42rem; }
+    .bytes code { display: block; padding: .25rem 0; text-align: center; white-space: nowrap; font-size: clamp(.55rem, .81vw, .67rem); font-weight: 720; border-radius: .17rem; }
+    .bytes .traced-byte { box-shadow: inset 0 -2px currentColor; }
+    .id-bytes, .key-id { color: #d5f7df; background: #29503e; }
+    .price-bytes, .key-price { color: #ffedbf; background: #534323; }
+    .qty-bytes, .key-qty { color: #dce9ff; background: #304963; }
+    .spare-bytes { color: var(--muted); background: #304339; }
+    .lab figcaption { font-size: .86rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .55rem .35rem; }
+    .legend code { padding: .24rem .4rem; border-radius: .2rem; font-size: .73rem; }
+    .readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: 1.1rem; }
+    .readout div { min-width: 0; padding: .75rem; background: var(--surface); border: 1px solid var(--rule); border-radius: .35rem; }
+    .readout dt { color: var(--muted); overflow-wrap: anywhere; }
+    .readout dd { margin: .35rem 0 0; font: 760 clamp(.99rem, 2.4vw, 1.5rem)/1.25 var(--mono); }
+    .readout small { display: block; margin-top: .35rem; color: var(--muted); font: .74rem/1.45 var(--mono); }
+    .readout .allocation dd { color: var(--cursor); }
+    .lab .note, .lab .noscript { margin-top: .82rem; font-size: .86rem; }
+    .trace { margin-top: .8rem; font-size: .9rem; }
+    .trace-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; margin-top: .9rem; font-size: .88rem; font-weight: 700; }
+    .practice { margin-top: 1rem; }
+    .practice p { margin-top: .5rem; }
+    .practice pre { margin-top: .65rem; border-radius: .3rem; }
+    .practice-answer { margin-top: .75rem; }
+    .order-table { width: 100%; max-width: 32rem; margin-top: .75rem; border-collapse: collapse; text-align: right; font: .86rem/1.5 var(--mono); }
+    .order-table th, .order-table td { padding: .38rem .25rem; border-bottom: 1px solid var(--rule); }
+    .api-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: 1.4rem; }
+    .api { min-width: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--rule); border-radius: .55rem; }
+    .api p { margin-top: .65rem; font-size: .92rem; }
+    .api pre { margin-top: .65rem; border-radius: .3rem; }
+    .measurement-title { margin-top: 1.65rem; }
+    .listing { margin-top: .85rem; border: 1px solid var(--rule); border-radius: .55rem; background: var(--surface); }
+    .listing summary { padding: .8rem 1.05rem; }
+    .listing p, .listing pre { margin: 0 1rem .85rem; }
+    .listing pre { border-radius: .3rem; }
+    footer { padding-block: 1.3rem 2.6rem; color: var(--muted); font-size: .9rem; }
+    @media (max-width: 67rem) {
+      .ribbon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .bytes code { font-size: .75rem; }
+    }
+    @media (max-width: 47rem) {
+      .hero-grid, .api-grid { grid-template-columns: 1fr; }
+      .hero-grid { gap: 1.4rem; }
+      .overview { max-width: 35rem; }
+      .gc-grid { grid-template-columns: 1fr; }
+      .ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 35rem) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .top a { font-size: .88rem; }
+      .top .tag { font-size: .64rem; }
+      .spotter, .ribbon { grid-template-columns: 1fr; }
+      .budget-controls { grid-template-columns: 1fr; }
+      .budget-controls button { justify-self: start; }
+      .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .slot { display: grid; grid-template-columns: 5.45rem minmax(0, 1fr); gap: .3rem; align-items: center; padding: .42rem; }
+      .slot-title { font-size: .67rem; }
+      .bytes { margin: 0; }
+      .bytes code { font-size: .72rem; }
+      .spare-bytes { max-width: 33%; }
+    }
+    @media (max-width: 24rem) {
+      .slot { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a href="../"><span aria-hidden="true">←</span> Low-Latency Java Roadmap</a>
+      <span class="tag">Weeks 8–10 · JDK 25</span>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="kicker">The Java order gateway</p>
+          <h1>Garbage Collection, <span>Zero-Allocation Java</span> &amp; Off-Heap Memory</h1>
+          <p class="lead">A Spring Boot endpoint might turn every incoming order into a Java object. Can a trading gateway read the same fields during a burst without building a new object for every message? Follow the objects through GC, rewrite six allocation-prone snippets, and measure a reusable decoder.</p>
+          <p class="prereq">Start here if you can read Java methods and collections. The trading example uses only IDs, prices, and quantities.</p>
+        </div>
+        <figure class="overview">
+          <p class="tag">Java heap</p>
+          <div class="cursor-box"><code>OrderFlyweight</code><small>one cursor · offset 12</small></div>
+          <span class="pointer" aria-hidden="true">↓</span>
+          <p class="tag">Native memory · 64 bytes</p>
+          <div class="overview-records" aria-hidden="true">
+            <span>01</span><span class="active">02</span><span>03</span><span>04</span><span>05</span>
+          </div>
+          <figcaption>The cursor changes its byte offset. The order records stay in the same memory.</figcaption>
+        </figure>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <nav class="toc" aria-label="On this page">
+        <a href="#gc">GC mechanics</a>
+        <a href="#spotter">Allocation spotter</a>
+        <a href="#flyweight">Flyweight lab</a>
+        <a href="#java">Agrona and Panama</a>
+      </nav>
+
+      <section class="chapter" id="gc" aria-labelledby="gc-title">
+        <p class="kicker">Garbage collection</p>
+        <h2 id="gc-title">What happens after the request?</h2>
+        <p class="intro">The JVM heap holds Java objects. A gateway that decodes each message into an <code>Order</code> object can leave thousands of short-lived orders behind every second. Garbage collection (GC) makes their space available again when the objects are no longer reachable.</p>
+        <ol class="gc-grid" role="list">
+          <li><h3>Allocate</h3><p>Small objects usually start in the young generation, the part of the heap for recent objects. Creating an object may be cheap. Doing so for every request can fill that space quickly.</p></li>
+          <li><h3>Trace references</h3><p>The collector starts from <strong>GC roots</strong>, such as live references on thread stacks and static fields. An order is still reachable if a cache keeps it after the request returns. An order with no path from a root is eligible for collection.</p></li>
+          <li><h3>Reclaim and move</h3><p>During a G1 pause, application threads stop while the collector can copy live objects out of selected regions and reuse the emptied regions. Repeated survivors can be <strong>promoted</strong> to the old generation. ZGC does much of its work while the app runs and still has brief pauses.</p></li>
+        </ol>
+        <div class="budget" aria-labelledby="budget-title">
+          <h3 id="budget-title">How many heap bytes does the gateway create?</h3>
+          <p class="intro">Suppose a gateway makes 160 bytes of objects per order, including short-lived helpers. Predict what happens if the order rate doubles and the bytes per order halve.</p>
+          <div class="budget-controls" id="budget-controls" hidden>
+            <div>
+              <label for="order-rate">Orders per second <span id="rate-label" aria-hidden="true">50,000</span></label>
+              <input id="order-rate" type="range" min="0" max="100000" step="5000" value="50000" aria-valuetext="50,000 orders per second">
+            </div>
+            <div>
+              <label for="bytes-per-order">Heap bytes per order <span id="bytes-label" aria-hidden="true">160</span></label>
+              <input id="bytes-per-order" type="range" min="0" max="320" step="8" value="160" aria-valuetext="160 bytes per order">
+            </div>
+            <button type="button" id="budget-reset">Reset</button>
+          </div>
+          <p class="budget-result" id="budget-result" aria-live="polite" aria-atomic="true">50,000 orders/s × 160 B/order = 8 MB/s</p>
+          <p>The result counts newly allocated heap bytes each second (1 MB = 1,000,000 B). Many of those bytes can be reclaimed soon afterward. If a queue or cache holds orders longer, more of the heap stays live. Heap size, live data, and collector behavior all influence when collection happens and how it affects latency.</p>
+        </div>
+        <p class="intro">The <strong>hot path</strong> is the work an order must get through before the gateway can respond. “Zero allocation” here means zero new Java heap bytes on the normal path after setup and warm-up. Reducing that path’s allocation rate can reduce GC pressure. A GC pause can still delay it when another thread allocates. Look at <strong>tail latency</strong>, the slow end of your response times, alongside allocation rate and GC logs.</p>
+        <nav class="reading" aria-label="Existing GC tutorials">
+          <span>GC tutorials</span>
+          <a href="../../java-gc/">Java Garbage Collection</a>
+          <a href="../../java-gc/03-g1-gc.html">G1 Garbage Collection</a>
+          <a href="../../java-gc/04-zgc.html">Generational ZGC</a>
+        </nav>
+      </section>
+
+      <section class="chapter" id="spotter" aria-labelledby="spotter-title">
+        <p class="kicker">Six Java exercises</p>
+        <h2 id="spotter-title">Spot the hidden allocation</h2>
+        <p class="intro">Find the expression that can create an object, then reveal the rewrite. The examples show one-time setup separately from work repeated for each order. HotSpot can sometimes remove a temporary allocation if the object stays local after the compiler inlines a call. Measure the warmed path with the real inputs and downstream calls.</p>
+        <div class="spotter">
+          <article class="exercise" aria-labelledby="format-title">
+            <header><h3 id="format-title">Format an order ID</h3><p>Expected characters for order 1001 · <code>id=1001</code></p></header>
+            <pre tabindex="0" aria-label="Formatting challenge"><code>int id = 1001;
+sink.write(String.format(Locale.ROOT, "id=%d", id));</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for formatting</span><span class="hide">Hide rewrite for formatting</span></summary>
+              <p><code>String.format</code> builds a result string and uses formatting machinery. Passing the primitive through <code>Object...</code> also introduces boxing and a varargs array.</p>
+              <pre tabindex="0" aria-label="Formatting rewrite"><code>// Setup, one per worker
+StringBuilder text = new StringBuilder(32);
+
+// Per order
+text.setLength(0);
+text.append("id=").append(id);
+sink.write(text);</code></pre>
+              <p>The builder has room for the entire result. For an allocation-free write, the sink must consume the characters before returning and use its own existing storage. Calling <code>text.toString()</code> to satisfy a <code>String</code> API creates a new string. The same reuse rule applies if the sink writes to a preallocated byte buffer.</p>
+            </details>
+          </article>
+
+          <article class="exercise" aria-labelledby="iterator-title">
+            <header><h3 id="iterator-title">Sum order quantities</h3><p><code>orders</code> is an existing <code>ArrayList&lt;Order&gt;</code>. The five lab orders total 320 units.</p></header>
+            <pre tabindex="0" aria-label="Iteration challenge"><code>long total = 0;
+for (var order : orders) {
+    total += order.qty();
+}</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for iteration</span><span class="hide">Hide rewrite for iteration</span></summary>
+              <p>Enhanced <code>for</code> over this list calls <code>iterator()</code>. An <code>ArrayList</code> creates an iterator. Enhanced <code>for</code> over an array uses indexes.</p>
+              <pre tabindex="0" aria-label="Iteration rewrite"><code>long total = 0;
+for (int i = 0, n = orders.size(); i &lt; n; i++) {
+    total += orders.get(i).qty();
+}</code></pre>
+              <p>This loop reads existing orders from an unchanged list. <code>ArrayList.get</code> is constant time. Repeated indexing on a linked list would walk the list again for each element.</p>
+            </details>
+          </article>
+
+          <article class="exercise" aria-labelledby="varargs-title">
+            <header><h3 id="varargs-title">Pass two quantities</h3><p>Both quantities are primitive <code>int</code> values.</p></header>
+            <pre tabindex="0" aria-label="Varargs challenge"><code>long total = sum(qtyA, qtyB);
+
+static long sum(int... quantities) {
+    long total = 0;
+    for (int q : quantities) total += q;
+    return total;
+}</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for varargs</span><span class="hide">Hide rewrite for varargs</span></summary>
+              <p>The call packs the two primitives into a fresh <code>int[]</code> before <code>sum</code> starts. Primitive varargs can allocate without boxing.</p>
+              <pre tabindex="0" aria-label="Varargs rewrite"><code>long total = sum(qtyA, qtyB);
+
+// Add this overload for the two-argument case
+static long sum(int a, int b) {
+    return (long) a + b;
+}</code></pre>
+              <p>The compiler picks the fixed-arity overload for two <code>int</code> arguments. Widening before addition preserves the original <code>long</code> sum.</p>
+            </details>
+          </article>
+
+          <article class="exercise" aria-labelledby="map-title">
+            <header><h3 id="map-title">Look up an order’s position</h3><p>The key is a primitive <code>long</code>. Valid positions are nonnegative.</p></header>
+            <pre tabindex="0" aria-label="Map lookup challenge"><code>long lookup(Map&lt;Long, Long&gt; positions, long orderId) {
+    Long value = positions.get(orderId);
+    return value == null ? -1L : value;
+}</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for map lookup</span><span class="hide">Hide rewrite for map lookup</span></summary>
+              <p><code>Map.get(Object)</code> takes a reference. <strong>Boxing</strong> turns the primitive <code>orderId</code> into a <code>Long</code> wrapper, which can allocate outside the guaranteed cache of −128 through 127. The value returned by the lookup already exists in the map.</p>
+              <pre tabindex="0" aria-label="Map lookup rewrite"><code>// Setup
+Long2LongHashMap positions = new Long2LongHashMap(-1L);
+positions.put(1001L, 24L);
+
+// Per order, keep the concrete map type
+long lookup(Long2LongHashMap positions, long orderId) {
+    return positions.get(orderId);
+}</code></pre>
+              <p>Agrona’s <code>get(long)</code> takes and returns primitives. A miss yields <code>-1L</code>, which is reserved and cannot be stored. Size the map for the workload if writes also run on the hot path, since growth allocates.</p>
+            </details>
+          </article>
+
+          <article class="exercise" aria-labelledby="lambda-title">
+            <header><h3 id="lambda-title">Publish an order update</h3><p>The callback is called immediately and used once.</p></header>
+            <pre tabindex="0" aria-label="Lambda challenge"><code>long orderId = 1001L;
+LongConsumer sendQty = q -&gt; publish(orderId, q);
+sendQty.accept(qty);</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for lambda</span><span class="hide">Hide rewrite for lambda</span></summary>
+              <p>The lambda captures <code>orderId</code> from the current call. Evaluating a capturing lambda can create an object carrying that value, even with a primitive callback interface.</p>
+              <pre tabindex="0" aria-label="Lambda rewrite"><code>long orderId = 1001L;
+publish(orderId, qty);</code></pre>
+              <p>Pass both primitives directly to the existing <code>publish(long, long)</code> method. If the API queues the callback, changing it to an immediate call also changes when publication happens.</p>
+            </details>
+          </article>
+
+          <article class="exercise" aria-labelledby="decimal-title">
+            <header><h3 id="decimal-title">Calculate order notional</h3><p><code>price</code> is an existing <code>BigDecimal("102.50")</code>. Quantity is 40.</p></header>
+            <pre tabindex="0" aria-label="Decimal arithmetic challenge"><code>BigDecimal notional =
+    price.multiply(BigDecimal.valueOf(qty));</code></pre>
+            <details class="answer">
+              <summary><span class="reveal">Reveal rewrite for decimal math</span><span class="hide">Hide rewrite for decimal math</span></summary>
+              <p><strong>Notional</strong> is price per unit times quantity. <code>BigDecimal</code> is immutable, so the multiply here creates a result. Converting quantity 40 can create another object.</p>
+              <pre tabindex="0" aria-label="Decimal arithmetic rewrite"><code>// Decode or validate price as ticks at the boundary.
+long priceTicks = 10_250L; // 1 tick = $0.01
+long notionalTicks = Math.multiplyExact(priceTicks, qty);
+// 410_000 ticks represent $4,100.00</code></pre>
+              <p>A <strong>tick</strong> here is one cent. The output stays a primitive count of cents. For an instrument with $0.05 ticks, each stored unit would represent five cents. Convert incoming prices using the instrument’s tick size and a defined rounding or rejection rule. <code>multiplyExact</code> throws if the product overflows, so validate ranges before the hot path if you need it to stay allocation-free.</p>
+            </details>
+          </article>
+        </div>
+      </section>
+
+      <section class="chapter" id="flyweight" aria-labelledby="flyweight-title">
+        <p class="kicker">Trading gateway lab</p>
+        <h2 id="flyweight-title">Slide one cursor across five orders</h2>
+        <p class="intro">A <strong>flyweight</strong> is a reusable view of data stored elsewhere. This toy gateway receives five binary orders. Each takes 12 bytes, so order 1 begins at byte 0, order 2 at byte 12, and so on. Moving <code>OrderFlyweight</code> changes its <strong>base offset</strong>, the byte number where its current order starts. A getter reads at that base plus the field’s offset.</p>
+
+        <div class="lab">
+          <div class="lab-header">
+            <h3>Order buffer</h3>
+            <span class="tag">64 native bytes · 5 orders × 12 bytes + 4 spare</span>
+          </div>
+          <div class="controls" id="cursor-controls" hidden>
+            <label for="cursor">OrderFlyweight position</label>
+            <input id="cursor" type="range" min="1" max="5" step="1" value="1" aria-valuetext="Order 1 of 5, byte offset 0">
+            <button type="button" id="reset">Reset</button>
+          </div>
+          <noscript><p class="noscript">The slider needs JavaScript. The ribbon shows all five records, and the decoded values are available in the table below the lab.</p></noscript>
+
+          <dl class="readout">
+            <div><dt><code>orderId</code></dt><dd><span id="order-id">1001</span><small id="id-offset">Bytes 0–3</small></dd></div>
+            <div><dt>Price</dt><dd><span id="order-price">$102.50</span><small id="price-offset">10,250 ticks · bytes 4–7</small></dd></div>
+            <div><dt><code>qty</code></dt><dd><span id="order-qty">40</span><small id="qty-offset">Bytes 8–11</small></dd></div>
+            <div class="allocation"><dt>Java heap allocated</dt><dd>0 B<small>Per order read in the warmed Java scan</small></dd></div>
+          </dl>
+
+          <figure>
+            <ol class="ribbon" aria-label="64 buffer bytes in offset order" role="list">
+              <li class="slot" aria-current="true">
+                <span class="slot-title"><span class="cursor-mark" aria-hidden="true">▸ </span>Order 1 · 00–11</span>
+                <span class="bytes">
+                  <code class="id-bytes">E9</code> <code class="id-bytes">03</code> <code class="id-bytes">00</code> <code class="id-bytes">00</code>
+                  <code class="price-bytes">0A</code> <code class="price-bytes">28</code> <code class="price-bytes">00</code> <code class="price-bytes">00</code>
+                  <code class="qty-bytes">28</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code>
+                </span>
+              </li>
+              <li class="slot">
+                <span class="slot-title"><span class="cursor-mark" aria-hidden="true">▸ </span>Order 2 · 12–23</span>
+                <span class="bytes">
+                  <code class="id-bytes">EA</code> <code class="id-bytes">03</code> <code class="id-bytes">00</code> <code class="id-bytes">00</code>
+                  <code class="price-bytes">23</code> <code class="price-bytes">28</code> <code class="price-bytes">00</code> <code class="price-bytes">00</code>
+                  <code class="qty-bytes">4B</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code>
+                </span>
+              </li>
+              <li class="slot">
+                <span class="slot-title"><span class="cursor-mark" aria-hidden="true">▸ </span>Order 3 · 24–35</span>
+                <span class="bytes">
+                  <code class="id-bytes">EB</code> <code class="id-bytes">03</code> <code class="id-bytes">00</code> <code class="id-bytes">00</code>
+                  <code class="price-bytes">3C</code> <code class="price-bytes">28</code> <code class="price-bytes">00</code> <code class="price-bytes">00</code>
+                  <code class="qty-bytes">14</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code>
+                </span>
+              </li>
+              <li class="slot">
+                <span class="slot-title"><span class="cursor-mark" aria-hidden="true">▸ </span>Order 4 · 36–47</span>
+                <span class="bytes">
+                  <code class="id-bytes">EC</code> <code class="id-bytes">03</code> <code class="id-bytes">00</code> <code class="id-bytes">00</code>
+                  <code class="price-bytes">F1</code> <code class="price-bytes">27</code> <code class="price-bytes">00</code> <code class="price-bytes">00</code>
+                  <code class="qty-bytes">7D</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code>
+                </span>
+              </li>
+              <li class="slot">
+                <span class="slot-title"><span class="cursor-mark" aria-hidden="true">▸ </span>Order 5 · 48–59</span>
+                <span class="bytes">
+                  <code class="id-bytes">ED</code> <code class="id-bytes">03</code> <code class="id-bytes">00</code> <code class="id-bytes">00</code>
+                  <code class="price-bytes">6E</code> <code class="price-bytes">28</code> <code class="price-bytes">00</code> <code class="price-bytes">00</code>
+                  <code class="qty-bytes">3C</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code> <code class="qty-bytes">00</code>
+                </span>
+              </li>
+              <li class="slot">
+                <span class="slot-title">Spare <span class="byte-range">60–63</span></span>
+                <span class="bytes spare-bytes"><code>00</code> <code>00</code> <code>00</code> <code>00</code></span>
+              </li>
+            </ol>
+            <div class="legend" role="group" aria-label="Field offsets within each order">
+              <code class="key-id">+0…3 orderId</code>
+              <code class="key-price">+4…7 price</code>
+              <code class="key-qty">+8…11 qty</code>
+            </div>
+            <figcaption>Offsets are counted in decimal. Each pair of hexadecimal (base 16) digits is one byte. Each field is a signed 4-byte Java <code>int</code> stored in <strong>little-endian</strong> order, with the least significant byte first.</figcaption>
+          </figure>
+
+          <div class="trace-controls" id="trace-controls" hidden>
+            <label for="field">Trace field bytes</label>
+            <select id="field">
+              <option value="0">Order ID</option>
+              <option value="4" selected>Price</option>
+              <option value="8">Quantity</option>
+            </select>
+          </div>
+          <p class="trace" id="trace" aria-live="polite" aria-atomic="true">Order 1 at byte 0. Price starts at 0 + 4 = byte 4. Bytes 4–7 are <code>0A 28 00 00</code>, which read as <code>0x0000280A</code> in little-endian order, or 10,250 ticks ($102.50).</p>
+          <p class="note">The browser uses an <code>ArrayBuffer</code> to model the Java buffer. The <a href="#measure">Java measurement</a> covers cursor movement and primitive field reads after setup.</p>
+        </div>
+
+        <details class="practice">
+          <summary>Predict where order 4 stores its price</summary>
+          <p>Order numbers start at 1, so its base is <code>(4 - 1) * 12 = 36</code>. Add the price offset of 4. Bytes 40–43 read <code>F1 27 00 00</code>. The first byte contributes 241 and the second contributes 39 × 256. The sum is 10,225 ticks ($102.25).</p>
+        </details>
+        <div class="practice">
+          <h3>What does a saved cursor reference read?</h3>
+          <pre tabindex="0" aria-label="Saved cursor reference exercise"><code>order.moveTo(0); // Java uses zero-based indexes.
+OrderFlyweight saved = order;
+int firstId = order.orderId();
+order.moveTo(1);
+// What are saved.orderId() and firstId now?</code></pre>
+          <details class="practice-answer">
+            <summary>Reveal the result</summary>
+            <p><code>saved.orderId()</code> reads 1002 because both references point to the same movable cursor. <code>firstId</code> is still 1001 because it holds a copied primitive. If another thread or queue needs the data later, pass the fields by value or copy them into separately owned storage before the cursor moves or the receive buffer is overwritten.</p>
+          </details>
+        </div>
+        <details class="practice">
+          <summary>Check the decoded values for all five orders</summary>
+          <table class="order-table" aria-label="Decoded order values">
+            <thead><tr><th scope="col">Base byte</th><th scope="col">Order ID</th><th scope="col">Price ticks</th><th scope="col">Qty</th></tr></thead>
+            <tbody>
+              <tr><td>0</td><td>1001</td><td>10,250</td><td>40</td></tr>
+              <tr><td>12</td><td>1002</td><td>10,275</td><td>75</td></tr>
+              <tr><td>24</td><td>1003</td><td>10,300</td><td>20</td></tr>
+              <tr><td>36</td><td>1004</td><td>10,225</td><td>125</td></tr>
+              <tr><td>48</td><td>1005</td><td>10,350</td><td>60</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <p class="intro">These 12-byte orders omit protocol headers and use one fixed price scale. Trading codecs such as Simple Binary Encoding (SBE) use the same buffer-and-offset pattern with a defined wire schema, message headers, and versions. A gateway checks the message length and schema before decoding and keeps the receive buffer valid until the consumer finishes reading it. <a href="https://github.com/aeron-io/simple-binary-encoding/wiki/Java-Users-Guide">SBE Java user guide</a></p>
+      </section>
+
+      <section class="chapter" id="java" aria-labelledby="java-title">
+        <p class="kicker">Java implementations</p>
+        <h2 id="java-title">The same bytes, two Java APIs</h2>
+        <p class="intro"><strong>Off-heap memory</strong> is memory outside the Java object heap. In both native examples, 64 payload bytes live off-heap. The cursor and the Java object that provides access to the bytes live on the heap and are created once. Native buffers still use process memory, so bound their total size and give each buffer a clear owner.</p>
+
+        <div class="api-grid">
+          <article class="api">
+            <h3>Agrona <code>DirectBuffer</code></h3>
+            <p><code>DirectBuffer</code> is Agrona’s read interface. <code>UnsafeBuffer</code> wraps storage and also exposes writes. Here, <code>ByteBuffer.allocateDirect</code> supplies native storage. Reuse that buffer while the worker owns it. Cleanup of a standard direct <code>ByteBuffer</code> is tied to its reachability, and the API has no <code>close()</code> method.</p>
+            <pre tabindex="0" aria-label="Agrona direct buffer example"><code>// Once at setup
+ByteBuffer storage = ByteBuffer.allocateDirect(64);
+UnsafeBuffer writer = new UnsafeBuffer(storage);
+DirectBuffer reader = writer;
+
+// Read an int at byte offset base + 4
+int price = reader.getInt(base + 4, LITTLE_ENDIAN);</code></pre>
+            <p><a href="https://javadoc.io/static/org.agrona/agrona/2.5.0/org/agrona/DirectBuffer.html">Agrona DirectBuffer API</a></p>
+          </article>
+          <article class="api">
+            <h3>Panama <code>MemorySegment</code></h3>
+            <p>The JDK’s Foreign Function &amp; Memory API supplies a view with size and lifetime checks. A confined <code>Arena</code> restricts access to its owner thread. Closing it frees the arena’s native storage and subsequent reads fail. Cache the integer layout, which specifies field width and byte order.</p>
+            <pre tabindex="0" aria-label="Panama native memory example"><code>static final ValueLayout.OfInt I32_LE =
+    ValueLayout.JAVA_INT.withOrder(LITTLE_ENDIAN);
+
+try (Arena arena = Arena.ofConfined()) {
+    MemorySegment bytes = arena.allocate(64, 4);
+    int price = bytes.get(I32_LE, base + 4);
+}</code></pre>
+            <p><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/package-summary.html">JDK 25 foreign memory API</a></p>
+          </article>
+        </div>
+        <p class="intro">Use a preallocated heap buffer when the decoder owns ordinary Java data. A native buffer can make sense when I/O or an existing library already hands you direct memory. In either case, reuse one cursor per reader. Even a shared native arena needs coordination so a writer cannot overwrite bytes a reader still uses.</p>
+
+        <h3 class="measurement-title" id="measure">Measure what changed</h3>
+        <p class="intro">Compare three paths using the same five orders. First, publish one fresh Java <code>Order</code> per read. Then reuse the cursor with a heap array and with native memory. The two reused paths can both reach zero per-order allocation. Reuse removes the new objects, while the storage choice determines where the bytes live.</p>
+        <details class="listing">
+          <summary>Run the Panama comparison on JDK 25</summary>
+          <p>Save as <code>OrderScan.java</code> and run <code>java OrderScan.java</code>. Each path warms up before the program reads the current platform thread’s heap allocation counter. The measured window includes 500,000 passes over the five orders. The materializing path stores each fresh record in a <code>volatile</code> field that other threads could read. This makes it a baseline for a path that hands off an object.</p>
+          <pre tabindex="0" aria-label="Complete runnable Panama example"><code id="panama-source">import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.management.ManagementFactory;
+import com.sun.management.ThreadMXBean;
+import static java.nio.ByteOrder.LITTLE_ENDIAN;
+
+class OrderScan {
+    static final int ORDER_COUNT = 5;
+    static final int ORDER_BYTES = 12;
+    static final int PASSES = 500_000;
+    static final ValueLayout.OfInt I32_LE =
+        ValueLayout.JAVA_INT_UNALIGNED.withOrder(LITTLE_ENDIAN);
+    static volatile long warmupChecksum;
+    static volatile Order delivered;
+
+    record Order(int id, int priceTicks, int qty) {}
+
+    static final class OrderFlyweight {
+        private final MemorySegment bytes;
+        private long base;
+
+        OrderFlyweight(MemorySegment bytes) { this.bytes = bytes; }
+
+        void moveTo(int index) { base = (long) index * ORDER_BYTES; }
+        int orderId() { return bytes.get(I32_LE, base); }
+        int priceTicks() { return bytes.get(I32_LE, base + 4); }
+        int qty() { return bytes.get(I32_LE, base + 8); }
+    }
+
+    static long scan(OrderFlyweight order, int passes, boolean materialize) {
+        long checksum = 0;
+        for (int pass = 0; pass &lt; passes; pass++) {
+            for (int i = 0; i &lt; ORDER_COUNT; i++) {
+                order.moveTo(i);
+                int id = order.orderId();
+                int priceTicks = order.priceTicks();
+                int qty = order.qty();
+                if (materialize) delivered = new Order(id, priceTicks, qty);
+                checksum += id + (long) priceTicks * qty;
+            }
+        }
+        return checksum;
+    }
+
+    static void report(ThreadMXBean meter, String label,
+                       MemorySegment bytes, boolean materialize) {
+        OrderFlyweight order = new OrderFlyweight(bytes);
+        warmupChecksum = scan(order, 200_000, materialize);
+        long before = meter.getCurrentThreadAllocatedBytes();
+        long checksum = scan(order, PASSES, materialize);
+        long heapBytes = meter.getCurrentThreadAllocatedBytes() - before;
+        System.out.println(label + " | checksum per pass: " + checksum / PASSES
+            + " | heap bytes: " + heapBytes + " | bytes per read: "
+            + (double) heapBytes / (PASSES * ORDER_COUNT));
+    }
+
+    public static void main(String[] args) {
+        ThreadMXBean meter = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        if (!meter.isThreadAllocatedMemorySupported()) {
+            throw new IllegalStateException("No thread allocation counter");
+        }
+        meter.setThreadAllocatedMemoryEnabled(true);
+        int[] fields = {
+            1001, 10250, 40, 1002, 10275, 75, 1003, 10300, 20,
+            1004, 10225, 125, 1005, 10350, 60
+        };
+        // The unaligned layout also works over a byte[].
+        MemorySegment heap = MemorySegment.ofArray(new byte[64]);
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment nativeBytes = arena.allocate(64, 4);
+            for (int i = 0; i &lt; fields.length; i++) {
+                heap.set(I32_LE, i * 4L, fields[i]);
+            }
+            nativeBytes.copyFrom(heap);
+            report(meter, "Fresh Order on each read", heap, true);
+            report(meter, "Cursor over byte[]", heap, false);
+            report(meter, "Cursor over native memory", nativeBytes, false);
+        }
+    }
+}</code></pre>
+          <p>Each pass should produce the same checksum, <strong>3,290,765</strong>, from the sum of <code>orderId + priceTicks × qty</code> for all five orders. The counter measures cumulative heap allocation on this thread. The printed difference excludes buffer setup, other threads, and native memory. This experiment measures allocated bytes. To compare speed, also measure throughput and tail latency at the same offered load. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/jdk.management/com/sun/management/ThreadMXBean.html#getCurrentThreadAllocatedBytes()">Thread allocation counter</a> · <a href="../jvm-profiling/">JVM profiling lesson</a> · <a href="../tail-latency/">Tail latency lesson</a></p>
+          <p>On Temurin 25.0.4, publishing a fresh order measured <strong>24 B per read</strong>. The cursor measured <strong>0 B per read</strong> over both storage types. The exact object size and observed allocation depend on the JVM and workload.</p>
+        </details>
+
+        <details class="listing">
+          <summary>Run the same decoder with Agrona</summary>
+          <p>Save as <code>AgronaOrderScan.java</code>. Put <a href="https://repo.maven.apache.org/maven2/org/agrona/agrona/2.5.0/agrona-2.5.0.jar">Agrona 2.5.0</a> beside it, then run the command below. It uses the same warm-up, read count, and heap allocation counter as the Panama example. The JVM flag gives Agrona 2.5.0 access to the JDK internals it uses in this classpath example.</p>
+          <pre tabindex="0" aria-label="Command to run the Agrona demo"><code>java --add-opens java.base/jdk.internal.misc=ALL-UNNAMED \
+    -cp agrona-2.5.0.jar AgronaOrderScan.java</code></pre>
+          <pre tabindex="0" aria-label="Complete runnable Agrona example"><code id="agrona-source">import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
+import com.sun.management.ThreadMXBean;
+import org.agrona.DirectBuffer;
+import org.agrona.concurrent.UnsafeBuffer;
+import static java.nio.ByteOrder.LITTLE_ENDIAN;
+
+class AgronaOrderScan {
+    static final int ORDER_COUNT = 5;
+    static final int ORDER_BYTES = 12;
+    static volatile long warmupChecksum;
+
+    static final class OrderFlyweight {
+        private final DirectBuffer bytes;
+        private int base;
+
+        OrderFlyweight(DirectBuffer bytes) { this.bytes = bytes; }
+
+        void moveTo(int index) { base = index * ORDER_BYTES; }
+        int orderId() { return bytes.getInt(base, LITTLE_ENDIAN); }
+        int priceTicks() { return bytes.getInt(base + 4, LITTLE_ENDIAN); }
+        int qty() { return bytes.getInt(base + 8, LITTLE_ENDIAN); }
+    }
+
+    static long scan(OrderFlyweight order, int passes) {
+        long checksum = 0;
+        for (int pass = 0; pass &lt; passes; pass++) {
+            for (int i = 0; i &lt; ORDER_COUNT; i++) {
+                order.moveTo(i);
+                checksum += order.orderId()
+                    + (long) order.priceTicks() * order.qty();
+            }
+        }
+        return checksum;
+    }
+
+    public static void main(String[] args) {
+        UnsafeBuffer bytes = new UnsafeBuffer(ByteBuffer.allocateDirect(64));
+        int[] fields = {
+            1001, 10250, 40, 1002, 10275, 75, 1003, 10300, 20,
+            1004, 10225, 125, 1005, 10350, 60
+        };
+        for (int i = 0; i &lt; fields.length; i++) {
+            bytes.putInt(i * 4, fields[i], LITTLE_ENDIAN);
+        }
+        OrderFlyweight order = new OrderFlyweight(bytes);
+        ThreadMXBean meter = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        if (!meter.isThreadAllocatedMemorySupported()) {
+            throw new IllegalStateException("No thread allocation counter");
+        }
+        meter.setThreadAllocatedMemoryEnabled(true);
+        int passes = 500_000;
+        warmupChecksum = scan(order, 200_000);
+        long before = meter.getCurrentThreadAllocatedBytes();
+        long checksum = scan(order, passes);
+        long heapBytes = meter.getCurrentThreadAllocatedBytes() - before;
+        System.out.println("Checksum per pass: " + checksum / passes);
+        System.out.println("Measured Java heap bytes: " + heapBytes);
+    }
+}</code></pre>
+          <p>On the same test JVM, this direct-buffer scan produced the expected checksum and <strong>0 measured Java heap bytes</strong> across 2,500,000 warmed reads.</p>
+        </details>
+      </section>
+
+      <footer><a href="../"><span aria-hidden="true">←</span> Back to the low-latency Java roadmap</a></footer>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const rate = document.querySelector("#order-rate");
+      const perOrder = document.querySelector("#bytes-per-order");
+      const rateLabel = document.querySelector("#rate-label");
+      const bytesLabel = document.querySelector("#bytes-label");
+      const result = document.querySelector("#budget-result");
+      const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+      function renderBudget() {
+        const orders = rate.valueAsNumber;
+        const bytes = perOrder.valueAsNumber;
+        const ordersText = number.format(orders);
+        const mb = number.format(orders * bytes / 1_000_000);
+        rateLabel.textContent = ordersText;
+        bytesLabel.textContent = bytes;
+        rate.setAttribute("aria-valuetext", `${ordersText} orders per second`);
+        perOrder.setAttribute("aria-valuetext", `${bytes} bytes per order`);
+        result.textContent = `${ordersText} orders/s × ${bytes} B/order = ${mb} MB/s`;
+      }
+
+      rate.addEventListener("input", renderBudget);
+      perOrder.addEventListener("input", renderBudget);
+      document.querySelector("#budget-reset").addEventListener("click", () => {
+        rate.value = rate.defaultValue;
+        perOrder.value = perOrder.defaultValue;
+        renderBudget();
+      });
+      renderBudget();
+      document.querySelector("#budget-controls").hidden = false;
+    })();
+
+    (() => {
+      const byteCells = [...document.querySelectorAll(".ribbon .bytes code")];
+      const bytes = Uint8Array.from(byteCells, cell => Number.parseInt(cell.textContent, 16));
+      const slots = [...document.querySelectorAll(".ribbon .slot")];
+      const orderBytes = 12;
+
+      class OrderFlyweight {
+        constructor(bytes) {
+          this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          this.base = 0;
+        }
+
+        moveTo(index) { this.base = index * orderBytes; }
+        orderId() { return this.view.getInt32(this.base, true); }
+        priceTicks() { return this.view.getInt32(this.base + 4, true); }
+        qty() { return this.view.getInt32(this.base + 8, true); }
+      }
+
+      const order = new OrderFlyweight(bytes);
+      const slider = document.querySelector("#cursor");
+      const field = document.querySelector("#field");
+      const trace = document.querySelector("#trace");
+      const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+      const ticksFormat = new Intl.NumberFormat("en-US");
+      const id = document.querySelector("#order-id");
+      const price = document.querySelector("#order-price");
+      const qty = document.querySelector("#order-qty");
+      const idOffset = document.querySelector("#id-offset");
+      const priceOffset = document.querySelector("#price-offset");
+      const qtyOffset = document.querySelector("#qty-offset");
+      let previousTrace = [];
+
+      function render() {
+        const number = slider.valueAsNumber;
+        order.moveTo(number - 1);
+        const base = order.base;
+        const orderId = order.orderId();
+        const ticks = order.priceTicks();
+        const quantity = order.qty();
+        const priceText = dollars.format(ticks / 100);
+        const tickText = ticksFormat.format(ticks);
+
+        for (const [index, slot] of slots.entries()) {
+          if (index === number - 1) {
+            slot.setAttribute("aria-current", "true");
+          } else {
+            slot.removeAttribute("aria-current");
+          }
+        }
+        slider.setAttribute("aria-valuetext", `Order ${number} of ${slider.max}, byte offset ${base}`);
+        id.textContent = orderId;
+        price.textContent = priceText;
+        qty.textContent = quantity;
+        idOffset.textContent = `Bytes ${base}–${base + 3}`;
+        priceOffset.textContent = `${tickText} ticks · bytes ${base + 4}–${base + 7}`;
+        qtyOffset.textContent = `Bytes ${base + 8}–${base + 11}`;
+
+        const offset = Number(field.value);
+        const start = base + offset;
+        const label = field.selectedOptions[0].textContent;
+        const values = [String(orderId), `${tickText} ticks (${priceText})`, String(quantity)];
+        for (const cell of previousTrace) cell.classList.remove("traced-byte");
+        previousTrace = byteCells.slice(start, start + 4);
+        for (const cell of previousTrace) cell.classList.add("traced-byte");
+        const hex = previousTrace.map(cell => cell.textContent);
+        const encoded = hex.slice().reverse().join("");
+        trace.textContent = `Order ${number} at byte ${base}. ${label} starts at ${base} + ${offset} = byte ${start}. Underlined bytes ${start}–${start + 3} are ${hex.join(" ")}, which read as 0x${encoded} in little-endian order, or ${values[field.selectedIndex]}.`;
+      }
+
+      slider.addEventListener("input", render);
+      field.addEventListener("change", render);
+      document.querySelector("#reset").addEventListener("click", () => {
+        slider.value = slider.defaultValue;
+        field.value = "4";
+        render();
+      });
+      render();
+      document.querySelector("#cursor-controls").hidden = false;
+      document.querySelector("#trace-controls").hidden = false;
+    })();
+  </script>
+</body>
+</html>

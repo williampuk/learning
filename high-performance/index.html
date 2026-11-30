@@ -167,7 +167,7 @@
             </article>
             <article>
               <p class="weeks">Weeks 8–10</p>
-              <h4>Garbage collection, allocation, and off-heap memory</h4>
+              <h4><a href="./gc-zero-allocation/">Garbage Collection, Zero-Allocation Java &amp; Off-Heap Memory</a></h4>
               <p>Measure bytes per order before and after reusing a buffer or a flyweight view over bytes, such as an Agrona buffer. Explore explicit off-heap lifetimes with the Foreign Function &amp; Memory API. Compare your normal collector with Generational ZGC under the same load.</p>
               <p><strong>Done when</strong> allocation profiling supports your result. Cross-check with a fixed workload and heap limit using <code>-XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC</code>. Epsilon never reclaims memory, so finishing shows that the run fit in the heap. With a reclaiming collector, allocation elsewhere in the JVM can still trigger a collection.</p>
               <p><a href="../java-gc/">Java Garbage Collection</a> · <a href="../java-gc/04-zgc.html">Generational ZGC</a></p>
