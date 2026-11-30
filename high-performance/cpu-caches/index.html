@@ -1,693 +1,1702 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101916">
-  <meta name="description" content="Trace CPU cache hits, false sharing, Java data layouts, and branch prediction in interactive labs.">
+  <meta name="theme-color" content="#0e1714">
+  <meta name="description" content="Trace CPU cache hits, 64-byte cache lines, false sharing, Java data layouts, and branch prediction in interactive labs.">
   <title>CPU Caches, Cache Lines, False Sharing &amp; Branch Prediction</title>
   <style>
     :root {
       color-scheme: dark;
       --canvas: #0e1714;
-      --surface: #16231e;
-      --inset: #101b17;
-      --raised: #203129;
+      --surface: #15221d;
+      --inset: #0f1a16;
+      --raised: #1e2f28;
       --ink: #eef5ee;
-      --muted: #afc2b6;
-      --rule: #344b40;
-      --control: #668476;
+      --ink-soft: #cfded3;
+      --muted: #9eb5a7;
+      --rule: #2e443a;
+      --rule-strong: #4b695b;
       --accent: #def79a;
-      --on-accent: #172315;
+      --on-accent: #132215;
       --focus: #94dbff;
-      --green: #203c2b;
-      --green-ink: #bceaa9;
-      --green-rule: #547b5e;
-      --red: #462925;
-      --red-ink: #ffc1b3;
-      --red-rule: #a8685d;
-      --blue: #1e3643;
-      --blue-ink: #b2dceb;
-      --blue-rule: #5b8798;
-      --payload: #9bc981;
-      --overhead: #81a8b8;
-      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      --green-bg: #1e3a29;
+      --green-border: #558460;
+      --green-ink: #c1f0ad;
+      --red-bg: #442521;
+      --red-border: #ad6659;
+      --red-ink: #ffc4b6;
+      --blue-bg: #1c3441;
+      --blue-border: #5a899c;
+      --blue-ink: #b5e0f0;
+      --amber-bg: #2b2414;
+      --amber-border: #8d6e2a;
+      --amber-ink: #f6dc9b;
+      --payload: #8cc473;
+      --overhead: #7ca7b8;
+      --code-bg: #0a120f;
+      --code-ink: #e7f2ea;
+      --hero-bg: radial-gradient(ellipse at 78% 10%, #213d2e 0%, #0e1714 68%);
+      --nav-bg: rgba(21, 34, 29, .94);
+      --shadow-sm: 0 2px 6px rgba(0, 0, 0, .22);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, .32);
+      --radius-sm: .4rem;
+      --radius-md: .75rem;
+      --radius-lg: 1rem;
+      --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --canvas: #f6f5ee;
+      --surface: #fffef9;
+      --inset: #f0efe6;
+      --raised: #e6e8dd;
+      --ink: #142c26;
+      --ink-soft: #2e4740;
+      --muted: #51665d;
+      --rule: #d3dbce;
+      --rule-strong: #aab9a8;
+      --accent: #122c26;
+      --on-accent: #fffef9;
+      --focus: #2563eb;
+      --green-bg: #dff0d0;
+      --green-border: #7ca864;
+      --green-ink: #1f4d20;
+      --red-bg: #fae0d8;
+      --red-border: #d48370;
+      --red-ink: #8e2c1b;
+      --blue-bg: #dcecf2;
+      --blue-border: #6f9cae;
+      --blue-ink: #1d4b5e;
+      --amber-bg: #fcf1d4;
+      --amber-border: #d6b25e;
+      --amber-ink: #473207;
+      --payload: #76a359;
+      --overhead: #9ec0cc;
+      --code-bg: #132520;
+      --code-ink: #ebf4ed;
+      --hero-bg: radial-gradient(circle at 82% 20%, #1d433a 0%, #122c26 58%, #0d211c 100%);
+      --nav-bg: rgba(255, 254, 249, .94);
+      --shadow-sm: 0 1px 3px rgba(18, 44, 38, .06);
+      --shadow-md: 0 8px 22px rgba(18, 44, 38, .08);
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
-    a { color: inherit; text-underline-offset: .2em; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 400 1rem/1.65 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-underline-offset: .22em; }
+    html[data-theme="light"] a { color: #1b4a3e; }
+    a:hover { opacity: .88; }
     :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
     ::selection { background: var(--accent); color: var(--on-accent); }
     button, input { font: inherit; }
     button { cursor: pointer; }
-    button:disabled { cursor: default; opacity: .54; }
-    h1, h2, h3, p, figure, dl { margin: 0; }
-    h2, h3 { line-height: 1.12; letter-spacing: -.03em; }
-    code { font: .91em var(--mono); overflow-wrap: anywhere; }
-    .wrap { width: min(100% - 3rem, 73rem); margin-inline: auto; }
-    .skip { position: fixed; z-index: 10; top: .5rem; left: .5rem; padding: .6rem 1rem; background: var(--accent); color: var(--on-accent); transform: translateY(-150%); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    h1, h2, h3, h4, p, figure, dl, ul, ol { margin: 0; }
+    h2, h3, h4 { line-height: 1.18; letter-spacing: -.025em; color: var(--ink); }
+    code {
+      font: 500 .88em/1.4 var(--mono);
+      background: var(--raised);
+      padding: .12em .35em;
+      border-radius: .25rem;
+      overflow-wrap: anywhere;
+    }
+    pre code { background: none; padding: 0; font-size: .83rem; line-height: 1.55; }
+
+    .wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
+    .skip {
+      position: fixed; z-index: 30; top: .5rem; left: .5rem;
+      padding: .6rem 1rem; background: var(--accent); color: var(--on-accent);
+      border-radius: var(--radius-sm); font-weight: 700; transform: translateY(-160%);
+    }
     .skip:focus { transform: none; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+
+    /* Top bar */
     .site-bar { background: var(--surface); border-bottom: 1px solid var(--rule); }
-    .site-bar nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .85rem; min-height: 3.65rem; padding-block: .4rem; font-size: .83rem; }
-    .brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 800; text-decoration: none; }
-    .brand-icon { width: 1.05rem; height: 1.05rem; border: 1px solid var(--accent); display: grid; place-items: center; transform: rotate(-8deg); }
-    .brand-icon::after { content: ""; width: .48rem; height: .48rem; background: var(--accent); }
-    .crumb, .muted { color: var(--muted); }
-    .hero { background: radial-gradient(ellipse at 78% 0%, #243c2b, transparent 72%), var(--canvas); color: var(--ink); }
-    .hero-inner { display: grid; grid-template-columns: 1.28fr 1fr; gap: clamp(2rem, 5vw, 5rem); align-items: center; padding-block: clamp(3rem, 6.2vw, 6rem); }
-    .eyebrow, .label { font: 700 .72rem/1.35 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
-    .hero .eyebrow { color: var(--accent); margin-bottom: 1.15rem; }
-    h1 { max-width: 13ch; font-size: clamp(2.65rem, 5.45vw, 5.25rem); line-height: .99; letter-spacing: -.065em; }
-    h1 span { display: block; color: var(--accent); }
-    .hero .lead { margin-top: 1.35rem; max-width: 48ch; font-size: clamp(1rem, 1.6vw, 1.18rem); }
-    .hero .prereq { color: var(--muted); margin-top: .75rem; font-size: .86rem; }
-    .hero-cta { background: var(--accent); color: var(--on-accent); display: inline-flex; gap: .8rem; align-items: center; margin-top: 1.45rem; padding: .62rem .95rem; font-weight: 780; font-size: .9rem; border-radius: .35rem; text-decoration: none; }
-    .hero-cta:hover { background: var(--ink); }
-    .chip { background-color: var(--canvas); background-image: linear-gradient(#21312a 1px, transparent 1px), linear-gradient(90deg, #21312a 1px, transparent 1px); background-size: 23px 23px; padding: clamp(.85rem, 2.2vw, 1.6rem); border: 1px solid var(--control); border-radius: .85rem; }
-    .chip .label { color: var(--muted); margin-bottom: .85rem; }
-    .chip-cores, .chip-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; text-align: center; }
-    .chip-core { padding: .6rem; border: 1px solid var(--control); border-radius: .4rem; background: var(--surface); }
-    .chip-core > strong { display: block; font: 700 .77rem/1.4 var(--mono); margin-bottom: .4rem; }
-    .chip-layer { padding: .32rem .35rem; border: 1px solid var(--rule); border-radius: .22rem; font: 750 clamp(.67rem, 1.2vw, .88rem)/1.4 var(--mono); }
-    .chip-layer + .chip-layer { margin-top: .28rem; }
-    .chip-l1 { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-    .chip-l2 { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
-    .chip-l3 { background: var(--blue); color: var(--blue-ink); border-color: var(--blue-rule); }
-    .chip-ram { background: var(--raised); }
-    .chip-links span, .chip-ram-link { height: .85rem; width: 1px; background: var(--control); margin-inline: auto; }
-    .chip-shared { text-align: center; }
-    .chip figcaption { color: var(--muted); margin-top: .85rem; font-size: .81rem; }
-    .section-nav { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--rule); }
-    .section-nav .wrap { display: flex; gap: .25rem .4rem; align-items: center; flex-wrap: wrap; padding-block: .45rem; }
-    .section-nav a { padding: .35rem .6rem; font-weight: 700; font-size: .82rem; text-decoration: none; border-radius: .25rem; }
-    .section-nav a:first-child { margin-left: -.6rem; }
-    .section-nav a:hover { background: var(--raised); color: var(--accent); text-decoration: underline; }
-    .lesson { padding-block: clamp(2.7rem, 6.4vw, 5rem); border-bottom: 1px solid var(--rule); scroll-margin-top: 4.5rem; }
-    .section-head { display: grid; grid-template-columns: 1fr 1.03fr; gap: 1rem 2.6rem; align-items: end; margin-bottom: 1.45rem; }
-    .section-head .eyebrow { color: var(--green-ink); margin-bottom: .5rem; }
-    h2 { font-size: clamp(1.95rem, 4.3vw, 3.45rem); }
-    h3 { font-size: 1.24rem; }
-    .section-head > p { max-width: 67ch; color: var(--muted); }
-    .section-head strong { color: var(--ink); }
-    .foundation { display: grid; grid-template-columns: 1fr 1.03fr; gap: 1rem; align-items: stretch; }
-    .card, .lab { border: 1px solid var(--rule); border-radius: .8rem; background: var(--surface); }
-    .card { padding: clamp(1rem, 2.6vw, 1.6rem); }
-    .card h3 { margin-bottom: .65rem; }
-    .levels { display: grid; gap: .5rem; font-size: .91rem; }
-    .levels div { display: grid; grid-template-columns: 3rem 1fr; align-items: baseline; gap: .6rem; }
-    .levels dt { font: 750 .8rem/1.3 var(--mono); }
-    .levels dd, .stats dd { margin: 0; }
-    .line-card > p { font-size: .92rem; margin-top: .7rem; }
-    .byte-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .2rem; }
-    .byte-row span { display: grid; min-height: 2.45rem; place-items: center; border: 1px solid var(--green-rule); border-radius: .22rem; background: var(--green); color: var(--green-ink); font: 750 .73rem/1 var(--mono); }
-    .line-card .byte-row span:first-child { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-    .lookup { margin-top: 1rem; }
-    .lookup-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; padding: 0; margin: 0; list-style: none; }
-    .lookup-level { display: grid; gap: .3rem; align-content: start; min-width: 0; padding: .65rem; border: 1px solid var(--rule); border-radius: .35rem; background: var(--inset); }
-    .lookup-level b { font: 750 .9rem/1.4 var(--mono); }
-    .lookup-level small { color: var(--muted); overflow-wrap: anywhere; }
-    .lookup-state { justify-self: start; background: var(--raised); border-radius: .2rem; padding: .12rem .35rem; color: var(--muted); font-size: .76rem; font-weight: 700; }
-    .lookup-level[data-result="miss"] .lookup-state { background: var(--red); color: var(--red-ink); }
-    .lookup-level[data-result="served"] { border-color: var(--green-rule); }
-    .lookup-level[data-result="served"] .lookup-state { background: var(--green); color: var(--green-ink); }
-    .lookup .readout { min-height: 0; }
-    .lab { overflow: hidden; }
-    .lab-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .85rem 1.2rem; align-items: end; padding: clamp(.85rem, 2.6vw, 1.4rem); border-bottom: 1px solid var(--rule); }
-    .lab-head h3 { margin-bottom: .25rem; }
+    .site-bar-inner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .4rem 1rem; min-height: 3.4rem; padding-block: .4rem; font-size: .84rem;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: .55rem;
+      font-weight: 800; color: var(--ink); text-decoration: none;
+    }
+    .brand-icon {
+      width: 1.05rem; height: 1.05rem; border: 1.5px solid var(--accent);
+      display: grid; place-items: center; transform: rotate(-8deg); border-radius: 2px;
+    }
+    .brand-icon::after { content: ""; width: .46rem; height: .46rem; background: var(--accent); }
+    .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: var(--muted); }
+    .top-tools { display: flex; align-items: center; gap: .5rem; }
+    .pill-tag {
+      font: 700 .7rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+      background: var(--inset); color: var(--muted);
+      border: 1px solid var(--rule); padding: .26rem .58rem; border-radius: 999px;
+    }
+    .theme-btn {
+      font: 700 .75rem/1.2 var(--mono);
+      background: var(--inset); color: var(--ink);
+      border: 1px solid var(--rule-strong); padding: .3rem .65rem; border-radius: 999px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .theme-btn:hover { border-color: var(--accent); }
+
+    /* Hero (always deep forest backdrop for strong visual anchor) */
+    .hero { background: var(--hero-bg); color: #eef5ee; border-bottom: 1px solid var(--rule); }
+    .hero-inner {
+      display: grid; grid-template-columns: 1.25fr 1fr;
+      gap: clamp(2rem, 5vw, 4.5rem); align-items: center;
+      padding-block: clamp(2.8rem, 5.8vw, 5rem);
+    }
+    .eyebrow, .label {
+      font: 700 .72rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+    }
+    .hero .eyebrow { color: #def79a; margin-bottom: .9rem; }
+    h1 {
+      font-size: clamp(2.25rem, 4.7vw, 4rem);
+      line-height: 1.04; letter-spacing: -.045em; max-width: 15ch; color: #f4faf4;
+    }
+    h1 span { color: #def79a; display: block; }
+    .hero .lead {
+      color: #dce9df; margin-top: 1.15rem; max-width: 52ch;
+      font-size: clamp(1rem, 1.5vw, 1.14rem); line-height: 1.6;
+    }
+    .hero-goals {
+      display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.15rem; padding: 0; list-style: none;
+    }
+    .hero-goals li {
+      font-size: .8rem; font-weight: 600; color: #d8e7dc;
+      background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16);
+      padding: .28rem .65rem; border-radius: 999px;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-top: 1.5rem; }
+    .hero-cta {
+      background: #def79a; color: #122415;
+      display: inline-flex; gap: .55rem; align-items: center;
+      padding: .68rem 1.1rem; font-weight: 800; font-size: .92rem;
+      border-radius: var(--radius-sm); text-decoration: none;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .hero-cta:hover { background: #ffffff; color: #122415; transform: translateY(-1px); opacity: 1; }
+    .hero .prereq { color: #b7cbbd; font-size: .84rem; }
+
+    /* Hero Chip Diagram */
+    .chip {
+      background-color: #0b1411;
+      background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+      background-size: 22px 22px;
+      padding: clamp(1rem, 2.2vw, 1.5rem);
+      border: 1px solid #49665b; border-radius: var(--radius-lg);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, .32);
+    }
+    .chip .label { color: #c7d8ca; margin-bottom: .8rem; }
+    .chip-cores, .chip-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; text-align: center; }
+    .chip-core {
+      padding: .65rem; border: 1px solid #597669; border-radius: .5rem;
+      background: rgba(22, 39, 33, .92);
+    }
+    .chip-core > strong { display: block; font: 700 .78rem/1.3 var(--mono); margin-bottom: .45rem; color: #f2f7f3; }
+    .chip-layer {
+      display: flex; align-items: center; justify-content: space-between; gap: .3rem;
+      padding: .36rem .55rem; border-radius: .3rem;
+      font: 700 .75rem/1.3 var(--mono);
+    }
+    .chip-layer small { font-weight: 600; opacity: .84; font-size: .67rem; }
+    .chip-layer + .chip-layer { margin-top: .32rem; }
+    .chip-l1 { background: #def79a; color: #132215; }
+    .chip-l2 { background: #264833; color: #c7f0b4; border: 1px solid #547e5e; }
+    .chip-l3 { background: #1e3a47; color: #bce2f2; border: 1px solid #548194; }
+    .chip-ram { background: #24332d; color: #e7efe9; border: 1px solid #486157; }
+    .chip-links span, .chip-ram-link { height: .75rem; width: 2px; background: #6b887b; margin-inline: auto; display: block; }
+    .chip figcaption { color: #b5cabd; margin-top: .85rem; font-size: .8rem; line-height: 1.45; }
+
+    /* Sticky Section Nav */
+    .section-nav {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--nav-bg);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--rule);
+    }
+    .section-nav .wrap {
+      display: flex; gap: .35rem; align-items: center; overflow-x: auto;
+      padding-block: .5rem; scrollbar-width: none;
+    }
+    .section-nav .wrap::-webkit-scrollbar { display: none; }
+    .section-nav a {
+      flex: 0 0 auto;
+      display: inline-flex; align-items: center; gap: .38rem;
+      padding: .38rem .72rem; font-weight: 700; font-size: .82rem;
+      color: var(--muted); text-decoration: none; border-radius: 999px;
+      border: 1px solid transparent; transition: background .15s ease, color .15s ease;
+    }
+    .section-nav a:hover { background: var(--raised); color: var(--ink); opacity: 1; }
+    .section-nav a[aria-current="true"] { background: var(--accent); color: var(--on-accent); }
+    .nav-num {
+      display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem;
+      border-radius: 50%; background: var(--raised); color: var(--ink);
+      font: 700 .7rem/1 var(--mono);
+    }
+    .section-nav a[aria-current="true"] .nav-num { background: rgba(0, 0, 0, .18); color: var(--on-accent); }
+
+    /* Lesson Sections */
+    .lesson {
+      padding-block: clamp(2.6rem, 5.5vw, 4.4rem);
+      border-bottom: 1px solid var(--rule);
+      scroll-margin-top: 3.8rem;
+    }
+    .section-intro { max-width: 52rem; margin-bottom: 1.5rem; }
+    .section-intro .eyebrow { color: var(--green-ink); margin-bottom: .45rem; }
+    h2 { font-size: clamp(1.75rem, 3.6vw, 2.55rem); margin-bottom: .7rem; }
+    .section-intro > p { font-size: 1.02rem; color: var(--ink-soft); max-width: 68ch; }
+
+    /* Mental Model Callout */
+    .mental-model {
+      display: flex; gap: .85rem; align-items: flex-start;
+      margin-top: 1.05rem; padding: .9rem 1.1rem;
+      background: var(--amber-bg); border: 1px solid var(--amber-border);
+      border-left: 4px solid #c9972e; border-radius: var(--radius-md);
+      font-size: .93rem; color: var(--amber-ink);
+    }
+    .mental-model strong { color: var(--ink); }
+    html[data-theme="dark"] .mental-model strong { color: #fff6db; }
+    .mm-badge {
+      flex: 0 0 auto; font: 700 .68rem/1.2 var(--mono); text-transform: uppercase;
+      letter-spacing: .08em; background: rgba(201, 151, 46, .18); color: var(--amber-ink);
+      border: 1px solid var(--amber-border); padding: .22rem .5rem; border-radius: .25rem;
+      margin-top: .12rem;
+    }
+
+    /* Cards & Labs */
+    .card, .lab {
+      border: 1px solid var(--rule); border-radius: var(--radius-lg);
+      background: var(--surface); box-shadow: var(--shadow-sm);
+    }
+    .card { padding: clamp(1.1rem, 2.5vw, 1.55rem); }
+    .card h3 { font-size: 1.16rem; margin-bottom: .45rem; }
+    .card-sub { color: var(--muted); font-size: .89rem; margin-bottom: 1rem; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1.18fr; gap: 1.1rem; align-items: stretch; }
+
+    /* Section 1: Latency Scale */
+    .latency-list { display: grid; gap: .85rem; }
+    .latency-item { display: grid; gap: .28rem; }
+    .latency-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+      gap: .3rem; font-size: .88rem;
+    }
+    .latency-top strong { font: 700 .85rem/1.2 var(--mono); color: var(--ink); }
+    .latency-top span { font-size: .8rem; color: var(--muted); font-family: var(--mono); }
+    .latency-track {
+      height: .6rem; background: var(--inset); border-radius: 999px; overflow: hidden;
+      border: 1px solid var(--rule);
+    }
+    .latency-fill { height: 100%; border-radius: 999px; }
+    .latency-analogy { font-size: .83rem; color: var(--ink-soft); }
+
+    /* Section 1: Interactive 64-Byte Cache Line Explorer */
+    .explorer-lines { display: grid; gap: .8rem; margin-top: .7rem; }
+    .cache-line-group {
+      padding: .7rem; border-radius: var(--radius-md);
+      background: var(--inset); border: 1.5px solid var(--rule);
+      transition: border-color .2s ease, background .2s ease;
+    }
+    .cache-line-group[data-cached="true"] {
+      background: var(--green-bg); border-color: var(--green-border);
+    }
+    .cl-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: .3rem; margin-bottom: .45rem; font-size: .8rem;
+    }
+    .cl-header strong { font: 700 .76rem/1.2 var(--mono); }
+    .cl-badge {
+      font: 700 .68rem/1.2 var(--mono); padding: .16rem .45rem; border-radius: 999px;
+      background: var(--raised); color: var(--muted); border: 1px solid var(--rule);
+    }
+    .cache-line-group[data-cached="true"] .cl-badge {
+      background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+    }
+    .byte-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .26rem; }
+    .byte-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 2.95rem; padding: .22rem .12rem;
+      border: 1.5px solid var(--rule-strong); border-radius: .34rem;
+      background: var(--surface); color: var(--ink);
+      font: 700 .71rem/1.2 var(--mono); transition: all .15s ease;
+    }
+    .byte-btn small { font: 500 .6rem/1.1 var(--mono); color: var(--muted); margin-top: .12rem; }
+    .byte-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .byte-btn[data-state="cached"] { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+    .byte-btn[data-state="hit"] { background: var(--green-bg); border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--green-ink); }
+    .byte-btn[data-state="miss"] { background: var(--red-bg); border-color: var(--red-border); box-shadow: inset 0 0 0 1.5px var(--red-ink); color: var(--red-ink); }
+
+    .explorer-msg {
+      margin-top: .75rem; padding: .65rem .8rem; border-radius: var(--radius-sm);
+      background: var(--inset); border: 1px solid var(--rule); font-size: .87rem; min-height: 3.1em;
+    }
+    .explorer-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .6rem; margin-top: .75rem; padding-top: .7rem; border-top: 1px solid var(--rule);
+    }
+
+    /* Section 1B: L1 -> L2 -> L3 -> RAM Lookup Simulator */
+    .lookup-lab { margin-top: 1.15rem; }
+    .lookup-levels {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .55rem; padding: 0; margin: 0; list-style: none;
+    }
+    .lookup-level {
+      display: grid; gap: .35rem; align-content: start; min-width: 0;
+      padding: .8rem; border: 1.5px solid var(--rule); border-radius: var(--radius-md);
+      background: var(--inset); transition: border-color .2s ease, background .2s ease;
+    }
+    .lookup-level-head { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
+    .lookup-level b { font: 800 .92rem/1.3 var(--mono); }
+    .lookup-level .tier-ns { font: 600 .72rem/1.2 var(--mono); color: var(--muted); }
+    .lookup-level small { color: var(--ink-soft); font: 600 .8rem/1.35 var(--mono); }
+    .lookup-state {
+      justify-self: start; background: var(--raised); border-radius: 999px;
+      padding: .16rem .5rem; color: var(--muted); font: 700 .72rem/1.2 var(--mono);
+    }
+    .lookup-level[data-result="miss"] { border-color: var(--red-border); background: rgba(68, 37, 33, .45); }
+    html[data-theme="light"] .lookup-level[data-result="miss"] { background: #fdf3f0; }
+    .lookup-level[data-result="miss"] .lookup-state { background: var(--red-bg); color: var(--red-ink); }
+    .lookup-level[data-result="served"] { border-color: var(--green-border); background: var(--green-bg); }
+    .lookup-level[data-result="served"] .lookup-state { background: var(--accent); color: var(--on-accent); }
+
+    /* Lab Shell */
+    .lab { overflow: hidden; box-shadow: var(--shadow-md); }
+    .lab-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: .9rem 1.2rem; padding: clamp(1rem, 2.4vw, 1.35rem) clamp(1rem, 2.5vw, 1.5rem);
+      background: var(--inset); border-bottom: 1px solid var(--rule);
+    }
+    .lab-head h3 { font-size: 1.16rem; margin-bottom: .2rem; }
     .lab-head > div > p { color: var(--muted); font-size: .88rem; }
-    .lab-body { padding: clamp(.85rem, 2.6vw, 1.4rem); }
-    .seg { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
-    .seg legend { margin-bottom: .3rem; padding: 0; color: var(--muted); }
+    .lab-body { padding: clamp(1rem, 2.5vw, 1.5rem); }
+
+    /* Controls & Segmented Radios */
+    .seg {
+      border: 0; margin: 0; padding: 0; min-inline-size: 0;
+      display: flex; flex-wrap: wrap; gap: .35rem;
+    }
+    .seg legend { margin-bottom: .3rem; padding: 0; color: var(--muted); width: 100%; }
     .seg label { position: relative; display: inline-flex; cursor: pointer; }
     .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .seg span, button { border: 1px solid var(--control); border-radius: .35rem; background: var(--inset); color: var(--ink); padding: .45rem .68rem; min-height: 2.5rem; font-size: .84rem; font-weight: 700; }
-    .seg span { display: inline-flex; align-items: center; }
-    .seg input:checked + span, button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-    .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 3px; }
-    .seg span:hover, button:not(:disabled):hover { border-color: var(--accent); }
-    button.primary:not(:disabled):hover { background: var(--ink); }
-    .controls { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
-    .controls label { display: flex; align-items: center; gap: .4rem; font-size: .84rem; font-weight: 680; min-height: 2.5rem; }
-    input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
-    .stats { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .75rem; }
-    .stats > div { padding: .6rem .65rem; border-radius: .35rem; border: 1px solid var(--rule); background: var(--inset); min-width: 0; }
-    .stats dt { font-size: .77rem; line-height: 1.25; color: var(--muted); }
-    .stats dd { margin-top: .22rem; font: 750 clamp(1.12rem, 2.8vw, 1.65rem)/1.05 var(--mono); letter-spacing: -.05em; }
-    .stats dd small { font: 600 .69rem/1.2 system-ui, sans-serif; color: var(--muted); letter-spacing: 0; }
-    .readout { margin-top: .7rem; color: var(--ink); font-size: .89rem; min-height: 2.8em; }
-    .lab-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; margin-top: .65rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
-    .legend { display: flex; flex-wrap: wrap; gap: .3rem .85rem; color: var(--muted); font-size: .75rem; }
-    .legend span { display: inline-flex; align-items: center; gap: .3rem; }
-    .swatch { display: inline-block; width: .75rem; height: .75rem; border: 1px solid var(--control); border-radius: .16rem; background: var(--raised); }
-    .swatch.green { background: var(--green); border-color: var(--green-rule); }
-    .swatch.blue { background: var(--blue); border-color: var(--blue-rule); }
-    .swatch.red { background: var(--red); border-color: var(--red-rule); }
-    .bar .payload, .swatch.payload { background: var(--payload); }
-    .bar .overhead, .swatch.overhead { background: var(--overhead); }
-    .after { margin-top: 1rem; }
-    details { border: 1px solid var(--rule); border-radius: .45rem; background: var(--surface); }
-    details + details { margin-top: .5rem; }
-    summary { cursor: pointer; padding: .75rem .95rem; font-weight: 730; }
-    details p { padding: 0 .95rem .85rem; max-width: 88ch; font-size: .9rem; }
-    details p + p { margin-top: -.3rem; }
-    details pre { margin: 0 .95rem .85rem; padding: .65rem .75rem; border-radius: .3rem; background: var(--inset); overflow: auto; }
-    details pre code { overflow-wrap: normal; font-size: .81rem; }
-    .noscript { margin: .7rem 0; padding: .7rem; background: var(--blue); border-radius: .35rem; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-    .sharing-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.4rem, .68fr) minmax(0, 1fr); gap: clamp(.25rem, 2vw, 1rem); align-items: center; }
-    .core { background: var(--inset); border: 1px solid var(--rule); border-radius: .55rem; padding: clamp(.42rem, 1.8vw, .95rem); min-width: 0; }
-    .core[data-writing="true"] { border-color: var(--green-rule); background: var(--green); }
-    .core-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .15rem .65rem; margin-bottom: .48rem; }
-    .core-title span { font-size: .73rem; color: var(--muted); }
-    .counter { border: 1px solid var(--rule); background: var(--surface); border-radius: .28rem; padding: .26rem .4rem; font: 700 clamp(.64rem, 1.9vw, .93rem)/1.45 var(--mono); overflow-wrap: anywhere; }
-    .core-rows { display: grid; gap: .23rem; margin-top: .5rem; }
-    .cache-state { display: flex; align-items: center; gap: .28rem; font: 700 .69rem/1.4 var(--mono); color: var(--muted); }
-    .cache-state b { padding: .15rem .3rem; border-radius: .2rem; background: var(--raised); color: var(--ink); }
-    .cache-state[data-state="M"] b { background: var(--green); color: var(--green-ink); }
-    .cache-state[data-invalidated="true"] b { background: var(--red); color: var(--red-ink); }
-    .bus { text-align: center; color: var(--muted); font: 700 clamp(.52rem, 1.3vw, .73rem)/1.25 var(--mono); overflow-wrap: anywhere; }
-    .bus-track { position: relative; height: 2px; background: var(--control); margin: .65rem .15rem; }
-    .bus-packet { display: none; position: absolute; top: 50%; width: 1.45rem; transform: translate(-50%, -50%); background: var(--accent); color: var(--on-accent); border-radius: .25rem; font: 800 1rem/1.15 system-ui, sans-serif; }
-    .bus[data-dir="right"] .bus-packet, .bus[data-dir="left"] .bus-packet { display: block; }
-    .bus[data-dir="right"] .bus-packet { left: 85%; }
-    .bus[data-dir="left"] .bus-packet { left: 15%; }
-    .fly-right { animation: fly-right .42s ease-out; }
-    .fly-left { animation: fly-left .42s ease-out; }
-    @keyframes fly-right { from { left: 5%; } to { left: 85%; } }
-    @keyframes fly-left { from { left: 95%; } to { left: 15%; } }
-    .sharing-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-top: .75rem; }
-    .sharing-map[data-padded="false"] .layout-line:first-child { grid-column: 1 / -1; }
-    .layout-line { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .18rem; }
-    .layout-line span { min-height: 1.45rem; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: .18rem; background: var(--inset); font: 700 clamp(.53rem, 1.4vw, .72rem)/1 var(--mono); }
-    .layout-line span.bid { background: var(--green); color: var(--green-ink); }
-    .layout-line span.ask { background: var(--blue); color: var(--blue-ink); }
-    .layout-caption { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); }
-    .memory-controls { margin-bottom: .75rem; }
-    .memory-stage { display: grid; grid-template-columns: 1.3fr .8fr; align-items: start; gap: clamp(.9rem, 2.5vw, 1.6rem); }
-    .ram { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .28rem; margin: .5rem 0 0; padding: 0; list-style: none; }
-    .ram li { border: 1px solid var(--rule); border-radius: .23rem; background: var(--inset); padding: .27rem .18rem; min-height: 3.25rem; text-align: center; color: var(--muted); font: 650 .62rem/1.25 var(--mono); }
-    .ram li[data-kind="hit"] { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
-    .ram li[data-kind="miss"] { background: var(--red); color: var(--red-ink); border-color: var(--red-rule); }
-    .ram li[data-kind="ahead"] { background: var(--blue); color: var(--blue-ink); border-style: dashed; border-color: var(--blue-rule); }
-    .ram li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
-    .ram li.arrive { animation: arrive .35s ease-out; }
-    @keyframes arrive { from { transform: scale(.91); } to { transform: scale(1); } }
-    .ram li[data-used="false"] { color: var(--muted); border-style: dotted; }
-    .ram li b { display: block; font-size: clamp(.56rem, 1.15vw, .73rem); margin-top: .1rem; }
-    .ram-status { display: block; min-height: 1.25em; margin-top: .1rem; }
-    .ram + .legend { margin-top: .5rem; }
-    .memory-aside { padding: .8rem; border: 1px solid var(--rule); border-radius: .45rem; background: var(--inset); }
-    .memory-aside p { font-size: .85rem; }
-    .memory-aside .label { margin-bottom: .45rem; }
-    .memory-aside .readout { margin-top: .45rem; min-height: 4.3em; }
-    .probe-result { display: inline-block; margin-top: .6rem; padding: .15rem .4rem; border-radius: .22rem; font-weight: 750; }
-    .probe-result[data-kind="hit"] { background: var(--green); color: var(--green-ink); }
-    .probe-result[data-kind="miss"] { background: var(--red); color: var(--red-ink); }
-    .footprint { display: grid; gap: .6rem; }
-    .bar-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; font-size: .87rem; margin-bottom: .15rem; }
-    .bar-label strong { font: 750 .88rem/1.25 var(--mono); }
-    .bar { height: .8rem; display: flex; background: var(--inset); overflow: hidden; border: 1px solid var(--rule); border-radius: .25rem; }
-    .bar span { display: block; }
-    .layout-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: .9rem; }
-    .layout-model { min-width: 0; border: 1px solid var(--rule); border-radius: .45rem; padding: clamp(.65rem, 2vw, .95rem); background: var(--inset); }
-    .layout-model h4 { margin: 0 0 .5rem; font-size: .92rem; }
-    .layout-model .layout-note { margin-top: .4rem; }
-    .layout-model .row-label { margin-block: .4rem .15rem; }
-    .layout-model .byte-row span { min-height: 1.75rem; font-size: .63rem; background: var(--raised); color: var(--muted); border-color: var(--rule); }
-    .layout-model .reference-row span { background: var(--blue); color: var(--blue-ink); border-color: var(--blue-rule); }
-    .layout-model .byte-row .used { background: var(--green); color: var(--green-ink); border-color: var(--green-rule); }
-    .layout-model p { font-size: .77rem; color: var(--muted); }
-    .util { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; margin-top: .6rem; }
-    .util strong { font: 750 1.24rem/1.2 var(--mono); }
-    .util span { font-size: .77rem; }
-    .price-track { display: grid; grid-template-columns: repeat(16, minmax(0,1fr)); gap: .25rem; list-style: none; padding: 0; margin: .5rem 0 .7rem; }
-    .price-track li { text-align: center; border: 1px solid var(--rule); background: var(--inset); border-radius: .23rem; padding: .3rem .05rem; font: 700 .72rem/1.2 var(--mono); }
-    .price-track li span { display: block; font-size: .66rem; margin-top: .12rem; }
-    .price-track li[data-kind="hit"] { background: var(--green); color: var(--green-ink); }
-    .price-track li[data-kind="miss"] { background: var(--red); color: var(--red-ink); }
-    .price-track li[data-active="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
-    .pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; padding: 0; margin: 0; list-style: none; }
-    .pipeline li { border: 1px solid var(--rule); padding: .45rem .35rem; border-radius: .3rem; background: var(--inset); text-align: center; }
-    .pipeline b { display: block; font-size: .76rem; }
-    .pipeline span { display: block; font-size: .77rem; color: var(--muted); }
-    .pipeline[data-flush="true"] .speculative { background: var(--red); color: var(--red-ink); border-color: var(--red-rule); }
-    .pipeline[data-flush="true"] .speculative span { color: var(--red-ink); }
-    .flush { animation: flush .42s ease-out; }
-    @keyframes flush { 35% { transform: translateY(-.25rem); } }
-    .branch-stage .readout { min-height: 2.8em; }
-    .branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: .8rem; }
-    .branch-stage > .legend { margin-top: .5rem; }
-    .predictor { margin-top: .8rem; }
-    .predictor .label { color: var(--muted); margin-bottom: .3rem; }
-    .predictor .pipeline li[aria-current="true"] { background: var(--green); color: var(--green-ink); border-color: var(--accent); }
+    .seg span, .btn {
+      border: 1.5px solid var(--rule-strong); border-radius: var(--radius-sm);
+      background: var(--surface); color: var(--ink);
+      padding: .44rem .8rem; min-height: 2.4rem;
+      font-size: .84rem; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+      transition: background .14s ease, border-color .14s ease, transform .1s ease;
+    }
+    .seg input:checked + span, .btn.primary {
+      border-color: var(--accent); background: var(--accent); color: var(--on-accent);
+    }
+    .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .seg span:hover, .btn:not(:disabled):hover { border-color: var(--accent); }
+    .btn.primary:not(:disabled):hover { filter: brightness(1.06); }
+    .btn.keep { border-color: var(--green-border); background: var(--green-bg); color: var(--green-ink); }
+    .btn.keep:not(:disabled):hover { border-color: var(--accent); }
+    .btn.reject { border-color: var(--red-border); background: var(--red-bg); color: var(--red-ink); }
+    .btn.reject:not(:disabled):hover { border-color: var(--red-ink); }
+
+    .controls { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+    .check-label {
+      display: inline-flex; align-items: center; gap: .45rem;
+      font-size: .84rem; font-weight: 600; color: var(--ink-soft);
+      padding: .3rem .6rem; border-radius: var(--radius-sm);
+      background: var(--inset); border: 1px solid var(--rule); cursor: pointer;
+    }
+    input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; }
+
+    /* Inline Java Code Strip */
+    .code-strip {
+      background: var(--code-bg); color: var(--code-ink);
+      border-radius: var(--radius-md); padding: .85rem 1rem;
+      margin-bottom: 1.1rem; overflow-x: auto;
+      border: 1px solid #29443c;
+    }
+    .code-strip-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem;
+      margin-bottom: .45rem; font: 700 .7rem/1.2 var(--mono);
+      text-transform: uppercase; letter-spacing: .08em; color: #def79a;
+    }
+    .code-strip pre { margin: 0; }
+    .code-hl {
+      background: rgba(222, 247, 154, .15); color: #f6ffcf;
+      border-left: 2.5px solid #def79a; padding-left: .45rem; margin-left: -.45rem;
+      display: inline-block; width: calc(100% + .45rem);
+    }
+
+    /* Stats Grid */
+    .stats {
+      display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 1rem;
+    }
+    .stat-box {
+      padding: .75rem .85rem; border-radius: var(--radius-md);
+      border: 1px solid var(--rule); background: var(--inset); min-width: 0;
+    }
+    .stat-box dt { font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .stat-box dd {
+      margin-top: .22rem; font: 800 clamp(1.15rem, 2.5vw, 1.55rem)/1.1 var(--mono);
+      letter-spacing: -.04em; color: var(--ink);
+    }
+    .stat-box dd small {
+      font: 600 .72rem/1.2 var(--sans); color: var(--muted); letter-spacing: 0;
+    }
+    .meter-track {
+      height: .42rem; background: var(--raised); border-radius: 999px; overflow: hidden; margin-top: .45rem;
+    }
+    .meter-fill {
+      height: 100%; background: var(--payload); border-radius: 999px;
+      transition: width .25s ease, background .25s ease;
+    }
+    .meter-fill.bad { background: var(--red-border); }
+
+    /* Narrator / Readout */
+    .readout {
+      margin-top: .9rem; padding: .75rem .95rem;
+      border-radius: var(--radius-md); background: var(--inset);
+      border: 1px solid var(--rule); color: var(--ink);
+      font-size: .91rem; min-height: 3.1em;
+      display: flex; align-items: center; gap: .65rem; flex-wrap: wrap;
+    }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: .3rem;
+      font: 700 .73rem/1.2 var(--mono); text-transform: uppercase;
+      padding: .22rem .55rem; border-radius: 999px;
+      background: var(--raised); color: var(--ink); border: 1px solid var(--rule-strong);
+    }
+    .status-pill[data-kind="hit"] { background: var(--green-bg); color: var(--green-ink); border-color: var(--green-border); }
+    .status-pill[data-kind="miss"] { background: var(--red-bg); color: var(--red-ink); border-color: var(--red-border); }
+    .status-pill[data-kind="ahead"] { background: var(--blue-bg); color: var(--blue-ink); border-color: var(--blue-border); }
+
+    .lab-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .65rem 1rem; margin-top: .9rem; padding-top: .85rem; border-top: 1px solid var(--rule);
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; color: var(--muted); font-size: .78rem; }
+    .legend span { display: inline-flex; align-items: center; gap: .35rem; }
+    .swatch {
+      display: inline-block; width: .8rem; height: .8rem;
+      border: 1px solid var(--rule-strong); border-radius: .2rem; background: var(--raised);
+    }
+    .swatch.green { background: var(--green-bg); border-color: var(--green-border); }
+    .swatch.blue { background: var(--blue-bg); border-color: var(--blue-border); }
+    .swatch.red { background: var(--red-bg); border-color: var(--red-border); }
+    .swatch.payload { background: var(--payload); border-color: var(--green-border); }
+    .swatch.overhead { background: var(--overhead); border-color: var(--blue-border); }
+
+    /* Expandable Details */
+    .after { margin-top: 1rem; display: grid; gap: .55rem; }
+    details {
+      border: 1px solid var(--rule); border-radius: var(--radius-md);
+      background: var(--surface); overflow: hidden;
+    }
+    summary {
+      cursor: pointer; padding: .82rem 1.05rem; font-weight: 700; font-size: .92rem;
+      color: var(--ink); list-style: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; font: 700 1.1rem/1 var(--mono); color: var(--muted); }
+    details[open] summary::after { content: "−"; }
+    details[open] summary { border-bottom: 1px solid var(--rule); background: var(--inset); }
+    .details-body { padding: .95rem 1.05rem; display: grid; gap: .7rem; font-size: .9rem; color: var(--ink-soft); }
+    .details-body pre {
+      margin: 0; padding: .8rem .9rem; border-radius: var(--radius-sm);
+      background: var(--code-bg); color: var(--code-ink); overflow-x: auto;
+    }
+
+    /* Section 2: False Sharing */
+    .sharing-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.2rem, .75fr) minmax(0, 1fr);
+      gap: clamp(.5rem, 2vw, 1.2rem); align-items: center;
+    }
+    .core {
+      background: var(--inset); border: 1.5px solid var(--rule);
+      border-radius: var(--radius-md); padding: clamp(.75rem, 2vw, 1.1rem);
+      transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+    }
+    .core[data-writing="true"] {
+      border-color: var(--green-border); background: var(--green-bg);
+      box-shadow: 0 0 0 3px rgba(140, 196, 115, .18);
+    }
+    .core-title { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .55rem; }
+    .core-title strong { font-size: .96rem; }
+    .core-title span { font-size: .74rem; color: var(--muted); font-family: var(--mono); }
+    .counter {
+      border: 1px solid var(--rule); background: var(--surface); border-radius: .35rem;
+      padding: .42rem .65rem; font: 700 .92rem/1.3 var(--mono);
+      display: flex; justify-content: space-between; align-items: center; gap: .4rem;
+    }
+    .core-rows { display: grid; gap: .38rem; margin-top: .65rem; }
+    .cache-state {
+      display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+      padding: .35rem .5rem; border-radius: .3rem; background: var(--surface);
+      border: 1px solid var(--rule); font: 600 .76rem/1.3 var(--mono); color: var(--muted);
+    }
+    .cache-state b {
+      padding: .16rem .45rem; border-radius: .25rem;
+      background: var(--raised); color: var(--ink); font-size: .74rem;
+    }
+    .cache-state[data-state="M"] b { background: var(--green-bg); color: var(--green-ink); border: 1px solid var(--green-border); }
+    .cache-state[data-invalidated="true"] { border-color: var(--red-border); background: var(--red-bg); }
+    .cache-state[data-invalidated="true"] b { background: var(--red-bg); color: var(--red-ink); border: 1px solid var(--red-border); }
+
+    .bus { text-align: center; color: var(--muted); font: 700 .74rem/1.3 var(--mono); }
+    .bus-track {
+      position: relative; height: 4px; background: var(--rule-strong);
+      border-radius: 999px; margin: .85rem .2rem;
+    }
+    .bus[data-dir="right"] .bus-track,
+    .bus[data-dir="left"] .bus-track { background: var(--red-border); }
+    .bus-packet {
+      display: none; position: absolute; top: 50%; transform: translate(-50%, -50%);
+      padding: .18rem .5rem; background: var(--accent); color: var(--on-accent);
+      border-radius: 999px; font: 800 .7rem/1.2 var(--mono); white-space: nowrap;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+    }
+    .bus[data-dir="right"] .bus-packet, .bus[data-dir="left"] .bus-packet { display: inline-block; }
+    .bus[data-dir="right"] .bus-packet { left: 82%; }
+    .bus[data-dir="left"] .bus-packet { left: 18%; }
+    .fly-right { animation: fly-right .45s ease-out; }
+    .fly-left { animation: fly-left .45s ease-out; }
+    @keyframes fly-right { from { left: 8%; } to { left: 82%; } }
+    @keyframes fly-left { from { left: 92%; } to { left: 18%; } }
+
+    .sharing-map {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .75rem; margin-top: 1rem; padding: .8rem;
+      background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius-md);
+    }
+    .sharing-map[data-padded="false"] .layout-line-wrap:first-child { grid-column: 1 / -1; }
+    .layout-line-wrap .line-tag {
+      font: 700 .72rem/1.2 var(--mono); color: var(--muted); margin-bottom: .3rem; display: block;
+    }
+    .layout-line { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .22rem; }
+    .layout-line span {
+      min-height: 1.9rem; display: grid; place-items: center;
+      border: 1px solid var(--rule); border-radius: .24rem;
+      background: var(--surface); font: 700 .7rem/1 var(--mono); color: var(--muted);
+    }
+    .layout-line span.bid { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+    .layout-line span.ask { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue-ink); }
+    .layout-line span.pad { background: var(--raised); color: var(--muted); border-style: dashed; }
+    .layout-caption { grid-column: 1 / -1; font-size: .82rem; color: var(--ink-soft); }
+
+    .mesi-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-top: 1rem; }
+    .mesi-pill {
+      padding: .65rem .8rem; border-radius: var(--radius-md);
+      background: var(--surface); border: 1px solid var(--rule); font-size: .81rem; color: var(--ink-soft);
+    }
+    .mesi-pill strong { font: 800 .8rem/1.2 var(--mono); display: block; margin-bottom: .18rem; color: var(--ink); }
+
+    /* Section 3: Memory Map */
+    .memory-stage {
+      display: grid; grid-template-columns: 1.35fr .85fr;
+      align-items: start; gap: clamp(1rem, 2.5vw, 1.5rem);
+    }
+    .ram {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: .32rem; margin: .5rem 0 0; padding: 0; list-style: none;
+    }
+    .ram li {
+      border: 1.5px solid var(--rule); border-radius: .32rem;
+      background: var(--inset); padding: .32rem .2rem; min-height: 3.6rem;
+      text-align: center; color: var(--muted); font: 600 .64rem/1.2 var(--mono);
+      transition: transform .15s ease, background .15s ease;
+    }
+    .ram li[data-used="false"] { opacity: .45; border-style: dotted; }
+    .ram li[data-kind="hit"] { background: var(--green-bg); color: var(--green-ink); border-color: var(--green-border); opacity: 1; }
+    .ram li[data-kind="miss"] { background: var(--red-bg); color: var(--red-ink); border-color: var(--red-border); opacity: 1; }
+    .ram li[data-kind="ahead"] { background: var(--blue-bg); color: var(--blue-ink); border-style: dashed; border-color: var(--blue-border); opacity: 1; }
+    .ram li[data-active="true"] { box-shadow: 0 0 0 2.5px var(--accent); transform: scale(1.04); z-index: 1; }
+    .ram li.arrive { animation: arrive .3s ease-out; }
+    @keyframes arrive { from { transform: scale(.9); } to { transform: scale(1.04); } }
+    .ram li b { display: block; font-size: .74rem; color: var(--ink); margin-top: .14rem; }
+    .ram li[data-kind="hit"] b { color: var(--green-ink); }
+    .ram li[data-kind="miss"] b { color: var(--red-ink); }
+    .ram li[data-kind="ahead"] b { color: var(--blue-ink); }
+    .ram-status { display: block; min-height: 1.15em; margin-top: .12rem; font-size: .62rem; font-weight: 700; text-transform: uppercase; }
+
+    .memory-aside {
+      padding: 1rem; border: 1px solid var(--rule); border-radius: var(--radius-md);
+      background: var(--inset); display: grid; gap: .65rem;
+    }
+    .memory-aside .readout { margin-top: 0; background: var(--surface); }
+    .trail-box {
+      padding: .55rem .7rem; border-radius: var(--radius-sm);
+      background: var(--surface); border: 1px solid var(--rule);
+      font: 600 .75rem/1.5 var(--mono); color: var(--ink-soft); word-break: break-word;
+    }
+
+    /* Section 4: Order Book AoS vs SoA */
+    .anatomy-strip { display: grid; grid-template-columns: 1.25fr 1fr; gap: .8rem; margin-bottom: 1.1rem; }
+    .anatomy-card {
+      padding: .85rem 1rem; border-radius: var(--radius-md);
+      background: var(--inset); border: 1px solid var(--rule);
+    }
+    .anatomy-card h4 { font-size: .9rem; margin-bottom: .45rem; }
+    .anatomy-bar {
+      display: flex; height: 2rem; border-radius: .32rem; overflow: hidden;
+      border: 1px solid var(--rule-strong); font: 700 .68rem/1 var(--mono);
+    }
+    .anatomy-bar span { display: grid; place-items: center; text-align: center; padding-inline: .25rem; }
+    .seg-hdr { background: var(--blue-bg); color: var(--blue-ink); }
+    .seg-pad { background: var(--raised); color: var(--muted); }
+    .seg-price { background: var(--green-bg); color: var(--green-ink); }
+    .seg-size { background: #2c5238; color: #d6f7c6; }
+    html[data-theme="light"] .seg-size { background: #c5e3ac; color: #1b441c; }
+    .anatomy-card p { font-size: .8rem; color: var(--muted); margin-top: .45rem; }
+
+    .footprint { display: grid; gap: .75rem; }
+    .bar-label {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+      gap: .25rem .6rem; font-size: .9rem; margin-bottom: .25rem;
+    }
+    .bar-label strong { font: 800 .92rem/1.2 var(--mono); }
+    .tier-badge {
+      font: 700 .7rem/1.2 var(--mono); padding: .15rem .45rem; border-radius: 999px;
+      background: var(--raised); color: var(--ink-soft); border: 1px solid var(--rule);
+      margin-left: .4rem;
+    }
+    .bar {
+      height: 1.05rem; display: flex; background: var(--inset); overflow: hidden;
+      border: 1px solid var(--rule); border-radius: .32rem;
+    }
+    .bar span { display: block; transition: width .3s ease; }
+    .bar .payload { background: var(--payload); }
+    .bar .overhead { background: var(--overhead); }
+
+    .layout-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: 1.1rem; }
+    .layout-model {
+      min-width: 0; border: 1.5px solid var(--rule); border-radius: var(--radius-md);
+      padding: 1rem; background: var(--inset); display: flex; flex-direction: column;
+    }
+    .layout-model.winner { border-color: var(--green-border); }
+    .layout-model h4 { font-size: 1rem; margin-bottom: .5rem; }
+    .row-label { font: 700 .74rem/1.2 var(--mono); color: var(--muted); margin-block: .5rem .25rem; }
+    .byte-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .22rem; }
+    .byte-row span {
+      min-height: 2rem; display: grid; place-items: center;
+      border: 1px solid var(--rule); border-radius: .24rem;
+      background: var(--raised); color: var(--muted); font: 700 .66rem/1 var(--mono);
+    }
+    .byte-row.reference-row span { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue-ink); }
+    .byte-row .used { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+    .layout-note { font-size: .82rem; color: var(--ink-soft); margin-top: .6rem; }
+    .util { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; margin-top: auto; padding-top: .75rem; }
+    .util strong { font: 800 1.4rem/1.1 var(--mono); color: var(--ink); }
+    .util span { font-size: .82rem; color: var(--muted); }
+
+    .code-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
+    .code-duo .code-strip { margin-bottom: 0; }
+
+    /* Section 5: Branch Prediction */
+    .game-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .75rem 1rem; margin-bottom: .9rem; padding: .8rem 1rem;
+      background: var(--inset); border: 1.5px solid var(--rule); border-radius: var(--radius-md);
+    }
+    .game-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+
+    .price-track {
+      display: grid; grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: .28rem; list-style: none; padding: 0; margin: .45rem 0 .9rem;
+    }
+    .price-track li {
+      text-align: center; border: 1.5px solid var(--rule); background: var(--inset);
+      border-radius: .3rem; padding: .38rem .1rem; font: 700 .76rem/1.2 var(--mono);
+      transition: transform .15s ease;
+    }
+    .price-track li span { display: block; font-size: .68rem; margin-top: .14rem; min-height: 1em; }
+    .price-track li[data-kind="hit"] { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+    .price-track li[data-kind="miss"] { background: var(--red-bg); border-color: var(--red-border); color: var(--red-ink); }
+    .price-track li[data-active="true"] { box-shadow: 0 0 0 2.5px var(--accent); transform: scale(1.06); }
+
+    .pipeline {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .45rem; padding: 0; margin: 0; list-style: none;
+    }
+    .pipeline li {
+      border: 1.5px solid var(--rule); padding: .6rem .5rem;
+      border-radius: var(--radius-md); background: var(--inset); text-align: center;
+    }
+    .pipeline b { display: block; font-size: .8rem; margin-bottom: .18rem; }
+    .pipeline span { display: block; font-size: .78rem; color: var(--muted); }
+    .pipeline[data-flush="true"] .speculative {
+      background: var(--red-bg); color: var(--red-ink); border-color: var(--red-border);
+    }
+    .pipeline[data-flush="true"] .speculative span { color: var(--red-ink); font-weight: 700; }
+    .pipeline[data-flush="false"][data-started="true"] .speculative {
+      background: var(--green-bg); color: var(--green-ink); border-color: var(--green-border);
+    }
+    .pipeline[data-flush="false"][data-started="true"] .speculative span { color: var(--green-ink); }
+    .flush { animation: flush .45s ease-out; }
+    @keyframes flush {
+      25% { transform: translateX(-4px); }
+      50% { transform: translateX(4px); opacity: .65; }
+      75% { transform: translateX(-2px); }
+    }
+
+    .predictor { margin-top: .95rem; }
+    .predictor .label { color: var(--muted); margin-bottom: .35rem; }
+    .predictor .pipeline li[aria-current="true"] {
+      background: var(--green-bg); color: var(--green-ink); border-color: var(--accent);
+    }
     .predictor .pipeline li[aria-current="true"] span { color: var(--green-ink); }
-    .game-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-    .game-actions .label { margin-right: .15rem; }
-    .bench { margin-block: clamp(2.2rem, 5vw, 4rem); }
-    .bench h2 { font-size: clamp(1.55rem, 3vw, 2rem); margin-bottom: .6rem; }
-    .bench ul { padding-left: 1.2rem; margin: .65rem 0 1rem; font-size: .9rem; }
-    .bench .back { font-weight: 750; }
-    @media (max-width: 820px) {
-      .hero-inner { grid-template-columns: 1fr 1fr; gap: 1.3rem; }
-      .price-track { grid-template-columns: repeat(8, minmax(0,1fr)); }
+
+    /* Footer */
+    .bench { padding-block: clamp(2.4rem, 5vw, 3.8rem); }
+    .bench h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin-bottom: .5rem; }
+    .bench-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
+    .bench-card {
+      padding: 1rem; border-radius: var(--radius-md);
+      background: var(--surface); border: 1px solid var(--rule); font-size: .88rem;
     }
-    @media (max-width: 650px) {
+    .bench-card strong { display: block; margin-bottom: .3rem; color: var(--ink); }
+    .bench-card p { color: var(--ink-soft); }
+    .bench-links { margin-top: 1.4rem; display: flex; flex-wrap: wrap; gap: 1rem; font-size: .9rem; font-weight: 700; }
+
+    @media (max-width: 900px) {
+      .hero-inner, .two-col, .memory-stage, .anatomy-strip, .code-duo, .bench-grid { grid-template-columns: 1fr; }
+      .price-track { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+      .mesi-bar, .lookup-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
       .wrap { width: calc(100% - 1.5rem); }
-      .hero-inner, .section-head, .foundation, .memory-stage { grid-template-columns: 1fr; }
-      .hero-inner { gap: 1.55rem; }
-      .chip { max-width: 28rem; }
-      .section-head { gap: .6rem; margin-bottom: 1rem; }
-      .section-nav .wrap { column-gap: .05rem; }
-      .section-nav a { padding-inline: .38rem; }
-      .section-nav a:first-child { margin-left: -.38rem; }
-      .lesson { scroll-margin-top: 6rem; }
-      .pipeline, .lookup-levels { grid-template-columns: repeat(2, minmax(0,1fr)); }
-    }
-    @media (max-width: 430px) {
-      .layout-compare { grid-template-columns: 1fr; }
-      .stats > div { padding-inline: .4rem; }
-      .stats dd small { display: block; margin-top: .18rem; }
-      .sharing-grid { grid-template-columns: minmax(0, 1fr) 4.1rem minmax(0, 1fr); }
-    }
-    @media (max-width: 360px) {
-      .sharing-map { grid-template-columns: minmax(0, 1fr); }
+      .layout-compare, .sharing-map { grid-template-columns: 1fr; }
+      .sharing-grid { grid-template-columns: 1fr; }
+      .bus-track { margin-block: .45rem; }
+      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stats { grid-template-columns: 1fr; }
+      .byte-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition: none !important; }
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     }
   </style>
 </head>
-<body>
+<body id="top">
   <a class="skip" href="#main">Skip to content</a>
+
   <header class="site-bar">
-    <nav class="wrap" aria-label="Breadcrumb">
-      <a class="brand" href="../../"><span class="brand-icon" aria-hidden="true"></span>Interactive Learning</a>
-      <span class="crumb" aria-hidden="true">/</span>
-      <a class="crumb" href="../">Low-latency Java roadmap</a>
-    </nav>
+    <div class="wrap site-bar-inner">
+      <div class="crumbs">
+        <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Interactive Learning</span>
+        <span aria-hidden="true">/</span>
+        <span>Low-Latency Java Roadmap</span>
+        <span aria-hidden="true">/</span>
+        <strong>CPU Caches</strong>
+      </div>
+      <div class="top-tools">
+        <span class="pill-tag">5 Interactive Labs</span>
+        <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch color theme">☀ Light</button>
+      </div>
+    </div>
   </header>
+
   <main id="main" tabindex="-1">
     <header class="hero">
       <div class="wrap hero-inner">
         <div>
-          <p class="eyebrow">Low-latency Java · Weeks 5–7</p>
+          <p class="eyebrow">Low-Latency Java · Weeks 5–7</p>
           <h1>CPU Caches, Cache Lines, <span>False Sharing &amp; Branch Prediction</span></h1>
-          <p class="lead">Two Java threads update different counters. Why can one stall the other? Trace what a CPU core fetches, what makes it wait, and how Java data layout changes the work.</p>
-          <p class="prereq">Start with arrays, objects, and threads in Java.</p>
-          <a class="hero-cta" href="#cache-lines">Follow a cache line <span aria-hidden="true">↓</span></a>
+          <p class="lead">Two Java threads update completely different counters—so why can one stall the other by 4×? Trace what a CPU core actually fetches from RAM, what makes it wait, and how Java data layout changes the hardware work.</p>
+          <ul class="hero-goals" aria-label="Topics covered">
+            <li>L1 / L2 / L3 Lookup</li>
+            <li>64-Byte Cache Lines</li>
+            <li>False Sharing &amp; MESI</li>
+            <li>AoS vs. SoA Order Book</li>
+            <li>Branch Prediction</li>
+          </ul>
+          <div class="hero-actions">
+            <a class="hero-cta" href="#cache-lines">Start with Cache Lines <span aria-hidden="true">↓</span></a>
+            <span class="prereq">Start with basic Java arrays, objects, and threads.</span>
+          </div>
         </div>
+
         <figure class="chip" aria-labelledby="chip-caption">
-          <p class="label">A typical two-core cache hierarchy</p>
+          <p class="label">Inside a typical two-core cache hierarchy</p>
           <div class="chip-cores">
-            <div class="chip-core"><strong>Core 1</strong><div class="chip-layer chip-l1">L1 data · private</div><div class="chip-layer chip-l2">L2 · private</div></div>
-            <div class="chip-core"><strong>Core 2</strong><div class="chip-layer chip-l1">L1 data · private</div><div class="chip-layer chip-l2">L2 · private</div></div>
+            <div class="chip-core">
+              <strong>Core 1</strong>
+              <div class="chip-layer chip-l1"><span>L1 Data</span><small>~1 ns · private</small></div>
+              <div class="chip-layer chip-l2"><span>L2 Cache</span><small>~4 ns · private</small></div>
+            </div>
+            <div class="chip-core">
+              <strong>Core 2</strong>
+              <div class="chip-layer chip-l1"><span>L1 Data</span><small>~1 ns · private</small></div>
+              <div class="chip-layer chip-l2"><span>L2 Cache</span><small>~4 ns · private</small></div>
+            </div>
           </div>
           <div class="chip-links" aria-hidden="true"><span></span><span></span></div>
-          <div class="chip-layer chip-l3 chip-shared">L3 · shared by both cores</div>
+          <div class="chip-layer chip-l3"><span>L3 Cache · Shared by both cores</span><small>~15 ns</small></div>
           <div class="chip-ram-link" aria-hidden="true"></div>
-          <div class="chip-layer chip-ram chip-shared">RAM · main memory</div>
-          <figcaption id="chip-caption">Caches hold copies of recently used memory near the cores. Cache sizes, sharing, and access paths vary by CPU.</figcaption>
+          <div class="chip-layer chip-ram"><span>Main Memory (RAM)</span><small>~100 ns</small></div>
+          <figcaption id="chip-caption">Caches keep copies of recently used memory near each core. Reaching all the way to RAM is roughly 100× slower than hitting L1.</figcaption>
         </figure>
       </div>
     </header>
+
     <nav class="section-nav" aria-label="Lesson sections">
       <div class="wrap">
-        <a href="#cache-lines">Cache lines</a>
-        <a href="#false-sharing">False sharing</a>
-        <a href="#memory-map">Memory map</a>
-        <a href="#order-book">Order book</a>
-        <a href="#branch-prediction">Branch prediction</a>
+        <a href="#cache-lines" aria-current="true"><span class="nav-num">1</span>Cache Lines</a>
+        <a href="#false-sharing"><span class="nav-num">2</span>False Sharing</a>
+        <a href="#memory-map"><span class="nav-num">3</span>Memory Map</a>
+        <a href="#order-book"><span class="nav-num">4</span>Order Book</a>
+        <a href="#branch-prediction"><span class="nav-num">5</span>Branch Prediction</a>
       </div>
     </nav>
+
     <div class="wrap">
-      <noscript><p class="noscript">JavaScript runs the controls. Each lab includes a worked trace or calculation you can follow by hand.</p></noscript>
+      <!-- SECTION 1: CACHE HIERARCHY & 64-BYTE CACHE LINES -->
       <section id="cache-lines" class="lesson" aria-labelledby="cache-title">
-        <header class="section-head">
-          <div><p class="eyebrow">Cache hierarchy</p><h2 id="cache-title">One load brings its neighbors</h2></div>
-          <p>A Java <code>long</code> takes 8 bytes. When the processor reads a value, a <strong>cache</strong> can serve it from a small, fast store near the core. Data moves between caches in fixed-size blocks called <strong>cache lines</strong>. On typical x86-64 systems, a line is 64 bytes.</p>
-        </header>
-        <div class="foundation">
-          <div class="card">
-            <h3>Where a load can find its data</h3>
-            <dl class="levels">
-              <div><dt>L1</dt><dd>Smallest and usually fastest. The L1 data cache is separate from the L1 instruction cache on typical x86 cores.</dd></div>
-              <div><dt>L2</dt><dd>Larger and usually slower. A miss in L1 can still hit here.</dd></div>
-              <div><dt>L3</dt><dd>Usually larger and shared within a group of cores. It can serve a request that misses in private caches.</dd></div>
-              <div><dt>RAM</dt><dd>Main memory can supply a line that the caches lack. Another core may supply a newer copy it has modified.</dd></div>
-            </dl>
+        <div class="section-intro">
+          <p class="eyebrow">1 · Cache Hierarchy &amp; Cache Lines</p>
+          <h2 id="cache-title">One load brings its neighbors (64 bytes at a time)</h2>
+          <p>A Java <code>long</code> takes 8 bytes, but your CPU never fetches a single variable from RAM. Data moves between RAM and caches in fixed <strong>64-byte blocks</strong> called <strong>cache lines</strong>—enough to hold <strong>eight</strong> adjacent Java <code>long</code> values in one trip.</p>
+          <div class="mental-model">
+            <span class="mm-badge">Mental Model</span>
+            <div><strong>Think of a grocery run:</strong> Walking to the store (RAM) takes forever, so you don't buy one egg at a time—you grab the whole carton (a 64-byte cache line). Once the carton is on your desk (L1 cache), grabbing the next 7 eggs is almost instant.</div>
           </div>
-          <figure class="card line-card">
-            <h3>64 bytes = eight Java longs</h3>
-            <div class="byte-row" aria-hidden="true"><span>0</span><span>8</span><span>16</span><span>24</span><span>32</span><span>40</span><span>48</span><span>56</span></div>
-            <p>The numbers are byte offsets in one line. Say <code>prices[0]</code> starts at byte address 128, a multiple of 64. Reading it can bring bytes 128–191 into cache. <code>prices[7]</code> starts at 184 and shares that line. <code>prices[8]</code> starts at 192, in the next line.</p>
-            <p>Reading neighboring values is <strong>spatial locality</strong>. Reading the same value again soon is <strong>temporal locality</strong>. The example aligns the first price to a line boundary. A real Java array has a header before its values.</p>
-            <p>A <strong>hit</strong> finds the line at the cache level being checked. A <strong>miss</strong> sends the request farther. When a cache needs room for another line, it can <strong>evict</strong> a line it already holds.</p>
-          </figure>
         </div>
-        <div class="lab lookup">
+
+        <div class="two-col">
+          <div class="card">
+            <h3>How far away is your data?</h3>
+            <p class="card-sub">Typical x86-64 access times scaled to human speed (if 1 ns = 1 second):</p>
+            <div class="latency-list">
+              <div class="latency-item">
+                <div class="latency-top"><strong>L1 Data (32–48 KB / core)</strong><span>~1 ns · ~4 cycles</span></div>
+                <div class="latency-track"><div class="latency-fill" style="width:4%; background:#def79a;"></div></div>
+                <p class="latency-analogy"><strong>1 second:</strong> Grabbing a sticky note right on your desk.</p>
+              </div>
+              <div class="latency-item">
+                <div class="latency-top"><strong>L2 Cache (256 KB–1 MB / core)</strong><span>~4 ns · ~12 cycles</span></div>
+                <div class="latency-track"><div class="latency-fill" style="width:10%; background:#8cc473;"></div></div>
+                <p class="latency-analogy"><strong>4 seconds:</strong> Opening your desk drawer to grab a folder.</p>
+              </div>
+              <div class="latency-item">
+                <div class="latency-top"><strong>L3 Cache (8–64 MB shared)</strong><span>~15 ns · ~40 cycles</span></div>
+                <div class="latency-track"><div class="latency-fill" style="width:25%; background:#6fa2b8;"></div></div>
+                <p class="latency-analogy"><strong>15 seconds:</strong> Walking across the office to a shared cabinet.</p>
+              </div>
+              <div class="latency-item">
+                <div class="latency-top"><strong>Main Memory / RAM (GBs)</strong><span>~80–100 ns · ~250+ cycles</span></div>
+                <div class="latency-track"><div class="latency-fill" style="width:100%; background:#cc7362;"></div></div>
+                <p class="latency-analogy"><strong>1.5+ minutes:</strong> Walking down the street to the coffee shop.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Try it: Click any element in <code>long[] prices</code></h3>
+            <p class="card-sub">Watch how reading one <code>long</code> pulls all 7 of its neighbors into L1 for free (<strong>spatial locality</strong>).</p>
+
+            <div class="explorer-lines">
+              <div class="cache-line-group" id="cl-group-0" data-cached="false">
+                <div class="cl-header">
+                  <strong>Cache Line 0 · bytes 0–63</strong>
+                  <span class="cl-badge" id="cl-badge-0">In RAM only</span>
+                </div>
+                <div class="byte-grid" id="cl-grid-0"></div>
+              </div>
+              <div class="cache-line-group" id="cl-group-1" data-cached="false">
+                <div class="cl-header">
+                  <strong>Cache Line 1 · bytes 64–127</strong>
+                  <span class="cl-badge" id="cl-badge-1">In RAM only</span>
+                </div>
+                <div class="byte-grid" id="cl-grid-1"></div>
+              </div>
+            </div>
+
+            <div class="explorer-msg" id="cl-msg">Click <code>prices[0]</code> to trigger a cold miss, then click <code>prices[1]</code> to see the free L1 hit.</div>
+            <div class="explorer-footer">
+              <div class="legend">
+                <span><i class="swatch red" aria-hidden="true"></i>Cache Miss (~100 ns)</span>
+                <span><i class="swatch green" aria-hidden="true"></i>L1 Hit (~1 ns)</span>
+              </div>
+              <button class="btn" type="button" id="cl-reset">Clear L1 Cache</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- NEW INTEGRATED LAB FROM LATEST REPO: L1 -> L2 -> L3 -> RAM CASCADE -->
+        <div class="lab lookup-lab">
           <div class="lab-head">
-            <div><h3>Where does this load get its data?</h3><p>Try <code>prices[8]</code> twice. Then load <code>prices[24]</code> and predict where <code>prices[31]</code> will hit.</p></div>
-            <div class="controls" id="lookup-controls" role="group" aria-label="Load an array element" hidden>
-              <button type="button" data-load-price="0">prices[0]</button>
-              <button type="button" data-load-price="8">prices[8]</button>
-              <button type="button" data-load-price="16">prices[16]</button>
-              <button type="button" data-load-price="24">prices[24]</button>
-              <button type="button" data-load-price="31">prices[31]</button>
-              <button type="button" id="lookup-reset">Reset</button>
+            <div>
+              <h3>Trace a load through L1 → L2 → L3 → RAM</h3>
+              <p>Try <code>prices[8]</code> twice. Then load <code>prices[24]</code> and predict where <code>prices[31]</code> will hit.</p>
+            </div>
+            <div class="controls" id="lookup-controls" role="group" aria-label="Load an array element">
+              <button class="btn" type="button" data-load-price="0">prices[0]</button>
+              <button class="btn" type="button" data-load-price="8">prices[8]</button>
+              <button class="btn" type="button" data-load-price="16">prices[16]</button>
+              <button class="btn" type="button" data-load-price="24">prices[24]</button>
+              <button class="btn" type="button" data-load-price="31">prices[31]</button>
+              <button class="btn" type="button" id="lookup-reset">Reset</button>
             </div>
           </div>
           <div class="lab-body">
             <ol class="lookup-levels" id="lookup-levels" role="list" aria-label="Cache levels and main memory">
-              <li class="lookup-level"><b>L1 data</b><span class="lookup-state" hidden></span><small>Holds A</small></li>
-              <li class="lookup-level"><b>L2</b><span class="lookup-state" hidden></span><small>Holds A, B</small></li>
-              <li class="lookup-level"><b>L3</b><span class="lookup-state" hidden></span><small>Holds A, B, C</small></li>
-              <li class="lookup-level"><b>RAM</b><span class="lookup-state" hidden></span><small>Holds A, B, C, D</small></li>
+              <li class="lookup-level">
+                <div class="lookup-level-head"><b>L1 data</b><span class="tier-ns">~1 ns</span></div>
+                <span class="lookup-state" hidden></span>
+                <small>Holds A</small>
+              </li>
+              <li class="lookup-level">
+                <div class="lookup-level-head"><b>L2</b><span class="tier-ns">~4 ns</span></div>
+                <span class="lookup-state" hidden></span>
+                <small>Holds A, B</small>
+              </li>
+              <li class="lookup-level">
+                <div class="lookup-level-head"><b>L3</b><span class="tier-ns">~15 ns</span></div>
+                <span class="lookup-state" hidden></span>
+                <small>Holds A, B, C</small>
+              </li>
+              <li class="lookup-level">
+                <div class="lookup-level-head"><b>RAM</b><span class="tier-ns">~100 ns</span></div>
+                <span class="lookup-state" hidden></span>
+                <small>Holds A, B, C, D</small>
+              </li>
             </ol>
-            <p class="readout" id="lookup-readout" role="status">The four lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Start with the line contents shown above.</p>
+            <div class="readout" role="status">
+              <span class="status-pill" id="lookup-pill">Ready</span>
+              <span id="lookup-readout">Lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Click a price above to trace which level serves it.</span>
+            </div>
           </div>
         </div>
+
         <div class="after">
           <details>
             <summary>Why can one load miss L1 and hit L2?</summary>
-            <p>At reset, line B is in L2 and absent from L1. The first read of <code>prices[8]</code> misses L1, hits L2, and fills L1 with the whole line. Reading it again hits in L1. The first read of <code>prices[24]</code> after reset reaches RAM for line D. In the model, the line comes back through all three caches, so <code>prices[31]</code> then hits in L1. The lookup labels describe the check before the fill. Each “Holds” list shows the contents after it.</p>
-            <p>This is a one-core read model, with no evictions or prefetching. Real CPUs can differ in which levels keep a copy and where a request is served. The next lab adds a second core that can have a newer copy of a line. <a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/cpu-metrics-reference.html">Intel’s cache hit and miss definitions</a></p>
+            <div class="details-body">
+              <p>At reset, line B is in L2 and absent from L1. The first read of <code>prices[8]</code> misses L1, hits L2, and fills L1 with the whole 64-byte line. Reading <code>prices[8]</code> again hits directly in L1 (<strong>temporal locality</strong>). The first read of <code>prices[24]</code> reaches RAM for line D and brings it back through all three caches, so <code>prices[31]</code> then hits in L1 (<strong>spatial locality</strong>).</p>
+              <p>This is a single-core read model without evictions or prefetching. Real CPUs vary in whether caches are inclusive or exclusive. Reference: <a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/cpu-metrics-reference.html" target="_blank" rel="noopener">Intel's Cache Hit and Miss Definitions</a>.</p>
+            </div>
           </details>
         </div>
       </section>
 
+      <!-- SECTION 2: INTERACTIVE FALSE-SHARING SIMULATOR -->
       <section id="false-sharing" class="lesson" aria-labelledby="sharing-title">
-        <header class="section-head">
-          <div><p class="eyebrow">Coherence simulator</p><h2 id="sharing-title">Two counters, one cache line</h2></div>
-          <p>Core 1 counts bid (buy) updates and Core 2 counts ask (sell) updates. Each thread owns its counter, but a core needs write permission for the <em>whole line</em>. When independent fields share that line, alternating writes can force repeated ownership transfers. This is <strong>false sharing</strong>.</p>
-        </header>
+        <div class="section-intro">
+          <p class="eyebrow">2 · Interactive False-Sharing Simulator</p>
+          <h2 id="sharing-title">Two independent counters trapped on one cache line</h2>
+          <p>Core 1 counts <strong>bid (buy)</strong> updates in <code>bidCounter</code> and Core 2 counts <strong>ask (sell)</strong> updates in <code>askCounter</code>. Your Java code has zero lock contention—yet performance collapses. Because hardware grants write ownership per <strong>whole 64-byte cache line</strong>, alternating writes force repeated coherence handoffs (<strong>false sharing</strong>).</p>
+          <div class="mental-model">
+            <span class="mm-badge">Mental Model</span>
+            <div><strong>Two writers sharing one sheet of paper:</strong> Even if you only write on the top half and your teammate only writes on the bottom half, you still have to yank the sheet back and forth on every write. Giving each person their own sheet (<strong>padding</strong>) ends the tug-of-war.</div>
+          </div>
+        </div>
+
         <div class="lab">
           <div class="lab-head">
-            <div><h3>Bid and ask writers</h3><p>Predict who owns line A after the second write.</p></div>
-            <fieldset class="seg" id="sharing-mode" hidden>
-              <legend class="label">Counter layout</legend>
-              <label><input type="radio" name="sharing" value="shared" checked><span>Unpadded · same 64-byte line</span></label>
-              <label><input type="radio" name="sharing" value="padded"><span>Padded · @Contended / 7 longs</span></label>
+            <div>
+              <h3>Bid &amp; Ask Counter Contention Lab</h3>
+              <p>Predict who owns Line A after the second write, then toggle Unpadded vs. Padded to compare throughput.</p>
+            </div>
+            <fieldset class="seg" id="sharing-mode">
+              <legend class="label">Memory Layout</legend>
+              <label><input type="radio" name="sharing" value="shared" checked><span>Unpadded (same 64B line)</span></label>
+              <label><input type="radio" name="sharing" value="padded"><span>Padded (@Contended / 7 longs)</span></label>
             </fieldset>
           </div>
+
           <div class="lab-body">
+            <div class="code-strip" aria-label="Java class layout">
+              <div class="code-strip-head">
+                <span id="sharing-code-title">Java Layout · Unpadded (Both fields share 64-byte Line A)</span>
+                <span id="sharing-code-tag">False Sharing Active</span>
+              </div>
+              <pre><code id="sharing-code"></code></pre>
+            </div>
+
             <div class="sharing-grid">
               <div class="core" id="bid-core">
-                <div class="core-title"><strong>Core 1</strong><span>Private cache</span></div>
-                <div class="counter">bidCounter <span id="bid-count">0</span></div>
+                <div class="core-title"><strong>Core 1</strong><span>L1 Private Cache</span></div>
+                <div class="counter"><span>bidCounter</span><span id="bid-count">0</span></div>
                 <div class="core-rows">
-                  <div class="cache-state" id="bid-a"><span>Line A</span><b>I</b></div>
-                  <div class="cache-state" id="bid-b" hidden><span>Line B</span><b>I</b></div>
+                  <div class="cache-state" id="bid-a"><span>Line A</span><b>I · Invalid</b></div>
+                  <div class="cache-state" id="bid-b" hidden><span>Line B</span><b>I · Invalid</b></div>
                 </div>
               </div>
+
               <div class="bus" id="bus" data-dir="none">
-                <div id="bus-label">Coherence link</div>
+                <div id="bus-label">MESI Interconnect</div>
                 <div class="bus-track" aria-hidden="true"><span class="bus-packet" id="bus-packet"></span></div>
-                <div id="bus-detail">No traffic</div>
+                <div id="bus-detail">Idle</div>
               </div>
+
               <div class="core" id="ask-core">
-                <div class="core-title"><strong>Core 2</strong><span>Private cache</span></div>
-                <div class="counter">askCounter <span id="ask-count">0</span></div>
+                <div class="core-title"><strong>Core 2</strong><span>L1 Private Cache</span></div>
+                <div class="counter"><span>askCounter</span><span id="ask-count">0</span></div>
                 <div class="core-rows">
-                  <div class="cache-state" id="ask-a"><span>Line A</span><b>I</b></div>
-                  <div class="cache-state" id="ask-b" hidden><span>Line B</span><b>I</b></div>
+                  <div class="cache-state" id="ask-a"><span>Line A</span><b>I · Invalid</b></div>
+                  <div class="cache-state" id="ask-b" hidden><span>Line B</span><b>I · Invalid</b></div>
                 </div>
               </div>
             </div>
+
             <figure class="sharing-map" id="sharing-map" data-padded="false">
-              <div class="layout-line" aria-hidden="true"><span class="bid">bid</span><span id="sharing-slot" class="ask">ask</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span></div>
-              <div class="layout-line" id="sharing-line-b" aria-hidden="true" hidden><span class="ask">ask</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span></div>
-              <figcaption class="layout-caption" id="sharing-caption">Line A holds both counters. Each slot represents 8 bytes.</figcaption>
-            </figure>
-            <dl class="stats">
-              <div><dt>Completed writes</dt><dd><span id="write-count">0</span> <small><span id="sharing-ticks">0</span> model ticks</small></dd></div>
-              <div><dt>Peer invalidations</dt><dd id="invalidations">0</dd></div>
-              <div><dt>Modeled throughput</dt><dd><span id="write-rate">—</span> <small>writes / 100 ticks</small></dd></div>
-            </dl>
-            <p class="readout" id="sharing-readout">Both cores start in I (Invalid). Core 1 writes first.</p>
-            <div class="lab-footer">
-              <div class="controls" id="sharing-controls" hidden>
-                <button class="primary" id="sharing-run" type="button">Run writes</button><button id="sharing-step" type="button">Step write</button><button id="sharing-reset" type="button">Reset</button>
-                <label><input type="checkbox" id="sharing-batch"> Four writes per core per turn</label>
+              <div class="layout-line-wrap">
+                <span class="line-tag">Cache Line A (64 bytes · 8 × 8-byte slots)</span>
+                <div class="layout-line" aria-hidden="true">
+                  <span class="bid">bid</span>
+                  <span id="sharing-slot" class="ask">ask</span>
+                  <span class="pad-slot">·</span><span class="pad-slot">·</span><span class="pad-slot">·</span><span class="pad-slot">·</span><span class="pad-slot">·</span><span class="pad-slot">·</span>
+                </div>
               </div>
-              <div class="legend"><span><i class="swatch green" aria-hidden="true"></i>M · Modified</span><span><i class="swatch" aria-hidden="true"></i>I · Invalid</span><span><i class="swatch red" aria-hidden="true"></i>Just invalidated</span></div>
+              <div class="layout-line-wrap" id="sharing-line-b" hidden>
+                <span class="line-tag">Cache Line B (64 bytes · isolated line)</span>
+                <div class="layout-line" aria-hidden="true">
+                  <span class="ask">ask</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span>
+                </div>
+              </div>
+              <figcaption class="layout-caption" id="sharing-caption">Line A holds both counters side-by-side. Any write by one core invalidates the other core's copy.</figcaption>
+            </figure>
+
+            <dl class="stats">
+              <div class="stat-box">
+                <dt>Completed writes</dt>
+                <dd><span id="write-count">0</span> <small>(<span id="sharing-ticks">0</span> model ticks)</small></dd>
+              </div>
+              <div class="stat-box">
+                <dt>MESI peer invalidations</dt>
+                <dd id="invalidations">0</dd>
+              </div>
+              <div class="stat-box">
+                <dt>Modeled throughput</dt>
+                <dd><span id="write-rate">—</span> <small>writes / 100 ticks</small></dd>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" id="throughput-bar" style="width:0%"></div></div>
+              </div>
+            </dl>
+
+            <div class="readout" id="sharing-readout">
+              <span class="status-pill" id="sharing-pill">Ready</span>
+              <span id="sharing-readout-text">Both cores start with empty caches (Invalid). Click Run writes or Step write to start with Core 1.</span>
+            </div>
+
+            <div class="lab-footer">
+              <div class="controls" id="sharing-controls">
+                <button class="btn primary" id="sharing-run" type="button">Run writes</button>
+                <button class="btn" id="sharing-step" type="button">Step write</button>
+                <button class="btn" id="sharing-reset" type="button">Reset</button>
+                <label class="check-label"><input type="checkbox" id="sharing-batch"> Batch 4 writes per turn</label>
+              </div>
+              <div class="legend">
+                <span><i class="swatch green" aria-hidden="true"></i>M · Modified (owns line)</span>
+                <span><i class="swatch" aria-hidden="true"></i>I · Invalid</span>
+                <span><i class="swatch red" aria-hidden="true"></i>Just invalidated</span>
+              </div>
             </div>
             <p class="sr-only" role="status" id="sharing-announcement"></p>
           </div>
         </div>
+
+        <div class="mesi-bar" aria-label="MESI cache coherence states">
+          <div class="mesi-pill"><strong>M · Modified</strong>Sole valid cache copy, modified locally (dirty).</div>
+          <div class="mesi-pill"><strong>E · Exclusive</strong>Sole valid cache copy, clean (matches RAM).</div>
+          <div class="mesi-pill"><strong>S · Shared</strong>Clean read-only copy, possibly held by other cores.</div>
+          <div class="mesi-pill"><strong>I · Invalid</strong>Stale or absent; must fetch from peer or RAM.</div>
+        </div>
+
         <div class="after">
           <details>
-            <summary>Work through three writes by hand</summary>
-            <p>With one line, Core 1 first obtains ownership and writes (M/I). Core 2 then requests ownership. Core 1 gives up its modified copy and marks it Invalid (I/M). Core 1's next write reverses the transfer (M/I). With separate lines, Core 1 stays M on A while Core 2 stays M on B after their first writes.</p>
-            <p>In this model each cold acquisition or handoff costs 4 ticks and a local write costs 1 tick. With one write per turn, the shared layout reaches 3 ÷ 12 × 100 = 25 after three writes. The padded layout reaches 3 ÷ 9 × 100 ≈ 33.3 and approaches 100 as the initial acquisitions fade. Real cores can overlap work and coherence costs vary.</p>
-            <p>Now give each core four writes per turn. On a shared line, predict how many peer invalidations occur in eight writes. There is one handoff, after Core 1’s fourth write. Each core pays 4 ticks for its first write and 1 tick each for its next three, for 14 ticks total. On write nine, the shared layout pays for another handoff. In the padded layout, Core 1 still owns its line.</p>
-            <p>MESI stands for Modified (dirty, sole valid cache copy), Exclusive (clean, sole valid cache copy), Shared (clean and possibly cached by peers), and Invalid. The cold, write-only trace shows M and I. When Core 2 gets the line, the data includes Core 1’s latest bid count and the ask count Core 2 is about to change. The newer copy can come from the old owner via the coherence interconnect. <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/fast-core-to-core-communications.html">Intel’s coherence overview</a></p>
+            <summary>Work through three writes by hand (and check the tick math)</summary>
+            <div class="details-body">
+              <p>In this model, acquiring a cold or invalidated line costs <strong>4 ticks</strong>, while writing to a line you already own in <code>M</code> costs <strong>1 tick</strong>.</p>
+              <p><strong>Unpadded (1 write per turn):</strong> Core 1 acquires Line A (4 ticks, M/I). Core 2 steals Line A—carrying Core 1's latest <code>bidCounter</code> along with <code>askCounter</code> (4 ticks, I/M, 1 invalidation). Core 1 steals it back (4 ticks, M/I, 2 invalidations). Throughput stays pinned at <strong>25 writes / 100 ticks</strong>.</p>
+              <p><strong>Padded (separate lines):</strong> Core 1 acquires Line A (4 ticks) and Core 2 acquires Line B (4 ticks). Every subsequent write hits locally for 1 tick with <strong>0 peer invalidations</strong>, climbing toward <strong>100 writes / 100 ticks</strong>.</p>
+              <p>Reference: <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/fast-core-to-core-communications.html" target="_blank" rel="noopener">Intel's Core-to-Core Communications Overview</a>.</p>
+            </div>
           </details>
           <details>
-            <summary>Pad the counters in Java</summary>
-            <p>HotSpot’s internal <code>@Contended</code> can pad isolated fields. These two group names tell HotSpot to separate the fields.</p>
-            <pre><code>import jdk.internal.vm.annotation.Contended;
-
-final class Counters {
-    @Contended("bid") volatile long bidCounter;
-    @Contended("ask") volatile long askCounter;
-}</code></pre>
-            <p>For classpath code on JDK 25 HotSpot, pass <code>--add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED</code> to the compiler and JVM. Run with <code>-XX:-RestrictContended</code> to enable padding in application classes. Seven dummy <code>long</code> fields physically placed between the counters give 56 bytes of padding and 64 bytes between their starting addresses. Verify field offsets on your JVM because it can reorder fields. <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/jdk/internal/vm/annotation/Contended.java">OpenJDK’s annotation source</a> · <a href="https://openjdk.org/projects/code-tools/jol/">Java Object Layout (JOL)</a></p>
-            <p>Padding changes placement. Java’s visibility and atomicity rules still govern access to each counter. This example has one writer per counter. If both threads incremented the same counter, they would be sharing actual data and would need an atomic update.</p>
+            <summary>How to use <code>@Contended</code> safely in JDK 25 HotSpot</summary>
+            <div class="details-body">
+              <p>HotSpot's internal <code>jdk.internal.vm.annotation.Contended</code> adds padding around annotated fields so they sit on isolated cache lines. For classpath code on JDK 25 HotSpot, pass:</p>
+              <pre><code>javac --add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED Counters.java
+java  --add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED \
+      -XX:-RestrictContended Counters</code></pre>
+              <p>Seven dummy <code>long</code> fields physically placed between the counters provide 56 bytes of padding (64 bytes between starting addresses). Verify field offsets with <a href="https://openjdk.org/projects/code-tools/jol/" target="_blank" rel="noopener">JOL (Java Object Layout)</a> because the JVM can reorder fields. Padding changes placement—Java's visibility and atomicity rules (<code>volatile</code> / atomics) still apply. See <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/jdk/internal/vm/annotation/Contended.java" target="_blank" rel="noopener">OpenJDK's @Contended source</a>.</p>
+            </div>
           </details>
         </div>
       </section>
 
+      <!-- SECTION 3: TOY EXAMPLE — ARRAYLIST VS LINKEDLIST MEMORY MAP -->
       <section id="memory-map" class="lesson" aria-labelledby="memory-title">
-        <header class="section-head">
-          <div><p class="eyebrow">Locality and prefetching</p><h2 id="memory-title">ArrayList vs LinkedList</h2></div>
-          <p>Scan the same 32 prices in three layouts. In a primitive <code>long[]</code>, the values are adjacent. In an <code>ArrayList&lt;Order&gt;</code>, adjacent references point to separate orders. In a <code>LinkedList&lt;Order&gt;</code>, each node points to its order and tells you where to find the next node.</p>
-        </header>
+        <div class="section-intro">
+          <p class="eyebrow">3 · Toy Example · Locality &amp; Hardware Prefetching</p>
+          <h2 id="memory-title">Contiguous <code>long[]</code> vs. <code>ArrayList</code> vs. <code>LinkedList</code></h2>
+          <p>All three loops scan the exact same 32 prices. In a contiguous <code>long[]</code>, the CPU's <strong>hardware prefetcher</strong> spots the straight-line stride and loads upcoming cache lines before your loop even asks. In <code>LinkedList&lt;Order&gt;</code>, every node hides the address of the next node—forcing serial <strong>pointer chasing</strong> across random RAM blocks.</p>
+          <div class="mental-model">
+            <span class="mm-badge">Mental Model</span>
+            <div><strong>Reading a book vs. a scavenger hunt:</strong> A <code>long[]</code> is reading pages 1, 2, 3, 4 in order—an assistant can open page 3 while you finish page 2 (<strong>prefetching</strong>). A <code>LinkedList</code> is a scavenger hunt where each clue hides the address of the next clue in a random room—no one can look ahead.</div>
+          </div>
+        </div>
+
         <div class="lab">
           <div class="lab-head">
-            <div><h3>Follow a price scan through RAM</h3><p>Each block is 64 bytes. With prefetch on, step nine times in <code>long[]</code> to see the next line load before the loop asks for it.</p></div>
-            <fieldset id="memory-mode" class="seg" hidden>
-              <legend class="label">Java layout</legend>
+            <div>
+              <h3>36-Block RAM Memory Map (64 bytes per block)</h3>
+              <p>With prefetch on, step nine times in <code>long[]</code> to watch Block 02 load before the loop asks for it.</p>
+            </div>
+            <fieldset id="memory-mode" class="seg">
+              <legend class="label">Java Collection</legend>
               <label><input type="radio" name="memory" value="array" checked><span>Primitive long[]</span></label>
               <label><input type="radio" name="memory" value="array-list"><span>ArrayList&lt;Order&gt;</span></label>
               <label><input type="radio" name="memory" value="list"><span>LinkedList&lt;Order&gt;</span></label>
             </fieldset>
           </div>
+
           <div class="lab-body">
-            <div class="controls memory-controls" id="memory-controls" hidden>
-              <button class="primary" type="button" id="memory-run">Run scan</button><button type="button" id="memory-step">Step access</button><button type="button" id="memory-reset">Reset</button>
-              <label id="prefetch-control"><input type="checkbox" id="prefetch" checked> Stream prefetch</label>
+            <div class="code-strip" aria-label="Java traversal code">
+              <div class="code-strip-head">
+                <span id="memory-code-title">Traversal · Primitive long[] (Contiguous memory)</span>
+                <span id="memory-code-tag">Prefetcher Friendly</span>
+              </div>
+              <pre><code id="memory-code"></code></pre>
             </div>
+
+            <div class="controls" id="memory-controls" style="margin-bottom:.9rem;">
+              <button class="btn primary" type="button" id="memory-run">Run scan</button>
+              <button class="btn" type="button" id="memory-step">Step access</button>
+              <button class="btn" type="button" id="memory-reset">Reset</button>
+              <label class="check-label" id="prefetch-control"><input type="checkbox" id="prefetch" checked> Hardware stream prefetcher</label>
+            </div>
+
             <div class="memory-stage">
               <div>
-                <p class="label">RAM block numbers · low to high</p>
-                <ol id="ram" class="ram" role="list" aria-label="64-byte RAM blocks">
-                  <li>00<b>0–7</b></li><li>01<b>8–15</b></li><li>02<b>16–23</b></li><li>03<b>24–31</b></li>
-                </ol>
-                <div class="legend"><span><i class="swatch red" aria-hidden="true"></i>First touch missed</span><span><i class="swatch blue" aria-hidden="true"></i>Prefetched ahead</span><span><i class="swatch green" aria-hidden="true"></i>First touch hit</span></div>
+                <p class="label" style="color:var(--muted);">RAM Block Numbers · low to high (64 bytes each)</p>
+                <ol id="ram" class="ram" role="list" aria-label="64-byte RAM blocks"></ol>
+                <div class="legend" style="margin-top:.65rem;">
+                  <span><i class="swatch red" aria-hidden="true"></i>Demand Miss (RAM stall)</span>
+                  <span><i class="swatch blue" aria-hidden="true"></i>Prefetched ahead</span>
+                  <span><i class="swatch green" aria-hidden="true"></i>Cache Hit (already in L1)</span>
+                </div>
               </div>
+
               <div class="memory-aside">
-                <p class="label" id="memory-pattern">Contiguous array</p>
-                <p id="memory-path">Start at block 00. Eight prices fit in that line.</p>
-                <p class="probe-result" id="memory-result" hidden></p>
-                <p class="readout" id="memory-readout">The modeled cache is empty. Step to load <code>prices[0]</code>.</p>
-                <p id="memory-next">Next probe · block 00</p>
+                <div>
+                  <p class="label" id="memory-pattern" style="color:var(--green-ink);">Contiguous values</p>
+                  <p id="memory-path" style="font-size:.86rem; color:var(--ink-soft); margin-top:.2rem;"></p>
+                </div>
+                <div class="readout">
+                  <span class="status-pill" id="memory-result">Ready</span>
+                  <span id="memory-readout">Cache is empty. Step or run to load <code>prices[0]</code>.</span>
+                </div>
+                <div>
+                  <p class="label" style="color:var(--muted); margin-bottom:.25rem;">Recent RAM block hops</p>
+                  <div class="trail-box" id="memory-trail">Waiting for first access…</div>
+                </div>
+                <p id="memory-next" style="font:700 .8rem/1.3 var(--mono); color:var(--ink-soft);">Next probe → block 00</p>
               </div>
             </div>
+
             <dl class="stats">
-              <div><dt>Prices read</dt><dd><span id="prices-read">0</span><small> / 32 · <span id="memory-probes">0</span> probes</small></dd></div>
-              <div><dt>Cache hits</dt><dd id="memory-hit">0</dd></div>
-              <div><dt>Demand misses</dt><dd id="memory-miss">0</dd></div>
+              <div class="stat-box">
+                <dt>Prices read</dt>
+                <dd><span id="prices-read">0</span> <small>/ 32 (<span id="memory-probes">0</span> probes)</small></dd>
+              </div>
+              <div class="stat-box">
+                <dt>Cache hits</dt>
+                <dd id="memory-hit">0</dd>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" id="memory-hit-bar" style="width:0%"></div></div>
+              </div>
+              <div class="stat-box">
+                <dt>Demand misses (RAM stalls)</dt>
+                <dd id="memory-miss">0</dd>
+              </div>
             </dl>
             <p class="sr-only" role="status" id="memory-announcement"></p>
           </div>
         </div>
+
         <div class="after">
           <details>
-            <summary>Check the cache trace by hand</summary>
-            <p><strong>Primitive array.</strong> <code>prices[0]</code> misses and brings in prices 0–7. Prices 1–7 hit in that line. <code>prices[8]</code> misses on the next line. The consecutive line requests trigger <strong>hardware prefetching</strong>, which fetches block 02 before the program asks for it. The first probe of block 02 hits, and the stream fetches block 03 ahead too. The scan has 30 hits and 2 <strong>demand misses</strong>, where the program asks for a line the model cache lacks. Turn prefetch off for 28 hits and 4 demand misses. Both runs fetch four lines overall.</p>
-            <p><strong>ArrayList.</strong> Blocks 00 and 01 each hold 16 four-byte references in this aligned model. Two reference probes miss and 30 hit, while all 32 price probes miss on scattered <code>Order</code> lines. A core can calculate the next reference slot directly from its index.</p>
-            <p><strong>LinkedList.</strong> The node and its order share a line in this model, giving 32 node misses and 32 price hits. Compare the two object layouts. Even with fewer misses here, the linked walk has to read the current node to learn the next node’s address. This dependency is called <strong>pointer chasing</strong>. Hit count alone cannot tell you which scan completes faster.</p>
-            <p>The lab starts with an empty cache, keeps every fetched line, and models prefetch only for the primitive stream. It omits headers from the map to make line boundaries easy to see. Real JVM allocations can put a node and its order on different lines or cluster several orders together. <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/ArrayList.java">OpenJDK ArrayList</a> · <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/LinkedList.java">OpenJDK LinkedList</a> · <a href="https://cdrdv2-public.intel.com/814198/248966-Optimization-Reference-Manual-V1-049.pdf">Intel optimization manual, §9.2</a></p>
+            <summary>Check the cache trace by hand (<code>long[]</code> vs. <code>ArrayList</code> vs. <code>LinkedList</code>)</summary>
+            <div class="details-body">
+              <p><strong>Primitive <code>long[]</code>:</strong> Only 4 cache lines hold all 32 prices. Block 00 misses (loading prices 0–7), then 1–7 hit. Block 01 misses and triggers <strong>hardware prefetching</strong>, which loads Block 02 and Block 03 ahead of demand—giving <strong>30 hits and just 2 demand misses</strong> (turn prefetch off for 28 hits and 4 misses).</p>
+              <p><strong><code>ArrayList&lt;Order&gt;</code>:</strong> Blocks 00–01 hold 16 four-byte references each (2 reference misses, 30 hits), while all 32 price probes miss on scattered <code>Order</code> lines. The core can still calculate index <code>i+1</code> directly without waiting.</p>
+              <p><strong><code>LinkedList&lt;Order&gt;</code>:</strong> Even in this optimistic model where each node shares a line with its order (32 node misses, 32 price hits), the CPU cannot even compute the address of Node <code>i+1</code> until Node <code>i</code> returns from RAM—serial <strong>pointer chasing</strong>. Hit count alone cannot tell you which scan finishes faster. References: <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/ArrayList.java" target="_blank" rel="noopener">OpenJDK ArrayList</a> · <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/LinkedList.java" target="_blank" rel="noopener">OpenJDK LinkedList</a> · <a href="https://cdrdv2-public.intel.com/814198/248966-Optimization-Reference-Manual-V1-049.pdf" target="_blank" rel="noopener">Intel Optimization Manual (§9.2)</a>.</p>
+            </div>
           </details>
         </div>
       </section>
 
+      <!-- SECTION 4: REAL-WORLD TRADING EXAMPLE — ORDER BOOK AoS VS SoA -->
       <section id="order-book" class="lesson" aria-labelledby="book-title">
-        <header class="section-head">
-          <div><p class="eyebrow">Trading-system example</p><h2 id="book-title">Lay out 10,000 price levels</h2></div>
-          <p>A trading engine scans one side of an order book. Each level holds a price in ticks (minimum price increments) and a total size in lots (units of quantity). Counting levels at or above a threshold needs only prices. Summing <code>price × size</code> across all levels needs both fields.</p>
-        </header>
+        <div class="section-intro">
+          <p class="eyebrow">4 · Real-World Trading Example · AoS vs. SoA</p>
+          <h2 id="book-title">Storing 10,000 order book levels: <code>Order[]</code> vs. parallel <code>long[]</code></h2>
+          <p>A trading engine scans one side of an order book thousands of times per second. Each level holds a <strong>price in ticks</strong> (minimum price increments) and a <strong>size in lots</strong> (units of quantity). Storing 10,000 Java <code>Order</code> objects (<strong>Array of Structs</strong>) wastes more than half of every cache line hauling JVM object headers, alignment padding, and references.</p>
+          <div class="mental-model">
+            <span class="mm-badge">Mental Model</span>
+            <div><strong>Hidden JVM object weight:</strong> Every <code>new Order(price, size)</code> adds a 12-byte header + 4 bytes of alignment padding + a 4-byte array pointer = <strong>20 bytes of metadata</strong> just to store 16 bytes of numbers. Parallel primitive arrays (<strong>Struct of Arrays</strong>) shrink that overhead to ~0.02%.</div>
+          </div>
+        </div>
+
         <div class="lab">
           <div class="lab-head">
-            <div><h3>Heap footprint and scan utilization</h3><p>Same 10,000 levels. Change which fields the scan reads.</p></div>
-            <div class="controls" id="book-controls" hidden>
+            <div>
+              <h3>Order Book Footprint &amp; Cache-Line Utilization</h3>
+              <p>Change which fields the scan reads or scale the book depth to see cache-tier fit and lines touched.</p>
+            </div>
+            <div class="controls" id="book-controls">
               <fieldset class="seg" id="book-mode">
                 <legend class="label">Scan fields</legend>
                 <label><input type="radio" name="book" value="price" checked><span>Prices only</span></label>
-                <label><input type="radio" name="book" value="both"><span>Prices and sizes</span></label>
+                <label><input type="radio" name="book" value="both"><span>Prices &amp; Sizes</span></label>
               </fieldset>
-              <button id="book-reset" type="button">Reset</button>
+              <fieldset class="seg" id="book-depth">
+                <legend class="label">Order book levels</legend>
+                <label><input type="radio" name="depth" value="1000"><span>1,000</span></label>
+                <label><input type="radio" name="depth" value="10000" checked><span>10,000</span></label>
+                <label><input type="radio" name="depth" value="100000"><span>100,000</span></label>
+              </fieldset>
             </div>
           </div>
+
           <div class="lab-body">
+            <div class="anatomy-strip">
+              <div class="anatomy-card">
+                <h4>1 Java <code>Order</code> object = 32 bytes (+ 4B pointer)</h4>
+                <div class="anatomy-bar" aria-label="Order object byte breakdown">
+                  <span class="seg-hdr" style="width:37.5%">12B Header</span>
+                  <span class="seg-pad" style="width:12.5%">4B Pad</span>
+                  <span class="seg-price" style="width:25%">8B Price</span>
+                  <span class="seg-size" style="width:25%">8B Size</span>
+                </div>
+                <p>64-bit HotSpot (compressed OOPs): half of every <code>Order</code> is JVM metadata, plus 4 bytes in <code>Order[]</code>.</p>
+              </div>
+              <div class="anatomy-card">
+                <h4>2 Parallel <code>long[]</code> entries = 16 bytes total</h4>
+                <div class="anatomy-bar" aria-label="Primitive long breakdown">
+                  <span class="seg-price" style="width:50%">8B prices[i]</span>
+                  <span class="seg-size" style="width:50%">8B sizes[i]</span>
+                </div>
+                <p>Zero per-element headers, zero pointers—only one 16-byte array header per entire array.</p>
+              </div>
+            </div>
+
             <div class="footprint">
               <div>
-                <div class="bar-label"><span>AoS · <code>Order[]</code> and 10,000 objects</span><strong>360,016 B</strong></div>
-                <div class="bar" aria-hidden="true"><span class="payload" style="width:44.4425%"></span><span class="overhead" style="width:55.5575%"></span></div>
+                <div class="bar-label">
+                  <span><strong>AoS</strong> · <code>Order[]</code> + <span class="depth-label">10,000</span> objects <span class="tier-badge" id="aos-tier">Fits in L2 (~512 KB)</span></span>
+                  <strong id="aos-total-bytes">360,016 B (351.6 KB)</strong>
+                </div>
+                <div class="bar" aria-hidden="true">
+                  <span class="payload" id="aos-payload-bar" style="width:44.44%"></span>
+                  <span class="overhead" id="aos-overhead-bar" style="width:55.56%"></span>
+                </div>
               </div>
               <div>
-                <div class="bar-label"><span>SoA · two <code>long[]</code> arrays</span><strong>160,032 B</strong></div>
-                <div class="bar" aria-hidden="true"><span class="payload" style="width:44.4425%"></span><span class="overhead" style="width:.0089%"></span></div>
+                <div class="bar-label">
+                  <span><strong>SoA</strong> · <code>long[] prices</code> + <code>long[] sizes</code> <span class="tier-badge" id="soa-tier">Fits in L2 (~512 KB)</span></span>
+                  <strong id="soa-total-bytes">160,032 B (156.3 KB)</strong>
+                </div>
+                <div class="bar" aria-hidden="true">
+                  <span class="payload" id="soa-payload-bar" style="width:44.44%"></span>
+                  <span class="overhead" id="soa-overhead-bar" style="width:.15%"></span>
+                </div>
               </div>
-              <div class="legend"><span><i class="swatch payload" aria-hidden="true"></i>160,000 B of price and size data</span><span><i class="swatch overhead" aria-hidden="true"></i>Headers, alignment, references</span></div>
+              <div class="legend">
+                <span><i class="swatch payload" aria-hidden="true"></i>Useful price &amp; size data (<span id="payload-bytes-label">160,000 B</span>)</span>
+                <span><i class="swatch overhead" aria-hidden="true"></i>JVM headers, alignment &amp; references</span>
+              </div>
             </div>
+
             <div class="layout-compare">
               <div class="layout-model">
-                <h4>Array of structs (AoS)</h4>
-                <p class="row-label"><code>Order[]</code> reference line</p>
+                <h4>Array of Structs (AoS) · <code>Order[]</code></h4>
+                <p class="row-label"><code>Order[]</code> reference line (16 pointers / 64B)</p>
                 <div class="byte-row reference-row" aria-hidden="true"><span>↗↗</span><span>↗↗</span><span>↗↗</span><span>↗↗</span><span>↗↗</span><span>↗↗</span><span>↗↗</span><span>↗↗</span></div>
-                <p class="row-label">Packed <code>Order</code> line</p>
-                <div class="byte-row" aria-hidden="true"><span>H</span><span>H</span><span class="used">P</span><span id="aos-size-1">S</span><span>H</span><span>H</span><span class="used">P</span><span id="aos-size-2">S</span></div>
-                <p class="layout-note">One packed line holds two <code>Order</code> objects. H covers header and alignment, P is price, and S is size. The separate <code>Order[]</code> reference array fits 16 references per full line.</p>
-                <div class="util"><strong id="aos-percent">22.2%</strong><span>field utilization · <span id="aos-lines">5,626</span> lines touched</span></div>
-              </div>
-              <div class="layout-model">
-                <h4>Struct of arrays (SoA)</h4>
-                <p class="row-label"><code>prices</code> line</p>
-                <div class="byte-row" aria-hidden="true"><span class="used">P</span><span class="used">P</span><span class="used">P</span><span class="used">P</span><span class="used">P</span><span class="used">P</span><span class="used">P</span><span class="used">P</span></div>
-                <div id="soa-size-line" hidden>
-                  <p class="row-label"><code>sizes</code> line</p>
-                  <div class="byte-row" aria-hidden="true"><span class="used">S</span><span class="used">S</span><span class="used">S</span><span class="used">S</span><span class="used">S</span><span class="used">S</span><span class="used">S</span><span class="used">S</span></div>
+                <p class="row-label">Packed <code>Order</code> line (only 2 orders / 64B)</p>
+                <div class="byte-row" aria-hidden="true">
+                  <span>Hdr</span><span>Hdr+P</span><span class="used">Price</span><span id="aos-size-1">Size</span>
+                  <span>Hdr</span><span>Hdr+P</span><span class="used">Price</span><span id="aos-size-2">Size</span>
                 </div>
-                <p class="layout-note">The arrays pair <code>prices[i]</code> with <code>sizes[i]</code>. Eight prices fit per full line. <span id="soa-scan">The scan leaves the sizes array untouched.</span></p>
-                <div class="util"><strong id="soa-percent">99.9%</strong><span>field utilization · <span id="soa-lines">1,251</span> lines touched</span></div>
+                <p class="layout-note">Even when you only need <code>price</code>, the CPU still pulls headers, padding, pointers, and unused <code>size</code> bytes.</p>
+                <div class="util"><strong id="aos-percent">22.2%</strong><span>useful bytes · <span id="aos-lines">5,626</span> cache lines touched</span></div>
+              </div>
+
+              <div class="layout-model winner">
+                <h4>Struct of Arrays (SoA) · parallel <code>long[]</code></h4>
+                <p class="row-label"><code>prices[]</code> line (8 prices / 64B)</p>
+                <div class="byte-row" aria-hidden="true">
+                  <span class="used">Price</span><span class="used">Price</span><span class="used">Price</span><span class="used">Price</span>
+                  <span class="used">Price</span><span class="used">Price</span><span class="used">Price</span><span class="used">Price</span>
+                </div>
+                <div id="soa-size-line" hidden>
+                  <p class="row-label"><code>sizes[]</code> line (8 sizes / 64B)</p>
+                  <div class="byte-row" aria-hidden="true">
+                    <span class="used">Size</span><span class="used">Size</span><span class="used">Size</span><span class="used">Size</span>
+                    <span class="used">Size</span><span class="used">Size</span><span class="used">Size</span><span class="used">Size</span>
+                  </div>
+                </div>
+                <p class="layout-note"><span id="soa-scan">Price-only scans never even touch the sizes[] array—4.5× fewer cache lines than AoS!</span></p>
+                <div class="util"><strong id="soa-percent">99.9%</strong><span>useful bytes · <span id="soa-lines">1,251</span> cache lines touched</span></div>
               </div>
             </div>
-            <p class="readout" id="book-readout">A price-only scan uses 80,000 field bytes. Utilization is field bytes used ÷ (distinct lines touched × 64). AoS includes the reference lines in the denominator.</p>
+
+            <div class="readout" id="book-readout-wrap">
+              <span class="status-pill" data-kind="hit" id="book-ratio-pill">4.5× fewer lines</span>
+              <span id="book-readout">Scanning prices only reads 80,000 useful bytes. SoA touches 1,251 cache lines vs. 5,626 for AoS.</span>
+            </div>
+
+            <div class="code-duo">
+              <div class="code-strip">
+                <div class="code-strip-head"><span>AoS · Object-Oriented Style</span><span>Headers + pointer hops</span></div>
+                <pre><code>record Order(long price, long size) {}
+
+long sum = 0;
+for (Order o : orders) {
+    sum += o.price() * o.size();
+}</code></pre>
+              </div>
+              <div class="code-strip">
+                <div class="code-strip-head"><span>SoA · Low-Latency Style</span><span>Dense, SIMD &amp; prefetch ready</span></div>
+                <pre><code>long[] prices = new long[N];
+long[] sizes  = new long[N];
+
+long sum = 0;
+for (int i = 0; i &lt; N; i++) {
+    sum += prices[i] * sizes[i];
+}</code></pre>
+              </div>
+            </div>
             <p class="sr-only" role="status" id="book-announcement"></p>
           </div>
         </div>
+
         <div class="after">
           <details>
-            <summary>Show the byte and cache-line arithmetic</summary>
-            <p>This is a 64-bit JDK 25 HotSpot layout model with ordinary headers, 4-byte compressed references, and 8-byte object alignment. An <code>Order</code> with two longs uses 12 header bytes + 4 alignment bytes + 16 field bytes = 32 bytes. The reference array uses 16 + 4 × 10,000 = 40,016 bytes. The total is 360,016 bytes. The two primitive arrays use 2 × (16 + 8 × 10,000) = 160,032 bytes.</p>
-            <p>Assume the packed object region and each array begin on separate 64-byte boundaries. The AoS scan touches 5,000 object lines plus 626 reference lines. A primitive array touches 1,251 lines, including the partial edge lines. Reading sizes too doubles the SoA count to 2,502 and raises AoS utilization to 44.4% with the same 5,626 lines. These are distinct line counts, independent of prefetch, cache hits, and eviction. Scattered objects, heap alignment, and different HotSpot options can change the result. <a href="https://blogs.oracle.com/java/the-arrival-of-java-25">Oracle’s JDK 25 header overview</a> · <a href="https://openjdk.org/projects/code-tools/jol/">Java Object Layout (JOL)</a></p>
-          </details>
-          <details>
-            <summary>Read the two Java loops</summary>
-            <pre><code>record Order(long price, long size) {}
-
-static long total(Order[] orders) {
-    long sum = 0;
-    for (Order order : orders) {
-        sum += order.price() * order.size();
-    }
-    return sum;
-}
-
-static long total(long[] prices, long[] sizes) {
-    long sum = 0;
-    for (int i = 0; i &lt; prices.length; i++) {
-        sum += prices[i] * sizes[i];
-    }
-    return sum;
-}</code></pre>
-            <p>For 3 lots at 100 ticks and 5 lots at 101 ticks, both layouts give <strong>805 tick-lots</strong>. Each <code>Order</code> record bundles one price level, so callers can pass the two fields around together. With parallel arrays, inserts, removals, and reordering must keep both fields at the same index. Compare the layout against the mix of scans and updates your engine actually does.</p>
+            <summary>When should you keep AoS vs. switch to SoA (and byte math)?</summary>
+            <div class="details-body">
+              <p><strong>Use SoA</strong> on hot-path scans, order-book sweeps, and analytics loops where you stream sequentially over thousands of levels—especially when queries touch only one field.</p>
+              <p><strong>Keep AoS</strong> for cold business logic or single-record updates, since parallel arrays require keeping every index in sync on inserts, removals, and reorders.</p>
+              <p>Model assumptions: 64-bit JDK 25 HotSpot with 12-byte object headers, 4-byte compressed references, and 8-byte alignment. For 10,000 levels: AoS = (16 + 40,000) + 320,000 = 360,016 B (626 + 5,000 = 5,626 lines); SoA = 2 × (16 + 80,000) = 160,032 B (1,251 lines per array). References: <a href="https://blogs.oracle.com/java/the-arrival-of-java-25" target="_blank" rel="noopener">Oracle JDK 25 Overview</a> · <a href="https://openjdk.org/projects/code-tools/jol/" target="_blank" rel="noopener">JOL</a>.</p>
+            </div>
           </details>
         </div>
       </section>
 
+      <!-- SECTION 5: BRANCH PREDICTION MINI-GAME -->
       <section id="branch-prediction" class="lesson" aria-labelledby="branch-title">
-        <header class="section-head">
-          <div><p class="eyebrow">Branch prediction game</p><h2 id="branch-title">Guess which prices pass</h2></div>
-          <p>A price filter keeps a level when <code>price &gt;= 100</code>. If the compiled code has a branch, the CPU must choose whether to run the “keep” instructions or skip them. A <strong>pipeline</strong> overlaps work on several instructions, so the CPU guesses which path to start before it knows the answer. A wrong guess discards the work from that path and restarts on the correct one.</p>
-        </header>
+        <div class="section-intro">
+          <p class="eyebrow">5 · Branch Prediction Mini-Game</p>
+          <h2 id="branch-title">Why sorting an array can make an <code>if</code> statement 3× faster</h2>
+          <p>Modern CPUs overlap 15–20 instructions at once in a <strong>pipeline</strong>. At <code>if (price &gt;= 100)</code>, the CPU doesn't stall waiting for the comparison—it <strong>guesses</strong> Keep vs. Reject and starts running ahead. A wrong guess forces a <strong>pipeline flush</strong>, discarding ~15–20 cycles of unfinished work.</p>
+          <div class="mental-model">
+            <span class="mm-badge">Mental Model</span>
+            <div><strong>A train approaching a track switch:</strong> If the next 8 trains all go Left and the following 8 all go Right (<strong>sorted data</strong>), trains fly through at full speed. If trains alternate randomly (<strong>unsorted data</strong>), the operator guesses wrong constantly and trains have to slam the brakes and reverse.</div>
+          </div>
+        </div>
+
         <div class="lab">
           <div class="lab-head">
-            <div><h3>Same prices, different order</h3><p>Use the revealed prices to guess Keep or Reject, or let the toy CPU play.</p></div>
-            <fieldset class="seg" id="branch-mode" hidden>
+            <div>
+              <h3>Beat the CPU Branch Predictor</h3>
+              <p>Rule: <strong>Keep</strong> if <code>price &gt;= 100</code>, otherwise <strong>Reject</strong>. Guess each hidden price before it's revealed, or let the CPU run!</p>
+            </div>
+            <fieldset class="seg" id="branch-mode">
               <legend class="label">Input order</legend>
-              <label><input type="radio" name="branch" value="sorted" checked><span>Sorted</span></label>
-              <label><input type="radio" name="branch" value="mixed"><span>Unsorted</span></label>
+              <label><input type="radio" name="branch" value="sorted" checked><span>Sorted (92 → 107)</span></label>
+              <label><input type="radio" name="branch" value="mixed"><span>Unsorted (random mix)</span></label>
             </fieldset>
           </div>
-          <div class="lab-body branch-stage">
-            <div class="branch-actions" id="branch-actions" hidden>
-              <div class="game-actions" id="game-controls" role="group" aria-label="Your prediction">
-                <span class="label">Your guess</span>
-                <button class="primary" type="button" id="guess-keep">Keep</button>
-                <button class="primary" type="button" id="guess-reject">Reject</button>
+
+          <div class="lab-body">
+            <div class="code-strip" aria-label="Java branch filter loop">
+              <div class="code-strip-head">
+                <span>Java Filter Loop (Same 16 comparisons, 8 kept in both orders)</span>
+                <span id="branch-progress">Next price · 1 of 16</span>
               </div>
-              <div class="controls"><button type="button" id="branch-run">Run CPU</button><button type="button" id="branch-step">Step CPU</button><button type="button" id="branch-reset">Reset</button></div>
+              <pre><code>int kept = 0;
+for (long price : prices) {
+<span class="code-hl">    if (price &gt;= 100) {   // ← CPU must predict Keep vs. Reject BEFORE comparing!</span>
+        kept++;
+    }
+}</code></pre>
             </div>
-            <p class="label" id="branch-progress">Next price · 1 of 16</p>
+
+            <div class="game-bar">
+              <div class="game-actions" id="game-controls" role="group" aria-label="Your prediction">
+                <span class="label" style="color:var(--ink);">Your guess:</span>
+                <button class="btn keep" type="button" id="guess-keep">Keep (≥ 100)</button>
+                <button class="btn reject" type="button" id="guess-reject">Reject (&lt; 100)</button>
+              </div>
+              <div class="controls" id="branch-controls">
+                <button class="btn primary" type="button" id="branch-run">Run CPU</button>
+                <button class="btn" type="button" id="branch-step">Step CPU</button>
+                <button class="btn" type="button" id="branch-reset">Reset</button>
+              </div>
+            </div>
+
             <ol class="price-track" id="price-track" role="list" aria-label="Price filter outcomes"></ol>
-            <ol class="pipeline" id="pipeline" role="list" aria-label="Pipeline trace">
-              <li><b>Predict</b><span id="prediction">Reject</span></li>
-              <li class="speculative" id="speculative"><b>Speculate</b><span id="speculation">Waiting</span></li>
-              <li><b>Resolve</b><span id="resolution">Waiting</span></li>
-              <li><b>Continue</b><span id="recovery">Waiting</span></li>
+
+            <p class="label" style="color:var(--muted); margin-bottom:.35rem;">4-Stage CPU Pipeline</p>
+            <ol class="pipeline" id="pipeline" data-flush="false" data-started="false" role="list" aria-label="CPU pipeline trace">
+              <li><b>1. Predict</b><span id="prediction">Guess Reject</span></li>
+              <li class="speculative" id="speculative"><b>2. Speculate</b><span id="speculation">Waiting to start</span></li>
+              <li><b>3. Resolve</b><span id="resolution">Waiting</span></li>
+              <li><b>4. Continue</b><span id="recovery">Waiting</span></li>
             </ol>
-            <div class="predictor" id="predictor" hidden>
-              <p class="label">Current predictor state</p>
+
+            <div class="predictor" id="predictor">
+              <p class="label">CPU's 2-Bit Saturating Counter (+1 on Keep, −1 on Reject)</p>
               <ol class="pipeline" id="predictor-states" role="list" aria-label="Two-bit predictor states">
-                <li aria-current="true"><b>0 · Strongly reject</b><span>Guess Reject</span></li>
-                <li><b>1 · Weakly reject</b><span>Guess Reject</span></li>
-                <li><b>2 · Weakly keep</b><span>Guess Keep</span></li>
-                <li><b>3 · Strongly keep</b><span>Guess Keep</span></li>
+                <li aria-current="true"><b>0 · Strongly Reject</b><span>Guesses Reject</span></li>
+                <li><b>1 · Weakly Reject</b><span>Guesses Reject</span></li>
+                <li><b>2 · Weakly Keep</b><span>Guesses Keep</span></li>
+                <li><b>3 · Strongly Keep</b><span>Guesses Keep</span></li>
               </ol>
             </div>
+
             <dl class="stats">
-              <div><dt>Prices kept</dt><dd><span id="kept">0</span><small> / 8 total</small></dd></div>
-              <div><dt>CPU mispredictions</dt><dd><span id="flushes">0</span> <small>/ <span id="branches-checked">0</span> checked</small></dd></div>
-              <div><dt>Your correct guesses</dt><dd id="game-score">—</dd></div>
+              <div class="stat-box">
+                <dt>Prices kept</dt>
+                <dd><span id="kept">0</span> <small>/ 8 total</small></dd>
+              </div>
+              <div class="stat-box">
+                <dt>CPU pipeline flushes</dt>
+                <dd><span id="flushes">0</span> <small>(~<span id="wasted-cycles">0</span> cycles lost)</small></dd>
+              </div>
+              <div class="stat-box">
+                <dt>Your score vs. CPU</dt>
+                <dd><span id="game-score">—</span> <small id="cpu-score-sub">CPU: 0 / 0</small></dd>
+              </div>
             </dl>
-            <p class="readout" id="branch-readout">The toy CPU starts at strongly reject. A guess reveals the current price and lets both predictions be scored.</p>
-            <div class="legend"><span>✓ CPU correct</span><span>× Pipeline flushed</span></div>
+
+            <div class="readout">
+              <span class="status-pill" id="branch-pill">Ready</span>
+              <span id="branch-readout">The CPU starts at 0 · Strongly Reject. Click Keep or Reject to guess the next hidden price, or click Run CPU.</span>
+            </div>
+
+            <div class="lab-footer">
+              <div class="legend">
+                <span><i class="swatch green" aria-hidden="true"></i>✓ Correct prediction (1 cycle)</span>
+                <span><i class="swatch red" aria-hidden="true"></i>× Misprediction (~15 cycles flushed)</span>
+              </div>
+              <span style="font-size:.8rem; color:var(--muted);">Compare Sorted (2 flushes) vs. Unsorted (12 flushes)!</span>
+            </div>
             <p class="sr-only" role="status" id="branch-announcement"></p>
           </div>
         </div>
+
         <div class="after">
           <details>
-            <summary>Trace the two-bit predictor by hand</summary>
-            <p>Start at 0 (strongly reject). The predictor guesses reject at 0 or 1 and keep at 2 or 3. A kept price adds 1 and a rejected price subtracts 1. The counter stays between 0 and 3. In sorted order, prices 92–99 maintain state 0. Prices 100 and 101 cause two flushes while the counter moves to 2. Prices 102–107 then match the keep prediction.</p>
-            <p>In the unsorted run, 104 comes first and moves the counter to 1 after a wrong reject guess. Next, 94 moves it back to 0. The full run has 12 flushes. The 16 comparisons and eight kept prices are the same in both runs.</p>
-            <p>The Java loop below counts eight levels in either order. The lesson models its <code>if</code> as one machine branch and leaves out the loop’s own branch. CPUs use richer predictors, and a JVM compiler can sometimes implement an <code>if</code> without a machine branch. Sorting has a cost of its own. <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/technical-documentation/hardware-behavior-related-to-speculative-execution.html">Intel’s description of speculative execution</a></p>
-            <pre><code>static int countPassing(long[] prices) {
-    int kept = 0;
-    for (long price : prices) {
-        if (price &gt;= 100) {
-            kept++;
-        }
-    }
-    return kept;
-}</code></pre>
+            <summary>Trace the 2-bit predictor by hand (and branchless Java tips)</summary>
+            <div class="details-body">
+              <p>A 2-bit predictor resists single blips by needing <strong>two</strong> surprises to flip its guess. In sorted order (92→107), prices 92–99 stay at state 0 (0 flushes). Prices 100 and 101 cause two flushes while the counter climbs 0 → 1 → 2, then 102–107 all hit—only <strong>2 flushes total</strong>.</p>
+              <p>In unsorted order, the counter constantly oscillates across the threshold, suffering <strong>12 flushes</strong> on the exact same 16 numbers!</p>
+              <p><strong>Real-world note:</strong> Sorting has its own cost, so don't sort just for a single pass. For unpredictable branches, HotSpot's C2 JIT can sometimes emit a branchless conditional move (<code>CMOV</code>) instead of a jump. Reference: <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/technical-documentation/hardware-behavior-related-to-speculative-execution.html" target="_blank" rel="noopener">Intel Speculative Execution Documentation</a>.</p>
+            </div>
           </details>
         </div>
       </section>
+
+      <!-- FOOTER: BENCHMARK CHECKLIST -->
       <footer class="bench">
-        <h2>Take the model to a benchmark</h2>
-        <p>A data cache miss, a cache-line handoff, and a branch misprediction can each stall a hot loop for different reasons. Keep the workload fixed, change one thing at a time, and measure the Java code after warm-up.</p>
-        <ul>
-          <li>For the counters, verify field layout and run on separate physical cores. Where supported, <code>perf c2c</code> can help locate contended cache lines.</li>
-          <li>For the order book, allocate both layouts before timing, scan the same prices and sizes, and return the result from the benchmark. Try sizes that fit in cache and sizes that exceed it.</li>
-          <li>For the price filter, keep the same prices and threshold. Where supported, compare <code>branches</code> and <code>branch-misses</code> with <code>perf stat</code>. Check that the generated code has the conditional branch you intend to measure.</li>
-        </ul>
-        <a class="back" href="../">← Return to the low-latency Java roadmap</a>
-        <span aria-hidden="true"> · </span>
-        <a href="../tail-latency/#jmh">Review JMH and tail latency</a>
+        <h2>Take the model to a real Java benchmark</h2>
+        <p style="color:var(--ink-soft); font-size:.94rem; max-width:68ch;">A cache miss, a coherence handoff, and a branch misprediction each stall a hot loop for different reasons. Keep the workload fixed, change one thing at a time, and measure after JIT warm-up (e.g., with JMH):</p>
+        <div class="bench-grid">
+          <div class="bench-card">
+            <strong>1. False Sharing</strong>
+            <p>Pin two threads to separate physical cores and verify field offsets with <code>JOL</code>. On Linux, <code>perf c2c</code> locates contended cache lines.</p>
+          </div>
+          <div class="bench-card">
+            <strong>2. AoS vs. SoA Order Book</strong>
+            <p>Pre-allocate both layouts before timing, return the sum to prevent dead-code elimination, and test depths that fit in L1/L2 vs. spilling to RAM.</p>
+          </div>
+          <div class="bench-card">
+            <strong>3. Branch Prediction</strong>
+            <p>Compare sorted vs. shuffled arrays with <code>perf stat -e branches,branch-misses</code> to verify the JIT emitted a real branch rather than <code>CMOV</code>.</p>
+          </div>
+        </div>
+        <div class="bench-links">
+          <a href="#top">↑ Back to top</a>
+          <a href="#cache-lines">Replay Cache Lookup</a>
+          <a href="#false-sharing">Replay False Sharing</a>
+          <a href="#branch-prediction">Replay Branch Game</a>
+        </div>
       </footer>
     </div>
   </main>
+
   <script>
     "use strict";
 
     const byId = (id) => document.getElementById(id);
     const write = (id, value) => { byId(id).textContent = value; };
     const selected = (group) => document.querySelector('input[name="' + group + '"]:checked').value;
-    const format = new Intl.NumberFormat("en-US");
+    const fmt = new Intl.NumberFormat("en-US");
 
+    function animate(el, className) {
+      el.classList.remove("fly-left", "fly-right", "arrive", "flush");
+      void el.offsetWidth;
+      el.classList.add(className);
+    }
+
+    // Theme toggle (defaults to Dark Forest from latest repo, lets reader switch to Light)
+    {
+      const btn = byId("theme-toggle");
+      const root = document.documentElement;
+      function setTheme(theme) {
+        root.dataset.theme = theme;
+        btn.textContent = theme === "dark" ? "☀ Light" : "☾ Dark";
+        try { localStorage.setItem("cpu-caches-theme", theme); } catch (e) {}
+      }
+      try {
+        const saved = localStorage.getItem("cpu-caches-theme");
+        if (saved === "light" || saved === "dark") setTheme(saved);
+      } catch (e) {}
+      btn.addEventListener("click", () => setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
+    }
+
+    // Sticky nav active state via IntersectionObserver
+    {
+      const navLinks = [...document.querySelectorAll(".section-nav a")];
+      const sections = navLinks.map((a) => byId(a.getAttribute("href").slice(1))).filter(Boolean);
+      if ("IntersectionObserver" in window && sections.length) {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              navLinks.forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + entry.target.id ? "true" : "false"));
+            }
+          });
+        }, { rootMargin: "-25% 0px -65% 0px" });
+        sections.forEach((sec) => io.observe(sec));
+      }
+    }
+
+    // Shared playback controller
+    function playback({ id, label, interval, step, reset, done, announce }) {
+      const runBtn = byId(id + "-run");
+      let timer = null;
+
+      function stop() {
+        if (timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+        runBtn.textContent = label;
+      }
+
+      function tick() {
+        step();
+        if (done()) {
+          stop();
+          announce();
+        }
+      }
+
+      runBtn.addEventListener("click", () => {
+        if (timer !== null) {
+          stop();
+          announce();
+          return;
+        }
+        if (done()) reset();
+        runBtn.textContent = "Pause";
+        timer = setInterval(tick, interval);
+        tick();
+      });
+
+      byId(id + "-step").addEventListener("click", () => {
+        stop();
+        if (!done()) step();
+        announce();
+      });
+
+      byId(id + "-reset").addEventListener("click", () => {
+        reset();
+        announce();
+      });
+
+      return { stop };
+    }
+
+    // =========================================================================
+    // 1A. INTERACTIVE 64-BYTE CACHE LINE EXPLORER
+    // =========================================================================
+    {
+      const cachedLines = new Set();
+      const buttons = [];
+
+      for (let line = 0; line < 2; line++) {
+        const grid = byId("cl-grid-" + line);
+        for (let slot = 0; slot < 8; slot++) {
+          const idx = line * 8 + slot;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "byte-btn";
+          btn.dataset.line = String(line);
+          btn.dataset.idx = String(idx);
+          btn.innerHTML = "p[" + idx + "]<small>+" + (idx * 8) + "B</small>";
+          btn.addEventListener("click", () => accessElement(line, idx));
+          grid.appendChild(btn);
+          buttons.push(btn);
+        }
+      }
+
+      function renderExplorer(activeIdx, wasHit) {
+        for (let line = 0; line < 2; line++) {
+          const inCache = cachedLines.has(line);
+          byId("cl-group-" + line).dataset.cached = String(inCache);
+          write("cl-badge-" + line, inCache ? "Loaded in L1 Cache" : "In RAM only");
+        }
+        buttons.forEach((btn) => {
+          const line = Number(btn.dataset.line);
+          const idx = Number(btn.dataset.idx);
+          if (idx === activeIdx) btn.dataset.state = wasHit ? "hit" : "miss";
+          else if (cachedLines.has(line)) btn.dataset.state = "cached";
+          else btn.dataset.state = "";
+        });
+      }
+
+      function accessElement(line, idx) {
+        const wasHit = cachedLines.has(line);
+        const start = line * 8;
+        const end = start + 7;
+        if (!wasHit) {
+          cachedLines.add(line);
+          byId("cl-msg").innerHTML = "<strong>Cache Miss (~100 ns):</strong> Reading <code>prices[" + idx + "]</code> fetched the entire 64-byte Cache Line " + line + " (<code>prices[" + start + ".." + end + "]</code>) into L1! Now click any neighbor in Line " + line + ".";
+        } else {
+          byId("cl-msg").innerHTML = "<strong>Free L1 Hit (~1 ns):</strong> <code>prices[" + idx + "]</code> was already sitting in L1 Cache Line " + line + "—zero trip to RAM!";
+        }
+        renderExplorer(idx, wasHit);
+      }
+
+      byId("cl-reset").addEventListener("click", () => {
+        cachedLines.clear();
+        renderExplorer(-1, false);
+        byId("cl-msg").innerHTML = "L1 cache cleared. Click <code>prices[0]</code> to trigger a cold miss, then click <code>prices[1]</code>.";
+      });
+    }
+
+    // =========================================================================
+    // 1B. L1 -> L2 -> L3 -> RAM LOOKUP SIMULATOR (FROM LATEST REPO)
+    // =========================================================================
     {
       const lookup = byId("lookup-levels");
       const levels = [...lookup.children].map((tile) => ({
@@ -698,7 +1707,7 @@ static long total(long[] prices, long[] sizes) {
       }));
       let linesByLevel;
 
-      function render(source = -1) {
+      function renderLookup(source = -1) {
         levels.forEach(({ tile, state, contents }, index) => {
           state.hidden = source === -1;
           tile.dataset.result = "";
@@ -707,7 +1716,7 @@ static long total(long[] prices, long[] sizes) {
             state.textContent = "Miss → filled";
           } else if (index === source) {
             tile.dataset.result = "served";
-            state.textContent = index === levels.length - 1 ? "Read from RAM" : "Hit";
+            state.textContent = index === levels.length - 1 ? "Read from RAM" : "Hit!";
           } else {
             state.textContent = "Skipped";
           }
@@ -715,10 +1724,13 @@ static long total(long[] prices, long[] sizes) {
         });
       }
 
-      function reset() {
+      function resetLookup() {
         linesByLevel = ["A", "AB", "ABC", "ABCD"].map((lines) => new Set(lines));
-        render();
-        write("lookup-readout", "The four lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Start with the line contents shown above.");
+        renderLookup();
+        const pill = byId("lookup-pill");
+        pill.dataset.kind = "";
+        pill.textContent = "Ready";
+        write("lookup-readout", "Lines A–D hold prices 0–7, 8–15, 16–23, and 24–31. Click a price above to trace which level serves it.");
       }
 
       function loadPrice(index) {
@@ -729,103 +1741,77 @@ static long total(long[] prices, long[] sizes) {
         const start = 128 + 64 * lineIndex;
 
         for (let level = 0; level < source; level++) linesByLevel[level].add(line);
-        render(source);
+        renderLookup(source);
+
+        const pill = byId("lookup-pill");
+        pill.dataset.kind = source === 0 ? "hit" : (source === 3 ? "miss" : "ahead");
+        pill.textContent = source === 0 ? "L1 Hit (~1 ns)" : levels[source].name + (source === 3 ? " (~100 ns)" : " Hit");
+
         const misses = levels.slice(0, source).map(({ name }) => name).join(", ");
-        const result = source === 0 ? "L1 already holds it." :
-          "Miss at " + misses + ". " + levels[source].name + " supplies the line and L1 now holds a copy.";
-        write("lookup-readout", "prices[" + index + "] starts at byte " + address + " in line " +
+        const result = source === 0
+          ? "L1 already holds line " + line + "—served immediately!"
+          : "Missed at " + misses + ". " + levels[source].name + " supplies line " + line + " and fills L1 with all 8 prices.";
+        write("lookup-readout", "prices[" + index + "] is at byte " + address + " in line " +
           line + " (bytes " + start + "–" + (start + 63) + "). " + result);
       }
 
-      byId("lookup-controls").querySelectorAll("[data-load-price]").forEach((button) => {
-        button.addEventListener("click", () => loadPrice(Number(button.dataset.loadPrice)));
+      byId("lookup-controls").querySelectorAll("[data-load-price]").forEach((btn) => {
+        btn.addEventListener("click", () => loadPrice(Number(btn.dataset.loadPrice)));
       });
-      byId("lookup-reset").addEventListener("click", reset);
-      reset();
+      byId("lookup-reset").addEventListener("click", resetLookup);
+      resetLookup();
     }
 
-    function animate(element, className) {
-      element.className = element.className.replace(/\b(fly-left|fly-right|arrive|flush)\b/g, "").trim();
-      void element.offsetWidth;
-      element.classList.add(className);
-    }
-
-    function playback({ id, label, interval, step, reset, done, announce }) {
-      const run = byId(id + "-run");
-      let timer = null;
-
-      function stop() {
-        clearInterval(timer);
-        timer = null;
-        run.textContent = label;
-      }
-
-      run.addEventListener("click", () => {
-        if (timer !== null) {
-          stop();
-          announce();
-          return;
-        }
-        if (done()) reset();
-        run.textContent = "Pause";
-        timer = setInterval(tick, interval);
-        tick();
-      });
-
-      function tick() {
-        step();
-        if (done()) {
-          stop();
-          announce();
-        }
-      }
-
-      byId(id + "-step").addEventListener("click", () => {
-        stop();
-        if (!done()) step();
-        announce();
-      });
-      byId(id + "-reset").addEventListener("click", () => {
-        reset();
-        announce();
-      });
-
-      return { stop };
-    }
-
+    // =========================================================================
+    // 2. FALSE-SHARING SIMULATOR
+    // =========================================================================
     {
       const counters = ["bidCounter", "askCounter"];
       const coreIds = ["bid", "ask"];
       let writes, ticks, invalidations, counts, owners, padded, turnSize;
 
+      const codeUnpadded = `class Counters {
+    volatile long bidCounter; // bytes 0..7   ← Line A
+    volatile long askCounter; // bytes 8..15  ← SAME Line A!
+}`;
+      const codePadded = `class Counters {
+    @Contended("bid") volatile long bidCounter; // Line A
+    // (or 7 dummy longs = 56 bytes of padding)
+    @Contended("ask") volatile long askCounter; // Line B (isolated!)
+}`;
+
       const announce = () => write("sharing-announcement",
-        byId("sharing-readout").textContent + " " + invalidations + " peer invalidations." +
-        (writes ? " " + byId("write-rate").textContent + " writes per 100 model ticks." : ""));
+        byId("sharing-readout-text").textContent + " " + invalidations + " peer invalidations.");
+
       const player = playback({
-        id: "sharing", label: "Run writes", interval: 675, step, reset, done: () => false, announce
+        id: "sharing", label: "Run writes", interval: 680, step, reset, done: () => false, announce
       });
 
       function renderCoreStates(writer, invalidated, targetLine) {
         coreIds.forEach((id, index) => {
-          byId(id + "-core").dataset.writing = index === writer;
+          byId(id + "-core").dataset.writing = String(index === writer);
           ["a", "b"].forEach((line, lineIndex) => {
             const row = byId(id + "-" + line);
             const state = owners[lineIndex] === index ? "M" : "I";
             row.dataset.state = state;
-            row.dataset.invalidated = index === invalidated && lineIndex === targetLine;
-            row.querySelector("b").textContent = state;
+            row.dataset.invalidated = String(index === invalidated && lineIndex === targetLine);
+            row.querySelector("b").textContent = state === "M" ? "M · Modified" : "I · Invalid";
             row.hidden = !padded && lineIndex === 1;
           });
         });
       }
 
       function renderMetrics() {
-        write("bid-count", format.format(counts[0]));
-        write("ask-count", format.format(counts[1]));
-        write("write-count", format.format(writes));
-        write("sharing-ticks", format.format(ticks));
-        write("invalidations", format.format(invalidations));
-        write("write-rate", ticks ? (100 * writes / ticks).toFixed(1) : "—");
+        write("bid-count", fmt.format(counts[0]));
+        write("ask-count", fmt.format(counts[1]));
+        write("write-count", fmt.format(writes));
+        write("sharing-ticks", fmt.format(ticks));
+        write("invalidations", fmt.format(invalidations));
+        const rate = ticks ? (100 * writes / ticks) : 0;
+        write("write-rate", ticks ? rate.toFixed(1) : "—");
+        const bar = byId("throughput-bar");
+        bar.style.width = Math.min(100, rate).toFixed(1) + "%";
+        bar.classList.toggle("bad", ticks > 0 && rate < 45);
       }
 
       function reset() {
@@ -835,16 +1821,33 @@ static long total(long[] prices, long[] sizes) {
         owners = [-1, -1];
         padded = selected("sharing") === "padded";
         turnSize = byId("sharing-batch").checked ? 4 : 1;
-        byId("sharing-map").dataset.padded = padded;
+
+        write("sharing-code", padded ? codePadded : codeUnpadded);
+        write("sharing-code-title", padded
+          ? "Java Layout · Padded (Counters live on separate 64-byte lines)"
+          : "Java Layout · Unpadded (Both fields share 64-byte Line A)");
+        write("sharing-code-tag", padded ? "Isolated · No Ping-Pong" : "False Sharing Active");
+
+        byId("sharing-map").dataset.padded = String(padded);
         byId("sharing-line-b").hidden = !padded;
-        byId("sharing-slot").classList.toggle("ask", !padded);
-        write("sharing-slot", padded ? "·" : "ask");
-        write("sharing-caption", padded ? "Line A holds bidCounter. Line B holds askCounter. Each slot is 8 bytes."
-          : "Line A holds both counters. Each slot represents 8 bytes.");
+        const slot = byId("sharing-slot");
+        slot.className = padded ? "pad" : "ask";
+        slot.textContent = padded ? "pad" : "ask";
+        document.querySelectorAll(".pad-slot").forEach((el) => {
+          el.classList.toggle("pad", padded);
+          el.textContent = padded ? "pad" : "·";
+        });
+        write("sharing-caption", padded
+          ? "Line A holds bidCounter + padding. Line B holds askCounter. Each core owns its own line with zero interference."
+          : "Line A holds both counters side-by-side. Any write by one core invalidates the other core's copy.");
+
         byId("bus").dataset.dir = "none";
-        write("bus-label", "Coherence link");
-        write("bus-detail", "No traffic");
-        write("sharing-readout", "Both cores start in I (Invalid). Core 1 writes first.");
+        write("bus-label", "MESI Interconnect");
+        write("bus-detail", "Idle");
+        const pill = byId("sharing-pill");
+        pill.dataset.kind = "";
+        pill.textContent = "Ready";
+        write("sharing-readout-text", "Both cores start with empty caches (Invalid). Click Run writes or Step write to start with Core 1.");
         renderCoreStates(-1, -1, -1);
         renderMetrics();
       }
@@ -857,8 +1860,10 @@ static long total(long[] prices, long[] sizes) {
         const handoff = previous !== -1 && previous !== writer;
         const cost = previous === writer ? 1 : 4;
         const direction = handoff ? (writer === 0 ? "left" : "right") : "none";
-        const carried = handoff ? " The 64-byte line carries bidCounter=" + format.format(counts[0]) +
-          " and askCounter=" + format.format(counts[1]) + " before this write." : "";
+        const carried = handoff
+          ? " The 64-byte line carries bidCounter=" + fmt.format(counts[0]) + " and askCounter=" + fmt.format(counts[1]) + " before this write."
+          : "";
+
         owners[lineIndex] = writer;
         counts[writer]++;
         writes++;
@@ -866,38 +1871,67 @@ static long total(long[] prices, long[] sizes) {
         if (handoff) invalidations++;
 
         byId("bus").dataset.dir = direction;
-        write("bus-label", handoff ? "Line " + line + " handoff" : "Coherence link");
-        write("bus-detail", handoff ? (previous + 1) + " → " + (writer + 1)
-          : previous === -1 ? "First acquisition" : "No peer traffic");
+        write("bus-label", handoff ? "Line " + line + " Ping-Pong!" : "MESI Interconnect");
+        write("bus-detail", handoff
+          ? "Core " + (previous + 1) + " → Core " + (writer + 1)
+          : previous === -1 ? "Cold load from RAM" : "Local L1 hit · no bus traffic");
+
         if (handoff) {
-          write("bus-packet", writer === 0 ? "‹" : "›");
+          write("bus-packet", writer === 0 ? "← Invalidate!" : "Invalidate! →");
           animate(byId("bus-packet"), "fly-" + direction);
         }
 
-        const action = "Core " + (writer + 1) + " writes " + counters[writer] + ". ";
-        let detail = "It already owns line " + line + " in M.";
-        if (handoff) detail = "It requests line " + line + ". Core " + (previous + 1) + " changes M → I and the writer gets M.";
-        if (previous === -1) detail = "It acquires line " + line + " and changes I → M.";
-        write("sharing-readout", action + detail + " +" + cost + " model " + (cost === 1 ? "tick." : "ticks.") + carried);
+        const pill = byId("sharing-pill");
+        if (handoff) {
+          pill.dataset.kind = "miss";
+          pill.textContent = "Invalidation · +4 ticks";
+          write("sharing-readout-text", "Core " + (writer + 1) + " writes " + counters[writer] + " and steals Line " + line + ". Core " + (previous + 1) + " changes M → I." + carried);
+        } else if (previous === -1) {
+          pill.dataset.kind = "ahead";
+          pill.textContent = "Cold Load · +4 ticks";
+          write("sharing-readout-text", "Core " + (writer + 1) + " writes " + counters[writer] + ", acquiring Line " + line + " for the first time (I → M).");
+        } else {
+          pill.dataset.kind = "hit";
+          pill.textContent = "L1 Hit · +1 tick";
+          write("sharing-readout-text", "Core " + (writer + 1) + " writes " + counters[writer] + " directly in L1—it already owns Line " + line + " in Modified state!");
+        }
+
         renderCoreStates(writer, handoff ? previous : -1, lineIndex);
         renderMetrics();
       }
 
-      [byId("sharing-mode"), byId("sharing-batch")].forEach((control) => {
-        control.addEventListener("change", () => {
-          reset();
-          announce();
-        });
+      [byId("sharing-mode"), byId("sharing-batch")].forEach((ctrl) => {
+        ctrl.addEventListener("change", () => { reset(); announce(); });
       });
       reset();
     }
 
+    // =========================================================================
+    // 3. ARRAYLIST VS LINKEDLIST MEMORY MAP
+    // =========================================================================
     {
-      // Both object layouts use the same order locations. ArrayList references occupy blocks 00 and 01.
       const orderBlocks = [
         21, 6, 33, 12, 27, 3, 17, 31, 8, 24, 2, 34, 14, 29, 4, 19,
         32, 10, 22, 16, 26, 15, 35, 7, 23, 13, 30, 5, 18, 28, 11, 25
       ];
+      const codeSnippets = {
+        array: {
+          title: "Traversal · Primitive long[] (Contiguous memory)",
+          tag: "Prefetcher Friendly",
+          code: `for (int i = 0; i < 32; i++) {\n    sum += prices[i]; // Sequential address: base + i * 8\n}`
+        },
+        "array-list": {
+          title: "Traversal · ArrayList<Order> (Contiguous refs → scattered objects)",
+          tag: "1 Pointer Hop / Element",
+          code: `for (int i = 0; i < 32; i++) {\n    Order o = list.get(i); // Hit in ref array...\n    sum += o.price;        // ...then jump to random heap block!\n}`
+        },
+        list: {
+          title: "Traversal · LinkedList<Order> (Pointer chasing across heap)",
+          tag: "Serial Pointer Chasing",
+          code: `for (Node<Order> n = first; n != null; n = n.next) {\n    sum += n.item.price; // Must load node n BEFORE knowing n.next!\n}`
+        }
+      };
+
       const blockLabel = (line) => String(line).padStart(2, "0");
       const cells = Array.from({ length: 36 }, (_, line) => {
         const cell = document.createElement("li");
@@ -908,18 +1942,16 @@ static long total(long[] prices, long[] sizes) {
       });
       byId("ram").replaceChildren(...cells);
 
-      const result = byId("memory-result");
-      let layout, probes, prices, hits, misses, cache, activeLine;
+      let layout, probes, prices, hits, misses, cache, activeLine, trail;
       const done = () => prices === orderBlocks.length;
-      const announce = () => write("memory-announcement", byId("memory-readout").textContent + " " +
-        byId("memory-next").textContent + ". " + prices + " prices read in " + probes + " probes, " +
-        hits + " hits, " + misses + " demand misses.");
-      const player = playback({ id: "memory", label: "Run scan", interval: 270, step, reset, done, announce });
+      const announce = () => write("memory-announcement", byId("memory-readout").textContent + " " + hits + " hits, " + misses + " misses.");
+      const player = playback({ id: "memory", label: "Run scan", interval: 260, step, reset, done, announce });
 
       function nextAccess() {
         if (layout === "array") return { line: Math.floor(prices / 8), slot: "price" };
         if (probes % 2) return { line: orderBlocks[prices], slot: "order" };
-        return layout === "array-list" ? { line: Math.floor(prices / 16), slot: "reference" }
+        return layout === "array-list"
+          ? { line: Math.floor(prices / 16), slot: "reference" }
           : { line: orderBlocks[prices], slot: "node" };
       }
 
@@ -941,12 +1973,17 @@ static long total(long[] prices, long[] sizes) {
         write("memory-probes", probes);
         write("memory-hit", hits);
         write("memory-miss", misses);
+        const pct = probes ? (100 * hits / probes) : 0;
+        const bar = byId("memory-hit-bar");
+        bar.style.width = pct.toFixed(1) + "%";
+        bar.classList.toggle("bad", probes > 0 && pct < 50);
+
         if (done()) {
-          write("memory-next", "Scan complete · " + cache.size + " distinct lines fetched");
+          write("memory-next", "Scan complete · " + cache.size + " distinct cache lines loaded");
           return;
         }
         const { line, slot } = nextAccess();
-        write("memory-next", "Next " + slot + " probe · block " + blockLabel(line));
+        write("memory-next", "Next " + slot + " probe → block " + blockLabel(line));
       }
 
       function reset() {
@@ -955,27 +1992,37 @@ static long total(long[] prices, long[] sizes) {
         probes = prices = hits = misses = 0;
         cache = new Set();
         activeLine = -1;
+        trail = [];
+
+        const snip = codeSnippets[layout];
+        write("memory-code-title", snip.title);
+        write("memory-code-tag", snip.tag);
+        write("memory-code", snip.code);
+
         byId("prefetch-control").hidden = layout !== "array";
-        result.hidden = true;
+        const pill = byId("memory-result");
+        pill.dataset.kind = "";
+        pill.textContent = "Ready";
+
         cells.forEach((cell, line) => {
           const contents = blockContents(line);
-          cell.dataset.active = false;
-          cell.dataset.used = contents !== "—";
+          cell.dataset.active = "false";
+          cell.dataset.used = String(contents !== "—");
           cell.querySelector("b").textContent = contents;
           cell.classList.remove("arrive");
           markCell(cell, "");
         });
+
         const descriptions = {
-          array: ["Contiguous values", "Blocks 00–03 hold eight prices each.", "Start by reading prices[0]."],
-          "array-list": ["Contiguous references, scattered orders",
-            "Blocks 00–01 hold the references. O0–O31 label the separate orders.", "Start with reference 0 in block 00."],
-          list: ["Scattered nodes and orders",
-            "N0–N31 label nodes in traversal order. Each shares a line with its Order.", "Start with the head node in block 21."]
+          array: ["Contiguous primitive array", "Blocks 00–03 hold 8 prices each in strict order.", "Step or run to load prices[0] from block 00."],
+          "array-list": ["Contiguous references, scattered orders", "Blocks 00–01 hold pointers; O0–O31 sit scattered across RAM.", "Step or run to read reference 0 in block 00."],
+          list: ["Scattered nodes & pointer chasing", "N0–N31 are linked in random heap order; each shares a line with its Order.", "Step or run to load the head node in block 21."]
         };
         const [pattern, path, first] = descriptions[layout];
         write("memory-pattern", pattern);
         write("memory-path", path);
-        write("memory-readout", "The modeled cache is empty. " + first);
+        write("memory-readout", "Cache is empty. " + first);
+        write("memory-trail", "Waiting for first access…");
         refreshCounts();
       }
 
@@ -985,6 +2032,7 @@ static long total(long[] prices, long[] sizes) {
         const hit = cache.has(line);
         const prefetched = cell.dataset.kind === "ahead";
         let detail = "";
+
         if (hit) hits++;
         else {
           misses++;
@@ -992,119 +2040,160 @@ static long total(long[] prices, long[] sizes) {
         }
 
         if (line !== activeLine) {
-          if (activeLine !== -1) cells[activeLine].dataset.active = false;
+          if (activeLine !== -1) cells[activeLine].dataset.active = "false";
           activeLine = line;
-          cell.dataset.active = true;
+          cell.dataset.active = "true";
           animate(cell, "arrive");
+          trail.push(blockLabel(line));
+          if (trail.length > 10) trail.shift();
+          write("memory-trail", trail.join(" → "));
         }
+
         if (!hit || prefetched) markCell(cell, hit ? "hit" : "miss");
-        result.hidden = false;
-        result.dataset.kind = hit ? "hit" : "miss";
-        result.textContent = (hit ? "Hit" : "Miss") + " · block " + blockLabel(line);
+
+        const pill = byId("memory-result");
+        pill.dataset.kind = hit ? "hit" : "miss";
+        pill.textContent = (hit ? "Hit" : "Miss") + " · Block " + blockLabel(line);
 
         if (slot === "node") {
           const next = orderBlocks[prices + 1];
-          detail = "Node " + prices + " points to its Order on this line and " + (next === undefined ? "ends the list."
-            : "to the next node in block " + blockLabel(next) + ".");
-        }
-        if (slot === "reference") {
-          detail = "Reference " + prices + (hit ? " is already cached." : " brings in its full line.") +
-            " Follow it to Order " + prices + " in block " + blockLabel(orderBlocks[prices]) + ".";
-        }
-        if (slot === "order") {
-          detail = "Read the price from Order " + prices + (hit ? " on the line just loaded for its node." : " on a separate line.");
+          detail = "Loaded Node " + prices + " from RAM. It points to its Order here and reveals the next node is in block " + (next === undefined ? "(end of list)." : blockLabel(next) + ".");
+        } else if (slot === "reference") {
+          detail = "Reference " + prices + (hit ? " hit in L1 cache." : " missed and loaded 16 refs.") + " Following pointer to Order " + prices + " in block " + blockLabel(orderBlocks[prices]) + ".";
+        } else if (slot === "order") {
+          detail = "Read price from Order " + prices + (hit ? " (hit on the line just fetched for its node)." : " (cache miss on a random heap block!).");
           prices++;
-        }
-        if (slot === "price") {
-          detail = "prices[" + prices + "] " + (hit ? (prefetched ? "hits in a prefetched line." : "hits in a cached line.")
-            : "misses and brings in the full line.");
+        } else if (slot === "price") {
+          detail = "prices[" + prices + "] " + (hit ? (prefetched ? "hit because the prefetcher already loaded this line!" : "hit in L1 cache.") : "missed and fetched 8 neighboring prices.");
           if ((!hit || prefetched) && line >= 1 && line < 3 && byId("prefetch").checked) {
             const ahead = line + 1;
             cache.add(ahead);
             markCell(cells[ahead], "ahead");
             animate(cells[ahead], "arrive");
-            detail += " The stream prefetches block " + blockLabel(ahead) + " before demand.";
+            detail += " Prefetcher spotted the pattern and pre-loaded block " + blockLabel(ahead) + "!";
           }
           prices++;
         }
+
         probes++;
         write("memory-readout", detail);
         refreshCounts();
       }
 
-      [byId("memory-mode"), byId("prefetch")].forEach((control) => {
-        control.addEventListener("change", () => {
-          reset();
-          announce();
-        });
+      [byId("memory-mode"), byId("prefetch")].forEach((ctrl) => {
+        ctrl.addEventListener("change", () => { reset(); announce(); });
       });
       reset();
     }
 
+    // =========================================================================
+    // 4. ORDER BOOK AoS VS SoA CALCULATOR
+    // =========================================================================
     {
-      const priceBytes = 10_000 * 8;
-      const referenceBytes = 16 + 10_000 * 4;
-      const orderBytes = 10_000 * 32;
-      const priceArrayBytes = 16 + priceBytes;
       const lineBytes = 64;
-      const aosLines = Math.ceil(referenceBytes / lineBytes) + Math.ceil(orderBytes / lineBytes);
-      const onePrimitiveArrayLines = Math.ceil(priceArrayBytes / lineBytes);
 
-      function render(announce) {
+      function formatKB(bytes) {
+        if (bytes >= 1_048_576) return (bytes / 1_048_576).toFixed(2) + " MB";
+        return (bytes / 1024).toFixed(1) + " KB";
+      }
+
+      function cacheTier(bytes) {
+        if (bytes <= 48 * 1024) return "Fits in L1 (~48 KB)";
+        if (bytes <= 512 * 1024) return "Fits in L2 (~512 KB)";
+        return "Spills into L3 / RAM";
+      }
+
+      function renderBook(announce) {
         const both = selected("book") === "both";
-        const used = priceBytes * (both ? 2 : 1);
-        const soaLines = onePrimitiveArrayLines * (both ? 2 : 1);
-        const utilization = (lines) => (100 * used / (lines * lineBytes)).toFixed(1) + "%";
+        const n = Number(selected("depth"));
+
+        const priceBytes = n * 8;
+        const totalPayload = priceBytes * 2;
+        const refBytes = 16 + n * 4;
+        const orderBytes = n * 32;
+        const aosTotal = refBytes + orderBytes;
+        const soaTotal = 2 * (16 + priceBytes);
+
+        const aosLines = Math.ceil(refBytes / lineBytes) + Math.ceil(orderBytes / lineBytes);
+        const soaLines = Math.ceil((16 + priceBytes) / lineBytes) * (both ? 2 : 1);
+        const usedBytes = priceBytes * (both ? 2 : 1);
+
+        const aosUtil = (100 * usedBytes / (aosLines * lineBytes)).toFixed(1) + "%";
+        const soaUtil = (100 * usedBytes / (soaLines * lineBytes)).toFixed(1) + "%";
+        const ratio = (aosLines / soaLines).toFixed(1);
+
+        document.querySelectorAll(".depth-label").forEach((el) => { el.textContent = fmt.format(n); });
+        write("payload-bytes-label", fmt.format(totalPayload) + " B");
+        write("aos-total-bytes", fmt.format(aosTotal) + " B (" + formatKB(aosTotal) + ")");
+        write("soa-total-bytes", fmt.format(soaTotal) + " B (" + formatKB(soaTotal) + ")");
+        write("aos-tier", cacheTier(aosTotal));
+        write("soa-tier", cacheTier(soaTotal));
+
+        const payloadPctOfAos = (100 * totalPayload / aosTotal);
+        byId("aos-payload-bar").style.width = payloadPctOfAos.toFixed(2) + "%";
+        byId("aos-overhead-bar").style.width = (100 - payloadPctOfAos).toFixed(2) + "%";
+        byId("soa-payload-bar").style.width = payloadPctOfAos.toFixed(2) + "%";
+        byId("soa-overhead-bar").style.width = Math.max(0.15, (100 * 32 / aosTotal)).toFixed(2) + "%";
+
         byId("aos-size-1").classList.toggle("used", both);
         byId("aos-size-2").classList.toggle("used", both);
         byId("soa-size-line").hidden = !both;
-        write("soa-scan", both ? "The scan also reads eight sizes per full size line."
-          : "The scan leaves the sizes array untouched.");
-        write("aos-percent", utilization(aosLines));
-        write("soa-percent", utilization(soaLines));
-        write("aos-lines", format.format(aosLines));
-        write("soa-lines", format.format(soaLines));
-        write("book-readout", "This scan uses " + format.format(used) +
-          " field bytes. Utilization is field bytes used ÷ (distinct lines touched × 64). AoS includes the reference lines.");
-        if (announce) write("book-announcement", "AoS " + utilization(aosLines) + " over " +
-          format.format(aosLines) + " lines. SoA " + utilization(soaLines) + " over " + format.format(soaLines) + " lines.");
+
+        write("soa-scan", both
+          ? "Scanning both fields streams cleanly through prices[] and sizes[]—still " + ratio + "× fewer cache lines than AoS."
+          : "Price-only scans never even touch the sizes[] array—" + ratio + "× fewer cache lines than AoS!");
+        write("aos-percent", aosUtil);
+        write("soa-percent", soaUtil);
+        write("aos-lines", fmt.format(aosLines));
+        write("soa-lines", fmt.format(soaLines));
+        write("book-ratio-pill", ratio + "× fewer lines");
+        write("book-readout", "Scanning " + (both ? "prices and sizes" : "prices only") + " across " + fmt.format(n) +
+          " levels needs " + fmt.format(usedBytes) + " useful bytes. SoA touches " + fmt.format(soaLines) +
+          " cache lines vs. " + fmt.format(aosLines) + " for AoS.");
+
+        if (announce) {
+          write("book-announcement", "SoA touches " + fmt.format(soaLines) + " lines (" + soaUtil + ") vs AoS " + fmt.format(aosLines) + " lines (" + aosUtil + ").");
+        }
       }
 
-      byId("book-mode").addEventListener("change", () => render(true));
-      byId("book-reset").addEventListener("click", () => {
-        byId("book-mode").querySelector("input").checked = true;
-        render(true);
+      [byId("book-mode"), byId("book-depth")].forEach((ctrl) => {
+        ctrl.addEventListener("change", () => renderBook(true));
       });
+      renderBook(false);
     }
 
+    // =========================================================================
+    // 5. BRANCH PREDICTION MINI-GAME
+    // =========================================================================
     {
-      const sortedPrices = Array.from({ length: 16 }, (_, index) => 92 + index);
+      const sortedPrices = Array.from({ length: 16 }, (_, i) => 92 + i);
       const unsortedPrices = [104, 94, 100, 102, 97, 92, 106, 98, 95, 105, 103, 93, 101, 99, 107, 96];
-      const predictorStates = ["strongly reject", "weakly reject", "weakly keep", "strongly keep"];
+      const predictorStates = ["Strongly Reject", "Weakly Reject", "Weakly Keep", "Strongly Keep"];
       const stages = byId("pipeline");
       const stateTiles = [...byId("predictor-states").children];
       const tiles = sortedPrices.map(() => {
         const tile = document.createElement("li");
-        tile.append(document.createTextNode("·"), document.createElement("span"));
+        tile.append(document.createTextNode("?"), document.createElement("span"));
         return tile;
       });
       byId("price-track").replaceChildren(...tiles);
+
       let prices, position, predictor, kept, misses, guesses, correct;
       const done = () => position === prices.length;
-      const announce = () => write("branch-announcement", byId("branch-readout").textContent + " " +
-        byId("branch-progress").textContent + ". " + misses + " CPU mispredictions.");
+      const announce = () => write("branch-announcement", byId("branch-readout").textContent + " " + misses + " CPU mispredictions.");
       const player = playback({
-        id: "branch", label: "Run CPU", interval: 720, step: () => step(), reset, done, announce
+        id: "branch", label: "Run CPU", interval: 650, step: () => step(), reset, done, announce
       });
 
       function refresh() {
         write("branch-progress", done() ? "Filter complete · all 16 checked" : "Next price · " + (position + 1) + " of 16");
         write("kept", kept);
         write("flushes", misses);
-        write("branches-checked", position);
+        write("wasted-cycles", fmt.format(misses * 15));
         write("game-score", guesses ? correct + " / " + guesses : "—");
-        stateTiles.forEach((tile, index) => tile.setAttribute("aria-current", index === predictor));
-        byId("game-controls").querySelectorAll("button").forEach((button) => { button.disabled = done(); });
+        write("cpu-score-sub", "CPU: " + (position - misses) + " / " + position);
+        stateTiles.forEach((tile, idx) => tile.setAttribute("aria-current", String(idx === predictor)));
+        byId("game-controls").querySelectorAll("button").forEach((btn) => { btn.disabled = done(); });
       }
 
       function reset() {
@@ -1113,15 +2202,21 @@ static long total(long[] prices, long[] sizes) {
         position = predictor = kept = misses = guesses = correct = 0;
         tiles.forEach((tile) => {
           tile.dataset.kind = "";
-          tile.dataset.active = false;
-          tile.firstChild.data = "·";
+          tile.dataset.active = "false";
+          tile.firstChild.data = "?";
           tile.lastChild.textContent = "";
           tile.removeAttribute("aria-label");
         });
-        stages.dataset.flush = false;
-        write("prediction", "Reject");
-        ["speculation", "resolution", "recovery"].forEach((id) => write(id, "Waiting"));
-        write("branch-readout", "The toy CPU starts at strongly reject. A guess reveals the current price and lets both predictions be scored.");
+        stages.dataset.flush = "false";
+        stages.dataset.started = "false";
+        write("prediction", "Guess Reject");
+        write("speculation", "Waiting to start");
+        write("resolution", "Waiting");
+        write("recovery", "Waiting");
+        const pill = byId("branch-pill");
+        pill.dataset.kind = "";
+        pill.textContent = "Ready";
+        write("branch-readout", "The CPU starts at 0 · Strongly Reject. Click Keep or Reject to guess the next hidden price, or click Run CPU.");
         refresh();
       }
 
@@ -1131,7 +2226,7 @@ static long total(long[] prices, long[] sizes) {
         const actual = take ? "keep" : "reject";
         const predicted = predictor >= 2 ? "keep" : "reject";
         const flushed = predicted !== actual;
-        const previousState = predictorStates[predictor];
+        const prevState = predictorStates[predictor];
         predictor = Math.max(0, Math.min(3, predictor + (take ? 1 : -1)));
 
         if (take) kept++;
@@ -1141,24 +2236,32 @@ static long total(long[] prices, long[] sizes) {
           if (guess === actual) correct++;
         }
 
-        if (position) tiles[position - 1].dataset.active = false;
+        if (position > 0) tiles[position - 1].dataset.active = "false";
         const tile = tiles[position];
-        tile.dataset.active = true;
+        tile.dataset.active = "true";
         tile.dataset.kind = flushed ? "miss" : "hit";
-        tile.firstChild.data = price;
-        tile.lastChild.textContent = flushed ? "×" : "✓";
-        tile.setAttribute("aria-label", price + ", " + actual + ", " +
-          (flushed ? "CPU misprediction" : "CPU correct"));
+        tile.firstChild.data = String(price);
+        tile.lastChild.textContent = flushed ? "× Flush" : "✓ Hit";
+        tile.setAttribute("aria-label", price + ", " + actual + ", " + (flushed ? "CPU misprediction" : "CPU correct"));
         position++;
 
-        stages.dataset.flush = flushed;
-        write("prediction", predicted + " · " + previousState);
-        write("speculation", flushed ? predicted + " path discarded" : predicted + " path ready");
-        write("resolution", price + (take ? " ≥ 100 · keep" : " < 100 · reject"));
-        write("recovery", flushed ? "Refetch " + actual + " path" : "Use guessed path");
-        const game = guess ? (guess === actual ? " Your guess was correct." : " Your guess missed.") : "";
-        write("branch-readout", (flushed ? "Pipeline flushed. " : "CPU guessed correctly. ") +
-          "The predictor is now " + predictorStates[predictor] + "." + game);
+        stages.dataset.started = "true";
+        stages.dataset.flush = String(flushed);
+        write("prediction", "Guess " + predicted.toUpperCase() + " (" + prevState + ")");
+        write("speculation", flushed ? "✕ FLUSHED " + predicted + " work!" : "Speculated " + predicted + " path ready");
+        write("resolution", price + (take ? " ≥ 100 → Keep" : " < 100 → Reject"));
+        write("recovery", flushed ? "Restart on " + actual + " (~15 cycles)" : "Commit cleanly (1 cycle)");
+
+        const pill = byId("branch-pill");
+        pill.dataset.kind = flushed ? "miss" : "hit";
+        pill.textContent = flushed ? "Pipeline Flushed!" : "Predicted Hit";
+
+        const userNote = guess ? (guess === actual ? " Your guess was right!" : " Your guess missed.") : "";
+        write("branch-readout", (flushed
+          ? "Wrong guess on " + price + "—CPU threw away speculative work and restarted. "
+          : "CPU guessed " + actual + " correctly on " + price + " with zero stall. ") +
+          "Predictor is now " + predictor + " · " + predictorStates[predictor] + "." + userNote);
+
         if (flushed) animate(byId("speculative"), "flush");
         refresh();
       }
@@ -1170,15 +2273,9 @@ static long total(long[] prices, long[] sizes) {
           announce();
         });
       });
-      byId("branch-mode").addEventListener("change", () => {
-        reset();
-        announce();
-      });
+      byId("branch-mode").addEventListener("change", () => { reset(); announce(); });
       reset();
     }
-
-    ["lookup-controls", "sharing-mode", "sharing-controls", "memory-mode", "memory-controls", "book-controls", "branch-mode",
-      "predictor", "branch-actions"].forEach((id) => { byId(id).hidden = false; });
   </script>
 </body>
 </html>
