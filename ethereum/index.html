@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Explore Ethereum accounts and transactions through hands-on lessons.">
+  <title>Ethereum | Interactive Learning</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; line-height: 1.6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #10141e; color: #f1f3f9; }
+    .wrap { width: min(66rem, calc(100% - 2rem)); margin-inline: auto; }
+    header { border-bottom: 1px solid #354052; padding-block: 1.1rem; }
+    a { color: #a3efd5; text-underline-offset: .23em; }
+    a:focus-visible { outline: 2px solid #a3efd5; outline-offset: 4px; }
+    main { padding-block: clamp(2rem, 6vw, 4.5rem); }
+    .hero {
+      padding: clamp(1.25rem, 5vw, 3rem);
+      border: 1px solid #4b506a;
+      border-radius: .9rem;
+      background: radial-gradient(ellipse at 100% 0, #35294e, transparent 75%), #171d2a;
+    }
+    h1 { margin: 0; font: 400 clamp(3rem, 9vw, 5.8rem)/1 Georgia, serif; letter-spacing: -.055em; }
+    p { color: #b9c4d6; }
+    .hero p { margin: .7rem 0 0; max-width: 43ch; }
+    h2 { margin: 2rem 0 .75rem; font-size: 1.3rem; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li a {
+      display: block;
+      padding: 1rem 1.15rem;
+      border: 1px solid #354052;
+      border-radius: .65rem;
+      background: #171d2a;
+      font-weight: 680;
+      text-decoration: none;
+    }
+    li a:hover { background: #222b3d; text-decoration: underline; }
+    li p { margin: .2rem 0 0; font-weight: 400; }
+  </style>
+</head>
+<body>
+  <header><nav class="wrap" aria-label="Breadcrumb"><a href="../">← Interactive Learning</a></nav></header>
+  <main class="wrap">
+    <div class="hero">
+      <h1>Ethereum</h1>
+      <p>Explore how Ethereum accounts sign, send, and execute transactions.</p>
+    </div>
+    <section aria-labelledby="lessons-title">
+      <h2 id="lessons-title">Lessons</h2>
+      <ul role="list">
+        <li>
+          <a href="./eip-7702/">
+            EIP-7702 — Smart Accounts at the Same Address
+            <p>Follow an ETH and ERC-20 payment through delegation, batching, gas sponsorship, and a failed call.</p>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
