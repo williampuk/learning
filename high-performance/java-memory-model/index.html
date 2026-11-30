@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c131b">
+  <meta name="description" content="Replay store buffering, step through a Java CAS loop, and follow trading events through a pre-allocated Disruptor-style ring.">
+  <title>Java Memory Model, Atomics &amp; Lock-Free Ring Buffers</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #0c131b;
+      --panel: #111c27;
+      --inset: #0c1620;
+      --raised: #192735;
+      --border: #2b3d4d;
+      --ink: #edf5f9;
+      --muted: #b1c0cd;
+      --subtle: #91a5b5;
+      --mint: #78edcd;
+      --sky: #9cceff;
+      --amber: #ffd48f;
+      --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.65 var(--sans); }
+    a { color: var(--mint); text-underline-offset: .24em; }
+    a:hover { color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--sky); outline-offset: 4px; }
+    .skip { position: absolute; left: 1rem; top: .5rem; z-index: 2; padding: .5rem 1rem; background: var(--canvas); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .shell { width: min(72rem, calc(100% - 3rem)); margin-inline: auto; }
+    .masthead { border-bottom: 1px solid var(--border); }
+    .masthead .shell { min-height: 3.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .back { text-decoration: none; font-size: .875rem; font-weight: 650; }
+    .back span { margin-right: .45em; }
+    .eyebrow { margin: 0; color: var(--mint); font: 650 .74rem/1.45 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+    .masthead .eyebrow { color: var(--subtle); text-align: right; }
+    .hero { border-bottom: 1px solid var(--border); background: radial-gradient(ellipse at 91% 8%, #173c41 0%, #101c28 43%, var(--canvas) 79%); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .42fr); gap: 2.5rem; align-items: center; padding-block: clamp(2.1rem, 4.5vw, 3.4rem); }
+    h1, h2, h3, p, figure, dl { margin: 0; }
+    h1, h2, h3 { line-height: 1.13; text-wrap: balance; }
+    h1 { margin: .7rem 0 1.1rem; font-size: clamp(2.35rem, 5.3vw, 4.3rem); letter-spacing: -.065em; }
+    h1 .title-first, h1 .accent { display: block; }
+    h1 .accent { color: var(--mint); }
+    .keep { white-space: nowrap; }
+    h2 { font-size: clamp(1.8rem, 3.5vw, 2.8rem); letter-spacing: -.04em; }
+    h3 { font-size: 1.15rem; letter-spacing: -.02em; }
+    .lead { max-width: 55ch; color: #d5e1e9; font-size: clamp(1.04rem, 1.9vw, 1.19rem); }
+    .prereq { margin-top: .9rem; color: var(--muted); font-size: .9rem; }
+    .hero-flow { padding: 1.2rem; border: 1px solid #355561; border-radius: .8rem; background: #0c1721b8; }
+    .hero-flow figcaption { margin-bottom: .8rem; }
+    .hero-flow ol { padding: 0; margin: 0; list-style: none; }
+    .hero-flow li { display: grid; gap: .12rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--raised); }
+    .hero-flow li + li { margin-top: .85rem; position: relative; }
+    .hero-flow li + li::before { position: absolute; left: 1rem; top: -1.08rem; content: "↓"; color: var(--mint); }
+    .hero-flow strong { font-size: .82rem; }
+    .hero-flow code { color: var(--sky); font-size: .76rem; }
+    .toc { display: flex; flex-wrap: wrap; gap: .55rem; padding-block: 1rem; border-bottom: 1px solid var(--border); }
+    .toc a { padding: .38rem .72rem; border: 1px solid var(--border); border-radius: 2rem; color: var(--muted); font-size: .83rem; text-decoration: none; }
+    .toc a:hover { border-color: var(--mint); color: var(--mint); }
+    .lesson { padding-block: clamp(2.4rem, 4.6vw, 3.8rem); border-bottom: 1px solid var(--border); scroll-margin-top: 1rem; }
+    .section-head { display: grid; gap: .62rem; margin-bottom: 1.35rem; }
+    .intro { max-width: 76ch; color: var(--muted); }
+    .lab { overflow: hidden; border: 1px solid var(--border); border-radius: .9rem; background: var(--panel); }
+    .lab-top { padding: 1.05rem clamp(.85rem, 2vw, 1.4rem); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.2rem; }
+    .lab-top p { margin-top: .25rem; color: var(--muted); font-size: .88rem; }
+    .lab-body { padding: clamp(.85rem, 2.3vw, 1.5rem); }
+    .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    .controls + .controls { margin-top: .7rem; }
+    button, select { font: 650 .86rem/1.25 var(--sans); color: var(--ink); background: var(--raised); border: 1px solid #42576a; border-radius: .45rem; min-height: 2.6rem; padding: .55rem .8rem; }
+    button { cursor: pointer; }
+    button:not(:disabled):hover, select:hover { border-color: var(--mint); }
+    button:disabled { opacity: .48; cursor: default; }
+    button.primary { background: var(--mint); color: #102a24; border-color: var(--mint); }
+    button.primary:not(:disabled):hover { background: #a2f6df; }
+    button[aria-pressed="true"] { color: var(--mint); border-color: var(--mint); background: #173c37; }
+    button.warning { color: var(--amber); }
+    .select-label { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; color: var(--muted); font-size: .82rem; }
+    .step-count { color: var(--subtle); font: .76rem var(--mono); }
+    code, pre { font-family: var(--mono); }
+    code { color: var(--sky); overflow-wrap: anywhere; }
+    pre { overflow: auto; margin: 0; padding: .9rem 1rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--inset); color: var(--sky); font-size: .85rem; line-height: 1.55; }
+    pre code { overflow-wrap: normal; }
+    pre:focus-visible { outline-offset: 1px; }
+    .memory-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, .8fr) minmax(0, 1fr); gap: .7rem; }
+    .machine, .memory, .tile { min-width: 0; padding: .85rem; border: 1px solid var(--border); border-radius: .62rem; background: var(--inset); }
+    .machine { transition: border-color .2s ease; }
+    .machine.is-active, .memory.is-active { border-color: var(--sky); }
+    .machine h3, .memory h3 { margin-bottom: .64rem; font-size: .98rem; }
+    .ops { margin: 0; padding: 0; list-style: none; display: grid; gap: .22rem; }
+    .ops li { border: 1px solid transparent; border-radius: .32rem; padding: .25rem .4rem; background: #162432; font-size: .84rem; }
+    .ops li.is-active { border-color: var(--sky); }
+    .ops li[data-waiting="true"] { border-color: var(--amber); border-style: dashed; }
+    .machine dl { display: grid; gap: .4rem; margin-top: .75rem; }
+    .machine dl div { min-width: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: .4rem; }
+    dt { color: var(--muted); font-size: .78rem; }
+    dd { margin: 0; color: var(--ink); font: 650 .9rem var(--mono); font-variant-numeric: tabular-nums; }
+    .pending { color: var(--amber); }
+    .shared-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+    .shared-values div { padding: .32rem .45rem; border: 1px solid var(--border); border-radius: .32rem; }
+    .shared-values dd { color: var(--mint); }
+    .memory p { margin-top: .65rem; color: var(--subtle); font-size: .77rem; line-height: 1.4; }
+    .status { min-height: 3.25rem; margin-top: .75rem; padding: .68rem .8rem; border: 1px solid var(--border); border-left: 3px solid var(--sky); border-radius: .38rem; background: var(--inset); color: var(--ink); font-size: .88rem; }
+    .status[data-tone="warning"] { border-left-color: var(--amber); }
+    .status[data-tone="success"] { border-left-color: var(--mint); }
+    .edge { margin-top: .58rem; color: var(--mint); font: .82rem/1.5 var(--mono); }
+    .edge[data-linked="false"] { color: var(--muted); }
+    .hint { margin-top: .65rem; color: var(--muted); font-size: .85rem; }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .8rem; }
+    .tile p { margin-top: .45rem; color: var(--muted); font-size: .91rem; }
+    details { margin-top: .8rem; padding: .75rem .9rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--panel); }
+    summary { cursor: pointer; color: var(--ink); font-weight: 650; }
+    details p, details pre { margin-top: .65rem; }
+    details p { color: var(--muted); }
+    .table-scroll { margin-top: .65rem; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; color: var(--muted); font-size: .86rem; }
+    caption { padding-bottom: .4rem; color: var(--ink); text-align: left; font-weight: 650; }
+    th, td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { color: var(--ink); }
+    .numeric { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cas-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .8rem; align-items: stretch; }
+    .cas-grid pre { display: flex; align-items: center; }
+    .cas-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+    .cas-stats dd { margin-top: .4rem; font-size: 1.3rem; }
+    .cas-stats .is-active { border-color: var(--sky); }
+    .cas-stats .is-active[data-result="failed"] { border-color: var(--amber); }
+    .cas-stats .counter { background: #14312f; }
+    .ring-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: clamp(.7rem, 2vw, 1.5rem); align-items: center; }
+    .ring-figure { min-width: 0; }
+    .ring-board { position: relative; width: min(100%, 29rem); aspect-ratio: 1; margin: auto; isolation: isolate; }
+    .ring-track, .ring-track::after { position: absolute; border: 1px solid #344b5c; border-radius: 50%; }
+    .ring-track { inset: 13%; background: radial-gradient(circle, #19303b 0%, #101a25 68%); }
+    .ring-track::after { content: ""; inset: 8%; border-style: dashed; }
+    .ring-center { position: absolute; inset: 39% 30%; display: grid; place-content: center; text-align: center; pointer-events: none; }
+    .ring-center strong { color: var(--mint); font: 750 clamp(1.45rem, 4vw, 2.7rem)/1.08 var(--mono); white-space: nowrap; }
+    .ring-center span { margin-top: .25rem; color: var(--muted); font-size: .77rem; }
+    .ring-slots { margin: 0; padding: 0; list-style: none; }
+    .slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: grid; align-content: center; justify-items: center; width: 19%; max-width: 5.45rem; aspect-ratio: 1.16; border: 1px solid #4b6171; border-radius: .5rem; background: #152330; line-height: 1.2; font-family: var(--mono); transition: background .2s ease, border-color .2s ease; }
+    .slot-index { color: var(--muted); font-size: clamp(.59rem, 1.2vw, .72rem); }
+    .slot-tick { font-size: clamp(.65rem, 1.4vw, .83rem); }
+    .slot-flags { display: flex; min-height: .88rem; margin-top: .13rem; gap: .1rem; }
+    .flag { color: #0a1921; min-width: .78rem; padding: .08rem .12rem; text-align: center; border-radius: .16rem; font: 800 .6rem/1 var(--mono); }
+    .producer-flag { background: var(--mint); }
+    .consumer-flag { background: var(--sky); }
+    .cache-flag { background: var(--amber); }
+    .slot[data-state="published"] { border-color: #55aa94; background: #173833; }
+    .slot[data-state="staged"] { border: 2px dashed var(--amber); }
+    .slot[data-state="reusable"] { border-style: dashed; }
+    .slot[data-active="true"] { outline: 2px solid var(--sky); outline-offset: 2px; }
+    .slot[data-blocked="true"] { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .ring-figure figcaption { color: var(--subtle); font-size: .8rem; text-align: center; }
+    .sequence-list { display: grid; gap: .42rem; }
+    .sequence-list div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; align-items: center; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: .36rem; background: var(--inset); }
+    .sequence-list dt { display: flex; gap: .45rem; align-items: center; color: var(--ink); }
+    .sequence-list dd { font-size: .92rem; }
+    .trace { margin: .55rem 0 0; padding-left: 1.25rem; color: var(--muted); font-size: .82rem; }
+    .trace li + li { margin-top: .3rem; }
+    .pipeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.45rem; list-style: none; margin: 0 0 .8rem; padding: 0; }
+    .pipeline li { position: relative; }
+    .pipeline li + li::before { content: "→"; position: absolute; top: 50%; left: -1.2rem; transform: translateY(-50%); color: var(--mint); }
+    .pipeline h3 { color: var(--mint); }
+    .pipeline .is-active { border-color: var(--sky); }
+    .pipeline .is-active[data-tone="warning"] { border-color: var(--amber); }
+    .pipeline dd { margin-top: .2rem; color: var(--sky); font-size: 1.15rem; }
+    .pipeline dl { margin-top: .65rem; }
+    .pipeline-lab { margin-bottom: 1rem; }
+    .chart-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .35rem 1.15rem; margin: .8rem 0 .45rem; color: var(--muted); font-size: .82rem; }
+    .legend span::before { content: ""; display: inline-block; width: 1.5rem; margin-right: .35rem; border-top: 3px solid var(--mint); vertical-align: middle; }
+    .legend span:first-child::before { border-top: 3px dashed var(--amber); }
+    .axis-title, .chart-caption { color: var(--muted); font-size: .8rem; }
+    .chart { position: relative; height: clamp(11rem, 25vw, 17rem); margin: .5rem 1.25rem 1.55rem 2.5rem; border-left: 1px solid #526676; }
+    .gridline { position: absolute; top: var(--y); left: 0; width: 100%; border-top: 1px solid #324352; }
+    .gridline span { position: absolute; right: calc(100% + .4rem); transform: translateY(-50%); color: var(--subtle); font: .72rem var(--mono); }
+    .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .chart path { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+    .chart .queue-line { stroke: var(--amber); stroke-dasharray: 6 4; }
+    .chart .spin-line { stroke: var(--mint); }
+    .x-labels { position: absolute; top: calc(100% + .35rem); inset-inline: 0; height: 1rem; color: var(--subtle); font: .72rem var(--mono); }
+    .x-labels span { position: absolute; left: var(--x); transform: translateX(-50%); white-space: nowrap; }
+    .chart-caption { margin-top: .35rem; }
+    .sources { padding-block: 1.5rem 2.5rem; }
+    .sources h2 { font-size: 1.25rem; }
+    .sources ul { margin: .55rem 0 0; padding-left: 1.2rem; }
+    .sources li { color: var(--muted); font-size: .9rem; margin-top: .25rem; }
+    @media (max-width: 760px) {
+      .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+      .hero-flow ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+      .hero-flow li { padding: .45rem; }
+      .hero-flow li + li { margin-top: 0; }
+      .hero-flow li + li::before { content: "›"; top: 50%; left: -.55rem; transform: translateY(-50%); }
+      .cas-grid, .ring-layout { grid-template-columns: minmax(0, 1fr); }
+      .ring-board { width: min(100%, 23rem); }
+    }
+    @media (max-width: 530px) {
+      .shell { width: calc(100% - 1.5rem); }
+      .masthead .eyebrow { font-size: .64rem; }
+      h1 { font-size: clamp(1.95rem, 8.6vw, 2.7rem); }
+      .hero-flow { padding: .85rem; }
+      .hero-flow code { font-size: .67rem; }
+      .memory-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .memory { grid-row: 2; grid-column: 1 / -1; }
+      .cards, .pipeline { grid-template-columns: minmax(0, 1fr); }
+      .pipeline { gap: 1.1rem; }
+      .pipeline li + li::before { content: "↓"; left: 1rem; top: -1.23rem; transform: none; }
+      .machine { padding: .58rem; }
+      .cas-stats .tile { padding: .5rem; }
+      .cas-stats dt { font-size: .72rem; }
+      .numeric, .x-labels { font-size: .68rem; }
+      th, td { padding-inline: .34rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="shell">
+      <a class="back" href="../"><span aria-hidden="true">←</span> Low-latency Java roadmap</a>
+      <p class="eyebrow">Weeks 11–13</p>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <header class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <p class="eyebrow">Java concurrency lab</p>
+          <h1><span class="title-first">Java Memory Model,</span> Atomics &amp; <span class="accent"><span class="keep">Lock-Free</span> Ring Buffers</span></h1>
+          <p class="lead">A market-data thread fills a slot. When can the matching thread safely read it, and when can the writer reuse it? Trace both handoffs from CPU store buffers to a trading pipeline.</p>
+          <p class="prereq">Start with basic Java, <code>synchronized</code> and <code>ExecutorService</code>. The <a href="../cpu-caches/">CPU caches lab</a> is optional background.</p>
+        </div>
+        <figure class="hero-flow">
+          <figcaption class="eyebrow">One tick, two threads</figcaption>
+          <ol>
+            <li><strong>Write payload</strong><code>price = 108420</code></li>
+            <li><strong>Publish sequence</strong><code>setRelease</code></li>
+            <li><strong>Observe, then read</strong><code>getAcquire</code></li>
+          </ol>
+        </figure>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="toc" aria-label="On this page">
+        <a href="#memory-model">Store buffering</a><a href="#atomics">CAS loops</a><a href="#ring">Ring buffer</a><a href="#trading">Trading latency</a>
+      </nav>
+
+      <section id="memory-model" class="lesson" aria-labelledby="memory-title">
+        <header class="section-head">
+          <p class="eyebrow">Visibility &amp; ordering</p>
+          <h2 id="memory-title">Can both reads return zero?</h2>
+          <p class="intro">The Java Memory Model (JMM) defines which values threads can observe. <strong>Program order</strong> orders actions within a thread. Synchronization can connect actions across threads. Combine those edges to get <strong>happens-before</strong>: an earlier write is visible to a later read, subject to intervening writes.</p>
+        </header>
+        <div class="lab">
+          <div class="lab-top">
+            <div><h3>Reordering &amp; store-buffer sandbox</h3><p>Both variables start at zero. Predict the pair <code>(r1, r2)</code> before stepping.</p></div>
+            <label class="select-label" hidden data-interactive>Replay schedule
+              <select id="memory-schedule">
+                <option value="early">Reads as early as allowed</option>
+                <option value="reverse">Reads as early as allowed, B first</option>
+                <option value="drain">Both writes visible first</option>
+              </select>
+            </label>
+          </div>
+          <div class="lab-body">
+            <div class="controls" role="group" aria-label="Memory access mode" hidden data-interactive>
+              <button type="button" id="mode-plain" aria-pressed="true">Plain</button>
+              <button type="button" id="mode-acquire" aria-pressed="false">VarHandle acquire/release</button>
+              <button type="button" id="mode-volatile" aria-pressed="false">Insert Memory Barrier · volatile</button>
+            </div>
+            <div class="controls" role="group" aria-label="Memory replay controls" hidden data-interactive>
+              <button class="primary" type="button" id="mem-next">Step forward</button>
+              <button type="button" id="mem-prev" disabled>Back</button>
+              <button type="button" id="mem-reset">Reset</button>
+              <span class="step-count" id="mem-step">Step 0 / 6</span>
+            </div>
+            <div class="memory-board" style="margin-top:.85rem">
+              <article class="machine" id="thread-a">
+                <h3>Thread A</h3>
+                <ol class="ops"><li id="op-store-a"><code id="store-a">x = 1;</code></li><li id="op-load-a"><code id="load-a">r1 = y;</code></li></ol>
+                <dl><div><dt>Store buffer</dt><dd class="pending" id="buffer-a">Empty</dd></div><div><dt>Register <code>r1</code></dt><dd id="register-a">Unread</dd></div></dl>
+              </article>
+              <article class="memory" id="shared-memory">
+                <h3>Shared view</h3>
+                <dl class="shared-values"><div><dt><code>x</code></dt><dd id="shared-x">0</dd></div><div><dt><code>y</code></dt><dd id="shared-y">0</dd></div></dl>
+                <p>A buffered store leaves this view unchanged until it becomes visible to the other thread.</p>
+              </article>
+              <article class="machine" id="thread-b">
+                <h3>Thread B</h3>
+                <ol class="ops"><li id="op-store-b"><code id="store-b">y = 1;</code></li><li id="op-load-b"><code id="load-b">r2 = x;</code></li></ol>
+                <dl><div><dt>Store buffer</dt><dd class="pending" id="buffer-b">Empty</dd></div><div><dt>Register <code>r2</code></dt><dd id="register-b">Unread</dd></div></dl>
+              </article>
+            </div>
+            <p class="status" id="mem-status" role="status">Plain accesses. Each thread has one pending store at most in this model. Begin by issuing A’s write to x.</p>
+            <p class="edge" id="mem-edge" data-linked="false" aria-live="polite">Cross-thread happens-before edge pending.</p>
+            <p class="hint" id="mem-hint" hidden data-interactive>Try the same schedule with each mode. In the volatile replay, a dashed outline marks the read waiting for its own write.</p>
+          </div>
+        </div>
+        <div class="cards">
+          <article class="tile"><h3>What the CPU picture shows</h3><p>A store buffer temporarily holds writes from its core. A later load of a different address can complete while the write is still pending. Each thread still issues its store before its load in this replay. “Shared view” stands for visibility to the other core, which can happen through caches. The JMM sets the Java-level rules independently of a CPU’s exact implementation.</p></article>
+          <article class="tile"><h3>Why release/acquire works for a ring</h3><p>A release orders earlier writes before publication. A matching acquire that observes that publication orders subsequent reads after it. The ring reader waits for the published sequence before touching the payload. In the two-variable replay, a read of the initial zero observes no matching release from the other thread.</p></article>
+        </div>
+        <details>
+          <summary>Worked trace and the volatile ordering proof</summary>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Worked store-buffer outcomes">
+            <table>
+              <thead><tr><th scope="col">Access mode</th><th scope="col">Early-read replay</th><th scope="col">Reason</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Plain <code>int</code></th><td class="numeric">(0, 0)</td><td>Enqueue <code>x=1</code>, enqueue <code>y=1</code>, read <code>y=0</code>, read <code>x=0</code>, then make both stores visible.</td></tr>
+                <tr><th scope="row">VarHandle release/acquire</th><td class="numeric">(0, 0)</td><td>Both reads can observe the initial values. If both stores become visible first, both matching reads see 1.</td></tr>
+                <tr><th scope="row">Volatile <code>x</code> and <code>y</code></th><td class="numeric">(0, 1)</td><td>One valid order is <code>write x → read y → write y → read x</code>. Other schedules can give <code>(1, 0)</code> or <code>(1, 1)</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>If both volatile reads saw zero, <code>read y</code> would have to precede <code>write y</code> and <code>read x</code> would have to precede <code>write x</code> in the same synchronization order. Together with each thread’s store-before-load order, that gives a cycle. A total order cannot contain that cycle. In the replay, B reads A’s volatile write, creating the cross-thread edge. See <a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4.5">JLS §17.4.5</a> and the <a href="https://github.com/openjdk/jcstress/blob/master/jcstress-samples/src/main/java/org/openjdk/jcstress/samples/jmm/basic/BasicJMM_07_Consensus.java">OpenJDK jcstress examples</a>.</p>
+          <p>Java also guarantees atomic reads and writes of a plain <code>int</code>. A <strong>data race</strong> still occurs when two threads access the same variable, at least one access is a write, and neither access happens-before the other. Volatile orders accesses to the field, and a release/acquire pair can carry data from writer to reader when the acquire observes the release. A <code>synchronized</code> block also gives mutual exclusion, so it can protect an entire read–modify–write or an invariant across fields.</p>
+          <p>Leaving a <code>synchronized</code> block orders earlier writes before a later lock of the same monitor. Actions before submission to an executor happen-before the task’s actions, which in turn happen-before the caller retrieves the result with <code>Future.get()</code>. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ExecutorService.html">ExecutorService memory consistency effects</a></p>
+        </details>
+      </section>
+
+      <section id="atomics" class="lesson" aria-labelledby="atomics-title">
+        <header class="section-head">
+          <p class="eyebrow">Atomic updates</p>
+          <h2 id="atomics-title">What if two threads claim the same number?</h2>
+          <p class="intro">An increment reads, adds and writes. Even with a volatile field, both threads can read zero and each write one. <strong>Compare-and-set</strong> (CAS) checks an expected value and writes the replacement as one atomic operation. When the check fails, load again and recompute.</p>
+        </header>
+        <div class="lab">
+          <div class="lab-top">
+            <div><h3>Two contenders, one counter</h3><p>A and B both read 0 before either writes. Try both versions and compare the final count.</p></div>
+            <label class="select-label" hidden data-interactive>Increment method
+              <select id="cas-method"><option value="cas">AtomicInteger CAS loop</option><option value="volatile">Volatile counter++</option></select>
+            </label>
+          </div>
+          <div class="lab-body">
+            <div class="controls" role="group" aria-label="Counter replay controls" hidden data-interactive style="margin-bottom:.8rem">
+              <button class="primary" type="button" id="cas-next">Step forward</button>
+              <button type="button" id="cas-reset">Reset</button>
+              <span class="step-count" id="cas-step">Step 0 / 6</span>
+            </div>
+            <div class="cas-grid">
+              <pre tabindex="0" aria-label="Java increment example"><code id="cas-code">static int increment(AtomicInteger counter) {
+    int before;
+    int after;
+    do {
+        before = counter.get();
+        after = before + 1;
+    } while (!counter.compareAndSet(before, after));
+    return after;
+}</code></pre>
+              <dl class="cas-stats">
+                <div class="tile" id="cas-tile-a"><dt>A loaded</dt><dd id="cas-a">—</dd></div>
+                <div class="tile counter"><dt>Counter</dt><dd id="cas-count">0</dd></div>
+                <div class="tile" id="cas-tile-b"><dt>B loaded</dt><dd id="cas-b">—</dd></div>
+              </dl>
+            </div>
+            <p class="status" id="cas-status" role="status">The counter starts at 0. Each thread will try to increment it once.</p>
+          </div>
+        </div>
+        <details>
+          <summary>Worked retry and the cost of contention</summary>
+          <p>A and B both load 0. A’s CAS changes 0 to 1. B’s CAS still expects 0, so it fails without writing. B reloads 1, computes 2 and succeeds on its next CAS. With many contenders, one thread can retry repeatedly while others make progress. Keep side effects outside the retry body because it can execute more than once. Use <code>incrementAndGet()</code> for a simple counter. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html">AtomicInteger API</a></p>
+          <p>A single producer owns its claim sequence and can advance it without CAS. A multi-producer sequencer can use CAS to reserve distinct sequences. Reservation only gives a writer a slot. If producer B finishes sequence 6 while producer A is still filling 5, a consumer processing in order must wait for 5. <a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/MultiProducerSequencer.java">Disruptor multi-producer sequencer</a></p>
+          <p>CAS compares the value now. If another thread can change <code>A → B → A</code> while you pause, the comparison still succeeds on A. Algorithms that care about that history can compare a version stamp with the value. This increment example has no such cycle before integer wraparound. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicStampedReference.html">AtomicStampedReference API</a></p>
+        </details>
+      </section>
+
+      <section id="ring" class="lesson" aria-labelledby="ring-title">
+        <header class="section-head">
+          <p class="eyebrow">Single producer · single consumer</p>
+          <h2 id="ring-title">Reuse eight slots without a mutex</h2>
+          <p class="intro">The <strong>sequence</strong> counts ticks in order, starting at 0. The <strong>slot</strong> is the array index. For a power-of-two size of eight, <code>sequence &amp; 7</code> keeps the lowest three bits. Thus 0, 8 and 16 all map to slot 0. Both cursors start at −1, meaning no tick has been published or consumed.</p>
+        </header>
+        <div class="lab">
+          <div class="lab-top">
+            <div><h3>Lock-free ring buffer stepper</h3><p>Fill the ring, consume once, then publish again to reuse slot 0.</p></div>
+            <div class="controls" role="group" aria-label="Ring buffer controls" hidden data-interactive>
+              <button class="primary" type="button" id="ring-publish">Publish Tick</button>
+              <button type="button" id="ring-consume">Consume Tick</button>
+              <button type="button" id="ring-stage">Write Without Publishing</button>
+              <button class="warning" type="button" id="ring-fill">Buffer Full (Backpressure)</button>
+              <button type="button" id="ring-reset">Reset</button>
+            </div>
+          </div>
+          <div class="lab-body ring-layout">
+            <figure class="ring-figure">
+              <div class="ring-board">
+                <div class="ring-track" aria-hidden="true"></div>
+                <div class="ring-center"><strong id="ring-count">0 / 8</strong><span>unread ticks</span></div>
+                <ol class="ring-slots" id="ring-slots" aria-label="Eight reusable slots, clockwise">
+                  <li class="slot" style="--x:50%;--y:13%"><span class="slot-index">Slot 0</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:76%;--y:24%"><span class="slot-index">Slot 1</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:87%;--y:50%"><span class="slot-index">Slot 2</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:76%;--y:76%"><span class="slot-index">Slot 3</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:50%;--y:87%"><span class="slot-index">Slot 4</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:24%;--y:76%"><span class="slot-index">Slot 5</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:13%;--y:50%"><span class="slot-index">Slot 6</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                  <li class="slot" style="--x:24%;--y:24%"><span class="slot-index">Slot 7</span><strong class="slot-tick">Ready</strong><span class="slot-flags" aria-hidden="true"></span></li>
+                </ol>
+              </div>
+              <figcaption><code>size = 8</code> · <code>slot = sequence &amp; 7</code> · P, C and K mark sequence positions.</figcaption>
+            </figure>
+            <div>
+              <dl class="sequence-list">
+                <div><dt><span class="flag producer-flag" aria-hidden="true">P</span>Producer Sequence</dt><dd id="producer-seq">−1</dd></div>
+                <div><dt><span class="flag consumer-flag" aria-hidden="true">C</span>Consumer Sequence</dt><dd id="consumer-seq">−1</dd></div>
+                <div><dt><span class="flag cache-flag" aria-hidden="true">K</span>Cached Sequence</dt><dd id="cached-seq">−1</dd></div>
+              </dl>
+              <p class="hint">P is last published. C is last finished. K is the producer’s last sampled C and may lag behind it. <code>P − C</code> counts published ticks still unread.</p>
+              <p class="status" id="ring-status" role="status">Eight event objects are pre-allocated. Publish the first synthetic EUR/USD tick to slot 0.</p>
+              <ol class="trace" id="ring-trace" aria-label="Last operation"></ol>
+            </div>
+          </div>
+        </div>
+        <div class="cards">
+          <article class="tile"><h3>Publish after writing</h3><p>The producer claims a sequence, fills the existing event, then release-stores the producer cursor. The consumer acquire-loads that cursor and reads the event only once its sequence is available.</p></article>
+          <article class="tile"><h3>Release after reading</h3><p>The consumer release-stores its last finished sequence. Before wraparound, the producer acquire-loads that cursor if its cached value is too old. A stale cache can trigger a refresh. It cannot authorize an overwrite.</p></article>
+        </div>
+        <details>
+          <summary>Worked wraparound, backpressure and slot lifetime</summary>
+          <p>From reset, choose <strong>Write Without Publishing</strong> and try <strong>Consume Tick</strong>. Slot 0 already holds the price, but P and C stay at −1 and the read fails. Choose <strong>Publish Tick</strong> to release-store 0. The next consume observes that sequence before copying the price, so it can read the ordinary payload field safely.</p>
+          <p>With sequences 0–7 published, the next sequence is 8. Its <strong>wrap point</strong> is <code>8 − 8 = 0</code>, the last sequence that must be consumed before slot 0 can be reused. With consumer sequence −1, publication returns “full” without overwriting an unread tick. Consume 0 and the consumer cursor becomes 0. The producer still has −1 cached until it checks capacity again. Its acquire read picks up 0, so sequence 8 can reuse slot 0. All three pointers then mark slot 0, with P on sequence 8 and C and K on sequence 0.</p>
+          <p><strong>Backpressure</strong> is the signal that the downstream stage has no space. The single-producer, single-consumer (SPSC) <code>try</code> methods finish in a bounded number of algorithm steps, including when they return full or empty. A successful transfer can still wait on the other thread if the caller keeps retrying. The ring takes zero locks and allocates zero new event objects per handoff after setup. Caller allocations can still lead to garbage collection (GC). Copy any data you need later before advancing the consumer cursor, because the producer can then mutate that slot.</p>
+          <p>Disruptor separates the ring’s storage, the sequencer and the consumer wait strategy. The cached sequence in this one-consumer model corresponds to the producer’s cached minimum of the gating consumers. The library’s single-producer <code>next()</code> may wait for capacity. The stepper uses immediate capacity failure, like <code>tryNext()</code>. <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html">Disruptor user guide</a> · <a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/SingleProducerSequencer.java">SingleProducerSequencer source</a></p>
+        </details>
+        <details>
+          <summary>Java example with both acquire/release handoffs</summary>
+          <p>Save as <code>TickRing.java</code> to compile. Construct the ring before starting the threads. Give one thread exclusive use of <code>tryPublish</code> and another exclusive use of <code>tryRead</code>. The consumer supplies its own reusable <code>Tick</code>. The access mode comes from the VarHandle call, so the cursor declarations can stay plain. Each owner reads its own cursor directly and uses acquire when reading the other thread’s cursor. This example assumes the <code>long</code> sequences stay below overflow.</p>
+          <pre tabindex="0" aria-label="Complete Java TickRing example"><code id="java-ring-code">import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+
+final class TickRing {
+    private static final int SIZE = 8;
+    private static final VarHandle PUBLISHED = cursor("published");
+    private static final VarHandle CONSUMED = cursor("consumed");
+
+    static final class Tick {
+        long price;
+    }
+
+    private final Tick[] slots = new Tick[SIZE];
+    private long published = -1;  // Written by producer only
+    private long consumed = -1;   // Written by consumer only
+    private long cached = -1;     // Accessed by producer only
+
+    TickRing() {
+        for (int i = 0; i &lt; SIZE; i++) slots[i] = new Tick();
+    }
+
+    boolean tryPublish(long price) {
+        long next = published + 1;
+        long wrapPoint = next - SIZE;
+        if (wrapPoint &gt; cached) {
+            cached = (long) CONSUMED.getAcquire(this);
+            if (wrapPoint &gt; cached) return false;
+        }
+        slots[(int) (next &amp; (SIZE - 1))].price = price;
+        PUBLISHED.setRelease(this, next);
+        return true;
+    }
+
+    boolean tryRead(Tick out) {
+        long next = consumed + 1;
+        if (next &gt; (long) PUBLISHED.getAcquire(this)) return false;
+        out.price = slots[(int) (next &amp; (SIZE - 1))].price;
+        CONSUMED.setRelease(this, next);
+        return true;
+    }
+
+    private static VarHandle cursor(String name) {
+        try {
+            return MethodHandles.lookup().findVarHandle(TickRing.class, name, long.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+}</code></pre>
+        </details>
+      </section>
+
+      <section id="trading" class="lesson" aria-labelledby="trading-title">
+        <header class="section-head">
+          <p class="eyebrow">Trading pipeline</p>
+          <h2 id="trading-title">Where do slow handoffs come from?</h2>
+          <p class="intro">Follow an inbound order through an LMAX-style pipeline. The receiver writes it once into a shared slot. The matching engine waits for Risk/Journaler’s sequence before reading the same slot. The producer waits for the matching engine’s sequence before reusing it.</p>
+        </header>
+        <div class="lab pipeline-lab">
+          <div class="lab-top">
+            <div><h3>One slot, three stages</h3><p>Orders 0–7 have arrived. Step through what happens when order 8 reaches the receiver.</p></div>
+            <div class="controls" role="group" aria-label="Pipeline replay controls" hidden data-interactive>
+              <button class="primary" type="button" id="pipeline-next">Step pipeline</button>
+              <button type="button" id="pipeline-reset">Reset</button>
+              <span class="step-count" id="pipeline-step">Step 0 / 6</span>
+            </div>
+          </div>
+          <div class="lab-body">
+            <ol class="pipeline" aria-label="Stages in event processing order">
+              <li class="tile" id="pipeline-receiver"><h3>Market Data Receiver</h3><p>Normalize the order and publish it into the ring.</p><dl><dt>Last published</dt><dd id="pipeline-published">7</dd></dl></li>
+              <li class="tile" id="pipeline-risk"><h3>Risk/Journaler</h3><p>Record the order and mark the risk decision in its slot.</p><dl><dt>Last checked and journaled</dt><dd id="pipeline-checked">−1</dd></dl></li>
+              <li class="tile" id="pipeline-match"><h3>Matching Engine</h3><p>Apply accepted orders on the thread that owns the book.</p><dl><dt>Last processed</dt><dd id="pipeline-matched">−1</dd></dl></li>
+            </ol>
+            <p class="status" id="pipeline-status" role="status">Orders 0–7 fill the ring. Risk and Match are both at −1. Match needs Risk to finish before it can process order 0.</p>
+            <p class="hint">The producer’s reuse limit comes from Match. If Risk finishes first, its progress lets Match read the order but leaves that order in the ring.</p>
+          </div>
+        </div>
+        <div class="lab">
+          <div class="lab-top">
+            <div><h3>End-to-end latency by percentile</h3><p>Illustrative model · 10,000 events · receiver arrival to matching completion</p></div>
+            <label class="select-label" hidden data-interactive>CPU placement
+              <select id="cpu-placement">
+                <option value="dedicated">Dedicated cores</option>
+                <option value="shared">Shared cores</option>
+              </select>
+            </label>
+          </div>
+          <div class="lab-body">
+            <figure>
+              <div class="chart-title"><p class="axis-title">Latency (µs, log scale)</p><p class="step-count" id="placement-label">Dedicated cores</p></div>
+              <div class="legend"><span>ArrayBlockingQueue</span><span>Disruptor BusySpinWaitStrategy</span></div>
+              <div class="chart" aria-hidden="true">
+                <div class="gridline" style="--y:0%"><span>100</span></div>
+                <div class="gridline" style="--y:15.05%"><span>50</span></div>
+                <div class="gridline" style="--y:34.95%"><span>20</span></div>
+                <div class="gridline" style="--y:50%"><span>10</span></div>
+                <div class="gridline" style="--y:65.05%"><span>5</span></div>
+                <div class="gridline" style="--y:84.95%"><span>2</span></div>
+                <div class="gridline" style="--y:100%"><span>1</span></div>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+                  <path id="queue-line" class="queue-line" d="M0 77.64 L20 73.43 L40 61.09 L60 41.20 L80 19.90 L100 7.13"/>
+                  <path id="spin-line" class="spin-line" d="M0 82.88 L20 81.45 L40 79.25 L60 75.43 L80 65.94 L100 50.00"/>
+                </svg>
+                <div class="x-labels"><span style="--x:0%">p50</span><span style="--x:20%">p90</span><span style="--x:40%">p99</span><span style="--x:60%">p99.9</span><span style="--x:80%">p99.99</span><span style="--x:100%">Max</span></div>
+              </div>
+              <figcaption class="chart-caption">The lines connect selected percentile ranks at equal spacing. A percentile is the latency at or below which that share of events finished.</figcaption>
+            </figure>
+            <p class="status" id="chart-status" role="status">With dedicated cores in this model, the p99.9 is 15.00 µs for blocking queues and 3.10 µs for busy spin.</p>
+            <details>
+              <summary>Read the chart values and model assumptions</summary>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Latency model value table">
+                <table>
+                  <caption id="latency-caption">Dedicated cores · modeled latency in µs</caption>
+                  <thead><tr><th scope="col">Percentile</th><th scope="col">Rank</th><th scope="col">Blocking queue</th><th scope="col">Busy spin</th></tr></thead>
+                  <tbody id="latency-values">
+                    <tr><th scope="row">p50</th><td class="numeric">5,000</td><td class="numeric">2.80</td><td class="numeric">2.20</td></tr>
+                    <tr><th scope="row">p90</th><td class="numeric">9,000</td><td class="numeric">3.40</td><td class="numeric">2.35</td></tr>
+                    <tr><th scope="row">p99</th><td class="numeric">9,900</td><td class="numeric">6.00</td><td class="numeric">2.60</td></tr>
+                    <tr><th scope="row">p99.9</th><td class="numeric">9,990</td><td class="numeric">15.00</td><td class="numeric">3.10</td></tr>
+                    <tr><th scope="row">p99.99</th><td class="numeric">9,999</td><td class="numeric">40.00</td><td class="numeric">4.80</td></tr>
+                    <tr><th scope="row">Max</th><td class="numeric">10,000</td><td class="numeric">72.00</td><td class="numeric">10.00</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>Every event gets 2 µs of identical stage work. In order of increasing delay, groups of 5,000, 4,000, 900, 90, 9 and 1 events each get a fixed combined delay for both handoffs. For instance, with dedicated cores, ranks 9,901–9,990 get 13.0 µs of modeled lock and wake-up delay for the queue and 1.1 µs of modeled waiting for busy spin. The model assumes that sharing cores adds more scheduler delay to the spinning consumers. It uses chosen costs and nearest-rank percentiles, with no measured timings, drops, disk stalls or saturation.</p>
+            </details>
+          </div>
+        </div>
+        <div class="cards">
+          <article class="tile"><h3>ArrayBlockingQueue</h3><p>Each handoff has its own bounded queue. Its <code>put</code> and <code>take</code> share a <code>ReentrantLock</code>. When the queue is full or empty, the corresponding caller may wait on a condition. Contended locks and wake-ups can add delay, and parked consumers leave CPU time available for other work. <a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ArrayBlockingQueue.java">OpenJDK queue source</a></p></article>
+          <article class="tile"><h3>Disruptor with BusySpinWaitStrategy</h3><p>Consumers repeatedly check a sequence and call <code>Thread.onSpinWait()</code> while waiting. No condition signal is needed to wake them. Spinning takes CPU time even when idle. Try shared cores above to see how preemption can erode the tail-latency advantage. <a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/BusySpinWaitStrategy.java">BusySpinWaitStrategy source</a></p></article>
+        </div>
+        <details>
+          <summary>Map the stages to Disruptor 4</summary>
+          <p>The receiver is the single publisher. Given a reusable <code>Order</code> class and two <code>EventHandler&lt;Order&gt;</code> instances, <code>riskAndJournal</code> and <code>match</code>, the DSL wires the two consumers in order.</p>
+          <pre tabindex="0" aria-label="Disruptor pipeline configuration"><code>var disruptor = new Disruptor&lt;Order&gt;(
+    Order::new, 8, Thread.ofPlatform().factory(),
+    ProducerType.SINGLE, new BusySpinWaitStrategy());
+disruptor.handleEventsWith(riskAndJournal).then(match);
+RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
+          <p>The receiver can use <code>tryPublishEvent</code> to detect a full ring. Initialize each field a handler will read on every reuse, including any decision field the producer owns. Risk returns only after the application’s required journal durability point, which could include a durable flush. Match advances past rejected orders too, after applying the rejection policy. A sequence barrier tracks software progress. A memory ordering edge makes the corresponding data visible. <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html">Disruptor user guide</a></p>
+          <p><strong>Worked trace.</strong> Match waits for Risk to finish order 0. Even after Risk finishes 0–7, Match still needs slot 0. When Match finishes order 0, the receiver can publish order 8 into that slot. Match can work through 1–7 while Risk checks order 8. A real deployment can use batching and a different journal policy, both of which affect tail latency.</p>
+        </details>
+        <details>
+          <summary>Connect the model to a real measurement</summary>
+          <p>LMAX’s historical three-stage benchmark reported mean latency per hop of 32,757 ns for <code>ArrayBlockingQueue</code> and 52 ns for Disruptor on an i7-2720QM running Java 6. The workload used synthetic events below saturation. Profiling identified lock and condition signaling as major costs on that setup. The chart above uses its own end-to-end model, including a different set of assumptions about CPU placement. <a href="https://lmax-exchange.github.io/disruptor/disruptor.html#_latency_performance_testing">LMAX latency benchmark, Table 4</a></p>
+          <p>To test this trading design, replay the same scheduled arrivals, stage work, capacities, journal policy and payload allocation on the same hardware and JVM. Track elapsed time from scheduled arrival to matching completion, and report p50, p99, p99.9, CPU time and backpressure counts. Repeat with different core placements, and compare wait policies on the same ring to isolate the effect of spinning. <a href="../tail-latency/">Tail latency and coordinated omission lab</a></p>
+        </details>
+        <details>
+          <summary>Check your understanding</summary>
+          <p><strong>Risk has finished 15 and Match has finished 12. Can the producer publish sequence 21 in an eight-slot ring?</strong> Its wrap point is 13. Publishing must wait until Match has finished 13, because it still needs the event in that slot. Match’s progress gates reuse in this linear dependency chain.</p>
+          <p><strong>Would a release write to the producer cursor make it safe to mutate the already published slot?</strong> The consumer can be reading it after that publication. The producer waits for the reverse handoff before reusing the slot.</p>
+        </details>
+      </section>
+
+      <footer class="sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">Reference material</h2>
+        <ul>
+          <li>Java’s ordering rules and access modes. <a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4">Java Language Specification §17.4</a> · <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/VarHandle.html">VarHandle API</a> · <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ExecutorService.html">ExecutorService API</a></li>
+          <li>Disruptor event reuse and consumer dependencies. <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html">LMAX Disruptor user guide</a> · <a href="https://martinfowler.com/articles/lmax.html">The LMAX architecture case study</a></li>
+        </ul>
+      </footer>
+    </div>
+  </main>
+  <script>
+    'use strict';
+    const byId = (id) => document.getElementById(id);
+    function status(id, message, tone = 'neutral') {
+      const element = byId(id);
+      element.textContent = message;
+      element.dataset.tone = tone;
+    }
+
+    // A frame is derived by replaying the selected prefix, so Back restores every register and edge.
+    const memoryModes = {
+      plain: {
+        title: 'Plain accesses',
+        code: ['x = 1;', 'r1 = y;', 'y = 1;', 'r2 = x;'],
+      },
+      acquire: {
+        title: 'VarHandle release stores and acquire loads',
+        code: ['X.setRelease(s, 1);', 'r1 = (int) Y.getAcquire(s);', 'Y.setRelease(s, 1);', 'r2 = (int) X.getAcquire(s);'],
+      },
+      volatile: {
+        title: 'Volatile accesses, with both fields declared volatile',
+        code: ['x = 1;', 'r1 = y;', 'y = 1;', 'r2 = x;'],
+      },
+    };
+    const memoryThreads = {
+      a: {name: 'A', own: 'x', other: 'y', register: 'r1', peer: 'B'},
+      b: {name: 'B', own: 'y', other: 'x', register: 'r2', peer: 'A'},
+    };
+    let mode = 'plain';
+    let memoryStep = 0;
+    function schedule() {
+      const selected = byId('memory-schedule').value;
+      if (selected === 'drain') {
+        return ['store-a', 'store-b', 'drain-a', 'drain-b', 'load-a', 'load-b'];
+      }
+      const [first, second] = selected === 'reverse' ? ['b', 'a'] : ['a', 'b'];
+      if (mode === 'volatile') {
+        return [`store-${first}`, `store-${second}`, `drain-${first}`, `load-${first}`, `drain-${second}`, `load-${second}`];
+      }
+      return [`store-${first}`, `store-${second}`, `load-${first}`, `load-${second}`, `drain-${first}`, `drain-${second}`];
+    }
+    function renderMemory() {
+      const actions = schedule();
+      const shared = {x: 0, y: 0};
+      const pending = {a: false, b: false};
+      const registers = {a: null, b: null};
+      const edges = [];
+      const first = memoryThreads[actions[0].at(-1)];
+      let message = `${memoryModes[mode].title}. Begin by issuing ${first.name}’s write to ${first.own}.`;
+      let activeAction = '';
+      let activeThread = '';
+      for (const action of actions.slice(0, memoryStep)) {
+        [activeAction, activeThread] = action.split('-');
+        const thread = memoryThreads[activeThread];
+        if (activeAction === 'store') {
+          pending[activeThread] = true;
+          message = `${thread.name} issues ${thread.own} = 1. It is pending in ${thread.name}’s store buffer.`;
+        } else if (activeAction === 'drain') {
+          pending[activeThread] = false;
+          shared[thread.own] = 1;
+          message = `${thread.name}’s store drains. ${thread.own} = 1 is now visible to the other thread.`;
+          if (mode === 'volatile') {
+            message += ` In this replay, ${thread.name}’s volatile write becomes visible before its own later volatile read.`;
+          }
+        } else {
+          const value = shared[thread.other];
+          registers[activeThread] = value;
+          message = `${thread.name} reads ${thread.other} = ${value} into ${thread.register}.`;
+          if (mode !== 'plain' && value === 1) {
+            edges.push(`${thread.peer} writes ${thread.other} = 1 → ${thread.name} reads ${thread.other} = 1`);
+            message += ' The read observes the other thread’s write.';
+          } else if (mode !== 'plain') {
+            message += ' This read sees the initial zero.';
+          }
+        }
+      }
+      let tone = 'neutral';
+      const waiting = mode === 'volatile' && actions[memoryStep + 1]?.startsWith('load-')
+        ? actions[memoryStep + 1].at(-1)
+        : '';
+      if (waiting && pending[waiting]) {
+        message += ` ${memoryThreads[waiting].name}’s next read waits for its own store in this replay.`;
+        tone = 'warning';
+      }
+      if (registers.a !== null && registers.b !== null) {
+        const bothZero = registers.a === 0 && registers.b === 0;
+        tone = bothZero ? 'warning' : 'success';
+        message += ` Result (${registers.a}, ${registers.b}).`;
+        if (bothZero && memoryStep === 4) message += ' Both reads finished while both stores were pending.';
+      }
+      status('mem-status', message, tone);
+      for (const [key, thread] of Object.entries(memoryThreads)) {
+        byId(`buffer-${key}`).textContent = pending[key] ? `${thread.own} = 1` : 'Empty';
+        byId(`register-${key}`).textContent = registers[key] ?? 'Unread';
+        byId(`shared-${thread.own}`).textContent = shared[thread.own];
+        byId(`thread-${key}`).classList.toggle('is-active', key === activeThread);
+        byId(`op-store-${key}`).classList.toggle('is-active', key === activeThread && activeAction === 'store');
+        byId(`op-load-${key}`).classList.toggle('is-active', key === activeThread && activeAction === 'load');
+        byId(`op-load-${key}`).dataset.waiting = String(key === waiting && pending[key]);
+      }
+      byId('shared-memory').classList.toggle('is-active', activeAction === 'drain');
+      const edge = byId('mem-edge');
+      edge.dataset.linked = String(edges.length > 0);
+      if (edges.length) {
+        edge.textContent = `Happens-before · ${edges.join(' · ')}`;
+      } else if (registers.a !== null && registers.b !== null) {
+        edge.textContent = 'No happens-before edge between these threads’ accesses.';
+      } else {
+        edge.textContent = 'Cross-thread happens-before edge pending.';
+      }
+      byId('mem-step').textContent = `Step ${memoryStep} / ${actions.length}`;
+      byId('mem-next').disabled = memoryStep === actions.length;
+      byId('mem-prev').disabled = memoryStep === 0;
+    }
+    function resetMemory() {
+      memoryStep = 0;
+      renderMemory();
+    }
+    for (const key of Object.keys(memoryModes)) {
+      byId(`mode-${key}`).addEventListener('click', () => {
+        mode = key;
+        for (const option of Object.keys(memoryModes)) {
+          byId(`mode-${option}`).setAttribute('aria-pressed', String(option === mode));
+        }
+        const codeIds = ['store-a', 'load-a', 'store-b', 'load-b'];
+        for (const [index, id] of codeIds.entries()) byId(id).textContent = memoryModes[mode].code[index];
+        byId('mem-hint').textContent = mode === 'acquire'
+          ? 's is the shared object. X is the VarHandle for field x, and Y is the handle for y. Try “Both writes visible first” to see the matching reads.'
+          : 'Try the same schedule with each mode. In the volatile replay, a dashed outline marks the read waiting for its own write.';
+        resetMemory();
+      });
+    }
+    byId('memory-schedule').addEventListener('change', resetMemory);
+    byId('mem-next').addEventListener('click', () => { memoryStep += 1; renderMemory(); });
+    byId('mem-prev').addEventListener('click', () => { memoryStep -= 1; renderMemory(); });
+    byId('mem-reset').addEventListener('click', resetMemory);
+
+    // The scripted scheduler gives both contenders the same first observation.
+    const initialCounterFrames = [
+      {a: '—', b: '—', counter: 0, message: 'The counter starts at 0. Each thread will try to increment it once.'},
+      {a: 0, b: '—', counter: 0, thread: 'a', message: 'A reads 0 and proposes 1.'},
+      {a: 0, b: 0, counter: 0, thread: 'b', message: 'B also reads 0 and proposes 1.'},
+    ];
+    const counterReplays = {
+      cas: {
+        code: byId('cas-code').textContent,
+        frames: [...initialCounterFrames,
+          {a: 0, b: 0, counter: 1, thread: 'a', tone: 'success', message: 'A’s CAS (0 → 1) succeeds. The counter is now 1.'},
+          {a: 0, b: 0, counter: 1, thread: 'b', tone: 'warning', message: 'B’s CAS (0 → 1) fails. Expected 0, found 1. The counter stays at 1.'},
+          {a: 0, b: 1, counter: 1, thread: 'b', message: 'B goes around the loop, reloads 1 and proposes 2.'},
+          {a: 0, b: 1, counter: 2, thread: 'b', tone: 'success', message: 'B’s CAS (1 → 2) succeeds. Both increments are recorded.'},
+        ],
+      },
+      volatile: {
+        code: 'private volatile int counter;\n\nvoid increment() {\n    counter++;  // Read, add, write\n}',
+        frames: [...initialCounterFrames,
+          {a: 0, b: 0, counter: 1, thread: 'a', message: 'A volatile-writes 1, using the 0 it read earlier.'},
+          {a: 0, b: 0, counter: 1, thread: 'b', tone: 'warning', message: 'B also volatile-writes 1, using the old 0. Both threads finish, but one increment is lost.'},
+        ],
+      },
+    };
+    let casStep = 0;
+    function renderCas() {
+      const replay = counterReplays[byId('cas-method').value];
+      const frame = replay.frames[casStep];
+      const lastStep = replay.frames.length - 1;
+      byId('cas-code').textContent = replay.code;
+      byId('cas-count').textContent = frame.counter;
+      for (const key of ['a', 'b']) {
+        byId(`cas-${key}`).textContent = frame[key];
+        const tile = byId(`cas-tile-${key}`);
+        tile.classList.toggle('is-active', frame.thread === key);
+        tile.dataset.result = frame.thread === key && frame.tone === 'warning' ? 'failed' : '';
+      }
+      status('cas-status', frame.message, frame.tone);
+      byId('cas-step').textContent = `Step ${casStep} / ${lastStep}`;
+      byId('cas-next').disabled = casStep === lastStep;
+    }
+    function resetCas() {
+      casStep = 0;
+      renderCas();
+    }
+    byId('cas-next').addEventListener('click', () => { casStep += 1; renderCas(); });
+    byId('cas-reset').addEventListener('click', resetCas);
+    byId('cas-method').addEventListener('change', resetCas);
+
+    const SIZE = 8;
+    const MASK = SIZE - 1;
+    const ringSlots = Array.from(byId('ring-slots').children, (node, index) => ({
+      node, index, sequence: -1, price: 0, label: node.querySelector('.slot-tick'),
+      flags: node.querySelector('.slot-flags'),
+    }));
+    const ring = {producer: -1, consumer: -1, cached: -1};
+    let staged = null;
+    const ringPointers = [
+      {key: 'producer', label: 'Producer Sequence', letter: 'P', style: 'producer-flag'},
+      {key: 'consumer', label: 'Consumer Sequence', letter: 'C', style: 'consumer-flag'},
+      {key: 'cached', label: 'Cached Sequence', letter: 'K', style: 'cache-flag'},
+    ];
+    for (const slot of ringSlots) {
+      for (const pointer of ringPointers) {
+        const flag = document.createElement('span');
+        flag.className = `flag ${pointer.style}`;
+        flag.textContent = pointer.letter;
+        flag.hidden = true;
+        slot.flags.append(flag);
+      }
+    }
+    const displaySequence = (sequence) => sequence < 0 ? '−1' : String(sequence);
+    function renderRing({message, tone, trace = [], active = -1, blocked = -1}) {
+      byId('ring-count').textContent = `${ring.producer - ring.consumer} / ${SIZE}`;
+      byId('producer-seq').textContent = displaySequence(ring.producer);
+      byId('consumer-seq').textContent = displaySequence(ring.consumer);
+      byId('cached-seq').textContent = displaySequence(ring.cached);
+      byId('ring-stage').disabled = staged !== null;
+      for (const slot of ringSlots) {
+        let state = 'ready';
+        if (slot === staged?.slot) state = 'staged';
+        else if (slot.sequence >= 0) state = slot.sequence > ring.consumer ? 'published' : 'reusable';
+        slot.node.dataset.state = state;
+        slot.node.dataset.active = String(slot.index === active);
+        slot.node.dataset.blocked = String(slot.index === blocked);
+        slot.label.textContent = state === 'ready' ? 'Ready' : state === 'staged' ? 'Staged' : `#${slot.sequence}`;
+        const descriptions = [`Slot ${slot.index}`, state === 'ready' ? 'ready' : `tick ${slot.sequence}, ${state}`];
+        for (const [i, pointer] of ringPointers.entries()) {
+          const sequence = ring[pointer.key];
+          const here = sequence >= 0 && (sequence & MASK) === slot.index;
+          slot.flags.children[i].hidden = !here;
+          if (here) descriptions.push(`${pointer.label} ${sequence}`);
+        }
+        slot.node.setAttribute('aria-label', descriptions.join(', '));
+      }
+      status('ring-status', message, tone);
+      byId('ring-trace').replaceChildren(...trace.map((line) => {
+        const item = document.createElement('li');
+        item.textContent = line;
+        return item;
+      }));
+    }
+    function stageTick() {
+      const next = ring.producer + 1;
+      const index = next & MASK;
+      const wrap = next - SIZE;
+      const trace = [`Next ${next} → slot ${index}, wrap point ${wrap}.`];
+      if (wrap > ring.cached) {
+        trace.push(`Cached ${displaySequence(ring.cached)} is too old. Acquire consumer sequence ${displaySequence(ring.consumer)}.`);
+        ring.cached = ring.consumer;
+        if (wrap > ring.cached) {
+          trace.push('The consumer has not released this slot yet.');
+          return {message: `Buffer full. Tick #${next} would overwrite unread tick #${wrap} in slot ${index}.`, tone: 'warning', trace, blocked: index};
+        }
+      } else {
+        trace.push(`Cached ${displaySequence(ring.cached)} covers the wrap point.`);
+      }
+      const slot = ringSlots[index];
+      staged = {slot, next, replaced: slot.sequence, trace};
+      slot.price = 108420 + (next % 10);
+      slot.sequence = next;
+      trace.push(`Wrote price ${formatPrice(slot.price)} to slot ${index}.`);
+      return {message: `Tick #${next} is staged. P stays at ${displaySequence(ring.producer)} until you publish it.`, trace, active: index};
+    }
+    function publishTick() {
+      if (!staged) {
+        const outcome = stageTick();
+        if (!staged) return outcome;
+      }
+      const {slot, next, replaced, trace} = staged;
+      ring.producer = next;
+      staged = null;
+      trace.push(`Release-publish sequence ${next}.`);
+      const message = replaced < 0
+        ? `Published tick #${next} in pre-allocated slot ${slot.index}.`
+        : `Published tick #${next} in slot ${slot.index}, reusing the same object that held tick #${replaced}.`;
+      return {message, tone: 'success', trace, active: slot.index};
+    }
+    const formatPrice = (price) => (price / 100000).toFixed(5);
+    function consumeTick() {
+      const next = ring.consumer + 1;
+      const published = ring.producer;
+      const trace = [`Acquire producer sequence ${displaySequence(published)}.`];
+      if (next > published) {
+        trace.push(`Next sequence ${next} is still unpublished.`);
+        const message = staged
+          ? `No published tick to consume. Tick #${next} is staged, so the consumer leaves the slot alone.`
+          : 'Buffer empty. No slot was read.';
+        return {message, tone: 'warning', trace};
+      }
+      const index = next & MASK;
+      const price = ringSlots[index].price;
+      ring.consumer = next;
+      trace.push(`Read slot ${index} at price ${formatPrice(price)}, then release consumer sequence ${next}.`);
+      return {message: `Consumed tick #${next}. Slot ${index} can now be reused.`, tone: 'success', trace, active: index};
+    }
+    function resetRing() {
+      ring.producer = ring.consumer = ring.cached = -1;
+      staged = null;
+      for (const slot of ringSlots) {
+        slot.sequence = -1;
+        slot.price = 0;
+      }
+      renderRing({message: 'Eight event objects are pre-allocated. Publish the first synthetic EUR/USD tick to slot 0.'});
+    }
+    byId('ring-publish').addEventListener('click', () => renderRing(publishTick()));
+    byId('ring-consume').addEventListener('click', () => renderRing(consumeTick()));
+    byId('ring-stage').addEventListener('click', () => renderRing(stageTick()));
+    byId('ring-fill').addEventListener('click', () => {
+      const free = SIZE - (ring.producer - ring.consumer);
+      for (let i = 0; i < free; i += 1) publishTick();
+      const outcome = publishTick();
+      if (free > 0) outcome.message = `Filled ${free} available ${free === 1 ? 'slot' : 'slots'}. ${outcome.message}`;
+      renderRing(outcome);
+    });
+    byId('ring-reset').addEventListener('click', resetRing);
+
+    const pipelineFrames = [
+      {published: 7, checked: -1, matched: -1, message: byId('pipeline-status').textContent},
+      {published: 7, checked: -1, matched: -1, stage: 'match', tone: 'warning', message: 'Match asks for order 0. Risk is still at −1, so the sequence barrier keeps Match waiting.'},
+      {published: 7, checked: 7, matched: -1, stage: 'risk', tone: 'success', message: 'Risk checks and journals orders 0–7. Match can now read those orders from their original slots.'},
+      {published: 7, checked: 7, matched: -1, stage: 'receiver', tone: 'warning', message: 'The receiver tries order 8 in slot 0. Match still needs order 0, so the full ring rejects the publish attempt.'},
+      {published: 7, checked: 7, matched: 0, stage: 'match', tone: 'success', message: 'Match finishes order 0 and advances to 0. Slot 0 is now available to the receiver.'},
+      {published: 8, checked: 7, matched: 0, stage: 'receiver', tone: 'success', message: 'The receiver retries and publishes order 8 in the same slot. Risk can now check it.'},
+      {published: 8, checked: 8, matched: 8, stage: 'match', tone: 'success', message: 'Risk checks order 8, and Match processes the remaining orders in sequence. All slots are now reusable.'},
+    ];
+    let pipelineStep = 0;
+    function renderPipeline() {
+      const frame = pipelineFrames[pipelineStep];
+      const lastStep = pipelineFrames.length - 1;
+      for (const key of ['published', 'checked', 'matched']) {
+        byId(`pipeline-${key}`).textContent = displaySequence(frame[key]);
+      }
+      for (const key of ['receiver', 'risk', 'match']) {
+        const tile = byId(`pipeline-${key}`);
+        tile.classList.toggle('is-active', key === frame.stage);
+        tile.dataset.tone = key === frame.stage ? frame.tone : '';
+      }
+      status('pipeline-status', frame.message, frame.tone);
+      byId('pipeline-step').textContent = `Step ${pipelineStep} / ${lastStep}`;
+      byId('pipeline-next').disabled = pipelineStep === lastStep;
+    }
+    byId('pipeline-next').addEventListener('click', () => { pipelineStep += 1; renderPipeline(); });
+    byId('pipeline-reset').addEventListener('click', () => { pipelineStep = 0; renderPipeline(); });
+
+    const coreScenarios = {
+      dedicated: {name: 'Dedicated cores', queue: [0.8, 1.4, 4, 13, 38, 70], spin: [0.2, 0.35, 0.6, 1.1, 2.8, 8]},
+      shared: {name: 'Shared cores', queue: [0.9, 1.6, 5, 16, 44, 77], spin: [0.3, 0.65, 3, 21, 55, 94]},
+    };
+    const stageWork = 2;
+    function plotPath(values) {
+      return values.map((value, index) => {
+        const x = index * 100 / (values.length - 1);
+        const y = 100 - 50 * Math.log10(value);
+        return `${index === 0 ? 'M' : 'L'}${x} ${y.toFixed(2)}`;
+      }).join(' ');
+    }
+    function renderChart() {
+      const scenario = coreScenarios[byId('cpu-placement').value];
+      const queue = scenario.queue.map((delay) => stageWork + delay);
+      const spin = scenario.spin.map((delay) => stageWork + delay);
+      byId('queue-line').setAttribute('d', plotPath(queue));
+      byId('spin-line').setAttribute('d', plotPath(spin));
+      byId('placement-label').textContent = scenario.name;
+      byId('latency-caption').textContent = `${scenario.name} · modeled latency in µs`;
+      const rows = byId('latency-values').rows;
+      for (const [index, row] of Array.from(rows).entries()) {
+        row.cells[2].textContent = queue[index].toFixed(2);
+        row.cells[3].textContent = spin[index].toFixed(2);
+      }
+      status('chart-status', `With ${scenario.name.toLowerCase()} in this model, the p99.9 is ${queue[3].toFixed(2)} µs for blocking queues and ${spin[3].toFixed(2)} µs for busy spin.`);
+    }
+    byId('cpu-placement').addEventListener('change', renderChart);
+
+    renderMemory();
+    renderCas();
+    resetRing();
+    renderPipeline();
+    renderChart();
+    for (const control of document.querySelectorAll('[data-interactive]')) control.hidden = false;
+  </script>
+</body>
+</html>

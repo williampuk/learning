@@ -184,7 +184,7 @@
           <div class="modules">
             <article>
               <p class="weeks">Weeks 11–13</p>
-              <h4>Java Memory Model, atomics, and ring buffers</h4>
+              <h4><a href="./java-memory-model/">Java Memory Model, Atomics &amp; Lock-Free Ring Buffers</a></h4>
               <p>Build a bounded ring buffer with one producer and one consumer (SPSC). Give it a power-of-two capacity so a sequence maps to a slot via <code>sequence &amp; (capacity - 1)</code>. Write the slot before publishing its sequence with <code>setRelease</code>. Observe that publication with <code>getAcquire</code> before reading the payload. Use the reverse handoff to protect unread slots from overwrite.</p>
               <p><strong>Done when</strong> you can explain both handoffs, why a cursor with one writer can avoid compare-and-set, and what a busy-spin wait costs in CPU time. Test empty, full, and wraparound cases. Compare queue latency and CPU use with <code>ArrayBlockingQueue</code> or Disruptor under matched load and comparable waiting policies.</p>
             </article>
