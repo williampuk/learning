@@ -533,7 +533,7 @@ DEBUG_RESPONSES.put(requestId, result);</code></pre>
             <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>Concurrent GC needs CPU time and free heap for new allocations. Check for allocation stalls when traffic surges.</td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">Generational Shenandoah <code>-XX:+UseShenandoahGC</code><code>-XX:ShenandoahGCMode=generational</code></th>
+            <th scope="row" role="rowheader">Generational Shenandoah <code>-XX:+UseShenandoahGC</code><code>-XX:ShenandoahGCMode=generational</code><a href="./05-shenandoah-gc.html">Shenandoah Garbage Collection</a></th>
             <td role="cell"><span class="collector-cell-label" aria-hidden="true">When to try it</span>A low-latency service on a JDK build that ships Shenandoah. Compare with ZGC under the same load, especially when bursts create many short-lived objects.</td>
             <td role="cell"><span class="collector-cell-label" aria-hidden="true">How it pauses</span>Moves objects concurrently. The generational mode collects young objects separately and is a production feature that you opt into on JDK 25.</td>
             <td role="cell"><span class="collector-cell-label" aria-hidden="true">What to watch</span>If concurrent GC falls behind, a degenerated collection can finish the work with the application stopped. Test with your actual CPU and memory limits.</td>
