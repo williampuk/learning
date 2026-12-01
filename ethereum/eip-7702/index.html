@@ -1,342 +1,614 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#10141e">
-  <meta name="description" content="Learn Ethereum EIP-7702 from ETH and ERC-20 transfers. Step through authorization, delegated execution, batching, sponsorship, and revocation.">
+  <meta name="description" content="Learn Ethereum EIP-7702 interactively from ETH and ERC-20 transfers. Explore delegation, live transaction traces, RLP wire bytes, real-world security pitfalls, and practice checks.">
   <title>EIP-7702 — Smart Accounts at the Same Address</title>
   <style>
-:root {
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
   --bg: #10141e;
+  --bg-elev: #151b28;
   --panel: #171d2a;
+  --panel-alt: #1b2030;
   --inset: #121824;
-  --border: #354052;
+  --border: #333e52;
+  --border-strong: #4e5d78;
   --text: #f1f3f9;
-  --muted: #b9c4d6;
+  --muted: #b4c0d4;
   --mint: #a3efd5;
+  --mint-bg: #183432;
+  --mint-border: #4d8a7c;
   --lavender: #c7b9ff;
-  --ink: #10261f;
-  font-family: system-ui, sans-serif;
+  --lavender-bg: #27213d;
+  --lavender-border: #7d6db8;
+  --amber: #f7cf86;
+  --amber-bg: #352817;
+  --amber-border: #9a7432;
+  --rose: #f6a5b5;
+  --rose-bg: #361b24;
+  --rose-border: #a14b60;
+  --sky: #93d5ff;
+  --sky-bg: #172b3d;
+  --sky-border: #487ca3;
+  --ink: #0f241d;
+  --dot: #31384d;
+  --hero-glow: #292544;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.65;
 }
 
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f7fb;
+  --bg-elev: #eef1f7;
+  --panel: #ffffff;
+  --panel-alt: #f9fafd;
+  --inset: #f1f4f9;
+  --border: #d5dce8;
+  --border-strong: #9aa8be;
+  --text: #161d2b;
+  --muted: #4b586e;
+  --mint: #0d7a60;
+  --mint-bg: #e5f7f1;
+  --mint-border: #6cb8a3;
+  --lavender: #5b43b8;
+  --lavender-bg: #f0ecfc;
+  --lavender-border: #a695e3;
+  --amber: #945d05;
+  --amber-bg: #fef4e0;
+  --amber-border: #d9a74a;
+  --rose: #b02a46;
+  --rose-bg: #fdecef;
+  --rose-border: #de8a9c;
+  --sky: #16659c;
+  --sky-bg: #e8f4fd;
+  --sky-border: #7ab3dc;
+  --ink: #ffffff;
+  --dot: #d6dde9;
+  --hero-glow: #e4defa;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color .2s ease, color .2s ease;
+}
 [hidden] { display: none !important; }
 a { color: var(--mint); text-underline-offset: .22em; }
-a:hover { color: #d4fff1; }
-:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+a:hover { opacity: .86; }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 button, select, input { font: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: default; opacity: .48; }
+button:disabled { cursor: default; opacity: .45; }
 p { margin: 0 0 1rem; }
 p:last-child { margin-bottom: 0; }
-h1, h2, h3 { margin: 0; line-height: 1.12; }
-h3 { font-size: 1.16rem; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.15; }
+h3 { font-size: 1.14rem; }
 code {
   color: var(--lavender);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: .92em;
+  font-family: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
+  font-size: .9em;
   overflow-wrap: anywhere;
 }
 
-.wrap { width: min(74rem, calc(100% - 3rem)); margin-inline: auto; }
+.wrap { width: min(74rem, calc(100% - 2.5rem)); margin-inline: auto; }
+.lesson { width: min(68rem, calc(100% - 2.5rem)); margin-inline: auto; }
+
 .skip {
   position: absolute;
-  z-index: 3;
+  z-index: 50;
   top: .75rem;
   left: 1rem;
   padding: .5rem 1rem;
-  transform: translateY(-200%);
+  transform: translateY(-220%);
   background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: .4rem;
 }
 .skip:focus { transform: none; }
-.site-header { border-bottom: 1px solid var(--border); }
+
+/* Progress bar */
+.read-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 100%;
+  height: 3px;
+  background: transparent;
+  pointer-events: none;
+}
+.read-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--mint), var(--lavender));
+  transition: width .1s linear;
+}
+
+/* Header */
+.site-header { border-bottom: 1px solid var(--border); background: var(--bg); }
 .topbar, .site-footer .wrap {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .8rem 1.5rem;
-  min-height: 4.1rem;
-  padding-block: .65rem;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+  min-height: 3.9rem;
+  padding-block: .6rem;
   font-size: .875rem;
 }
-.topbar nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; color: var(--muted); }
+.topbar nav { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .65rem; color: var(--muted); }
 .topbar a, .site-footer a { color: var(--text); text-decoration: none; }
 .topbar a:hover, .site-footer a:hover { text-decoration: underline; }
-.topbar .spec-link { color: var(--mint); }
+.topbar-right { display: flex; align-items: center; gap: .75rem; }
+.topbar .spec-link { color: var(--mint); font-weight: 600; }
 
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 2.1rem;
+  padding: .3rem .68rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 600;
+}
+.theme-toggle:hover { border-color: var(--mint); color: var(--mint); }
+
+/* Hero */
 .hero {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: 1fr minmax(0, .98fr);
-  gap: clamp(2rem, 5vw, 5.5rem);
+  grid-template-columns: 1.04fr minmax(0, .96fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
   align-items: center;
-  padding-block: clamp(3rem, 7vw, 6rem);
+  padding-block: clamp(2.6rem, 6vw, 4.8rem);
 }
 .hero::before {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(ellipse 43% 60% at 57% 42%, #292544 0, transparent 100%);
+  background: radial-gradient(ellipse 46% 62% at 62% 45%, var(--hero-glow) 0, transparent 100%);
   pointer-events: none;
   content: "";
 }
 .kicker {
   display: flex;
   align-items: center;
-  gap: .65rem;
-  margin: 0 0 .8rem;
+  gap: .55rem;
+  margin: 0 0 .7rem;
   color: var(--mint);
-  font: 650 .76rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: .095em;
+  font: 700 .74rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: .09em;
   text-transform: uppercase;
 }
 .hero .kicker span {
   display: inline-block;
-  width: .6rem;
-  height: .6rem;
+  width: .56rem;
+  height: .56rem;
   rotate: 45deg;
   border: 1px solid var(--mint);
-  background: #436b62;
+  background: var(--mint-bg);
 }
 .hero h1 {
   color: var(--text);
-  font-size: clamp(3.1rem, 7.1vw, 6.4rem);
+  font-size: clamp(2.85rem, 6.4vw, 5.4rem);
   font-weight: 760;
-  letter-spacing: -.055em;
+  letter-spacing: -.05em;
   line-height: .96;
 }
 .hero h1 span {
   display: block;
-  margin-block: .35em .4em;
+  margin-block: .32em .38em;
   color: var(--lavender);
-  font: 400 clamp(2rem, 4.5vw, 4.2rem)/1.02 Georgia, serif;
-  letter-spacing: -.047em;
+  font: 400 clamp(1.85rem, 4.1vw, 3.5rem)/1.04 Georgia, "Iowan Old Style", serif;
+  letter-spacing: -.04em;
 }
-.hero-lede { max-width: 44ch; font-size: clamp(1.03rem, 2vw, 1.23rem); line-height: 1.55; }
-.prereq { max-width: 55ch; color: var(--muted); font-size: .93rem; }
+.hero-lede { max-width: 45ch; font-size: clamp(1.02rem, 1.8vw, 1.18rem); line-height: 1.55; }
+.prereq { max-width: 54ch; color: var(--muted); font-size: .92rem; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.1rem; }
+
 .primary-link, .forward {
   display: inline-flex;
-  gap: .65rem;
+  gap: .55rem;
   align-items: center;
-  min-height: 2.75rem;
-  padding: .62rem 1rem;
+  justify-content: center;
+  min-height: 2.65rem;
+  padding: .58rem 1rem;
   border: 1px solid transparent;
-  border-radius: .43rem;
+  border-radius: .45rem;
   background: var(--mint);
   color: var(--ink);
   font-size: .9rem;
-  font-weight: 720;
+  font-weight: 700;
   text-decoration: none;
 }
-.primary-link { margin-top: .45rem; }
-.primary-link:hover, .forward:not(:disabled):hover { background: #ccfaea; color: var(--ink); }
+.primary-link:hover, .forward:not(:disabled):hover { filter: brightness(1.08); opacity: 1; }
+.ghost-link {
+  display: inline-flex;
+  gap: .45rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.65rem;
+  padding: .58rem .95rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .45rem;
+  background: var(--panel);
+  color: var(--text);
+  font-size: .9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.ghost-link:hover { border-color: var(--lavender); color: var(--lavender); opacity: 1; }
 
+/* Hero diagram */
 .hero-figure { min-width: 0; margin: 0; }
 .diagram {
-  padding: clamp(.8rem, 2.5vw, 1.8rem);
-  border: 1px solid #4b506a;
-  border-radius: .95rem;
+  padding: clamp(.85rem, 2.2vw, 1.5rem);
+  border: 1px solid var(--border-strong);
+  border-radius: .9rem;
   background:
-    radial-gradient(circle, #3b4157 1px, transparent 1px) 0 0 / 16px 16px,
-    #141925;
+    radial-gradient(circle, var(--dot) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--inset);
 }
 .node {
   min-width: 0;
-  padding: .65rem .8rem;
-  border: 1px solid #48536a;
+  padding: .62rem .78rem;
+  border: 1px solid var(--border-strong);
   border-radius: .5rem;
-  background: #1b2332;
+  background: var(--panel);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 .node small, .node strong, .node code { display: block; }
 .node small {
   color: var(--muted);
-  font: 600 .68rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: .01em;
+  font: 650 .67rem/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
-.node strong { margin-top: .15rem; font-size: clamp(.85rem, 1.5vw, 1.06rem); line-height: 1.25; }
-.node code { margin-top: .35rem; font-size: .75rem; }
-.incoming { width: fit-content; margin-inline: auto; padding-inline: 1.05rem; text-align: center; }
+.node strong { margin-top: .15rem; font-size: clamp(.84rem, 1.4vw, 1.02rem); line-height: 1.25; }
+.node code { margin-top: .3rem; font-size: .74rem; }
+.incoming { width: fit-content; margin-inline: auto; padding-inline: 1rem; text-align: center; }
 .connector {
   position: relative;
   width: 0;
-  height: 1.4rem;
+  height: 1.35rem;
   margin-inline: auto;
-  border-left: 1px solid #8591a6;
+  border-left: 1px solid var(--border-strong);
 }
 .connector::after {
   position: absolute;
-  bottom: .15rem;
-  left: -.29rem;
-  width: .48rem;
-  height: .48rem;
+  bottom: .12rem;
+  left: -.27rem;
+  width: .46rem;
+  height: .46rem;
   rotate: 45deg;
-  border-right: 1px solid #8591a6;
-  border-bottom: 1px solid #8591a6;
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
   content: "";
 }
 .account-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3.65rem minmax(0, .85fr);
+  grid-template-columns: minmax(0, 1fr) 3.6rem minmax(0, .86fr);
   align-items: center;
-  padding: .65rem;
-  border: 1px dashed #777093;
+  padding: .6rem;
+  border: 1px dashed var(--lavender-border);
   border-radius: .62rem;
-  background: #1f2033;
+  background: var(--lavender-bg);
 }
-.alice-node { border-color: #6aae9c; background: #1a3435; }
+.alice-node { border-color: var(--mint-border); background: var(--mint-bg); }
 .alice-node small, .alice-node code { color: var(--mint); }
-.code-node { border-color: #8575bd; background: #2c2642; }
-.code-node small { color: #e5dfff; }
+.code-node { border-color: var(--lavender-border); background: var(--panel); }
+.code-node small { color: var(--lavender); }
 .lookup { color: var(--lavender); text-align: center; line-height: 1.05; }
-.lookup span { display: block; font-size: .63rem; }
-.lookup b { font-size: 1.2rem; font-weight: 400; }
+.lookup span { display: block; font-size: .62rem; font-weight: 600; }
+.lookup b { font-size: 1.15rem; font-weight: 400; }
 .branches {
   position: relative;
   width: 50%;
-  height: 1.8rem;
+  height: 1.7rem;
   margin-inline: auto;
-  border: solid #8591a6;
+  border: solid var(--border-strong);
   border-width: 0 1px;
-  background: linear-gradient(#8591a6 0 0) center top / 1px 50% no-repeat;
+  background: linear-gradient(var(--border-strong) 0 0) center top / 1px 50% no-repeat;
 }
-.branches::after { position: absolute; inset: 50% -1px auto; border-top: 1px solid #8591a6; content: ""; }
-.branches i { position: absolute; top: 0; width: 3px; height: 50%; background: #161b28; }
+.branches::after { position: absolute; inset: 50% -1px auto; border-top: 1px solid var(--border-strong); content: ""; }
+.branches i { position: absolute; top: 0; width: 3px; height: 50%; background: var(--inset); }
 .branches i:first-child { left: -2px; }
 .branches i:last-child { right: -2px; }
-.outbound { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; text-align: center; }
-.hero-figure figcaption { margin-top: .8rem; color: var(--muted); font-size: .84rem; }
+.outbound { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; text-align: center; }
+.hero-figure figcaption { margin-top: .75rem; color: var(--muted); font-size: .84rem; }
 
-.contents { border-block: 1px solid var(--border); background: #191e2b; }
-.contents .wrap { display: flex; flex-wrap: wrap; gap: .25rem clamp(.8rem, 2.4vw, 2rem); padding-block: .55rem; }
+/* Sticky contents nav */
+.contents {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-block: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.contents .wrap {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: .25rem clamp(.7rem, 2vw, 1.5rem);
+  padding-block: .42rem;
+  scrollbar-width: none;
+}
+.contents .wrap::-webkit-scrollbar { display: none; }
 .contents a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.4rem;
-  color: var(--text);
-  font-size: .88rem;
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  padding: .2rem .45rem;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: .86rem;
   font-weight: 620;
   text-decoration: none;
+  white-space: nowrap;
+  transition: color .15s ease, border-color .15s ease;
 }
-.contents a:hover { text-decoration: underline; }
+.contents a:hover { color: var(--text); opacity: 1; }
+.contents a.active { color: var(--mint); border-bottom-color: var(--mint); }
 
-.lesson { width: min(66rem, calc(100% - 3rem)); }
-.chapter { padding-block: clamp(2.6rem, 6vw, 4.7rem); border-bottom: 1px solid var(--border); }
+/* Chapters */
+.chapter { padding-block: clamp(2.4rem, 5.5vw, 4.3rem); border-bottom: 1px solid var(--border); scroll-margin-top: 3.4rem; }
 .chapter h2 {
-  margin-bottom: .65rem;
-  font: 400 clamp(2.2rem, 5.2vw, 3.8rem)/1.04 Georgia, serif;
-  letter-spacing: -.047em;
+  margin-bottom: .6rem;
+  font: 400 clamp(2rem, 4.8vw, 3.35rem)/1.05 Georgia, "Iowan Old Style", serif;
+  letter-spacing: -.04em;
 }
-.chapter-heading { margin-bottom: 1.45rem; }
-.chapter-heading > p:last-child, .chapter > p { max-width: 76ch; color: var(--muted); font-size: 1.03rem; }
+.chapter-heading { margin-bottom: 1.4rem; }
+.chapter-heading > p:last-child, .chapter > p { max-width: 76ch; color: var(--muted); font-size: 1.01rem; }
 .chapter-heading strong, .chapter > p strong { color: var(--text); }
-.card { border: 1px solid var(--border); border-radius: .68rem; background: var(--panel); }
-.transfer-grid, .signatures, .rule-grid, .practice-grid {
+
+.card { border: 1px solid var(--border); border-radius: .7rem; background: var(--panel); }
+.transfer-grid, .signatures, .rule-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .9rem;
+  margin-bottom: 1.25rem;
 }
-.transfer-grid, .signatures, .state-compare, .rule-grid { margin-bottom: 1.25rem; }
-.transfer, .signed, .rule-grid article, .fixture { padding: clamp(.9rem, 2.2vw, 1.45rem); }
-.transfer h3, .signed h3, .rule-grid h3, .fixture h3, .note h3 { margin-bottom: .65rem; }
+.transfer, .signed, .rule-grid article, .fixture { padding: clamp(.95rem, 2.2vw, 1.4rem); }
+.transfer h3, .signed h3, .rule-grid h3, .fixture h3, .note h3 { margin-bottom: .6rem; }
 .transfer p, .signed p:last-child, .rule-grid p, .fixture p { color: var(--muted); }
 .route {
   display: inline-block;
   margin-block: .15rem .1rem;
-  padding: .3rem .62rem;
-  border: 1px solid #51796f;
+  padding: .28rem .6rem;
+  border: 1px solid var(--mint-border);
   border-radius: .35rem;
-  background: #1b3335;
+  background: var(--mint-bg);
   color: var(--mint);
-  font-size: .88rem;
+  font-size: .86rem;
   font-weight: 680;
 }
-.route span { padding-inline: .18rem; }
 .transfer dl, .fields { margin: .55rem 0 .85rem; }
 .transfer dl div, .fields div {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  gap: .38rem;
-  padding: .42rem 0;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+  gap: .4rem;
+  padding: .42rem .35rem;
   border-bottom: 1px solid var(--border);
+  border-radius: .25rem;
+  transition: background-color .25s ease;
+}
+.fields div.changed {
+  background: var(--mint-bg);
+  border-bottom-color: var(--mint-border);
+}
+.fields div.changed-warn {
+  background: var(--rose-bg);
+  border-bottom-color: var(--rose-border);
 }
 dt { color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
+dd { margin: 0; overflow-wrap: anywhere; font-weight: 500; }
 .transfer dl { font-size: .88rem; }
-.state-compare { overflow: hidden; }
-table { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.4; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin-bottom: 1.25rem; }
+table { width: 100%; border-collapse: collapse; font-size: .89rem; line-height: 1.42; }
 caption {
   padding: .8rem clamp(.65rem, 2vw, 1.1rem);
   color: var(--text);
   font-size: .92rem;
-  font-weight: 650;
+  font-weight: 660;
   text-align: left;
 }
 th, td {
-  padding: .65rem clamp(.55rem, 1.8vw, 1.1rem);
+  padding: .65rem clamp(.55rem, 1.6vw, 1.05rem);
   border-top: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
-thead { background: #222a3b; }
-th[scope="row"] { font-weight: 600; }
+thead { background: var(--bg-elev); }
+th[scope="row"] { font-weight: 620; color: var(--text); }
 td { color: var(--muted); }
-.signed.outer { border-top: 2px solid #91cdbd; }
-.signed.inner { border-top: 2px solid #aa99f0; }
+.pill {
+  display: inline-block;
+  padding: .12rem .48rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: nowrap;
+}
+.pill-mint { background: var(--mint-bg); color: var(--mint); border: 1px solid var(--mint-border); }
+.pill-lav { background: var(--lavender-bg); color: var(--lavender); border: 1px solid var(--lavender-border); }
+.pill-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+.pill-rose { background: var(--rose-bg); color: var(--rose); border: 1px solid var(--rose-border); }
+.pill-sky { background: var(--sky-bg); color: var(--sky); border: 1px solid var(--sky-border); }
+
+.signed.outer { border-top: 2px solid var(--mint-border); }
+.signed.inner { border-top: 2px solid var(--lavender-border); }
 .signed.inner .kicker { color: var(--lavender); }
 
-.lab { padding: clamp(.8rem, 2.8vw, 1.6rem); border-color: #626381; background: #1b2030; }
-.lab-control, .lab-actions {
+/* Interactive Lab */
+.lab {
+  padding: clamp(.9rem, 2.5vw, 1.55rem);
+  border-color: var(--border-strong);
+  background: var(--panel-alt);
+}
+.preset-bar {
   display: flex;
-  align-items: end;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .85rem;
+}
+.preset-chip {
+  min-height: 2.25rem;
+  padding: .35rem .72rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: .82rem;
+  font-weight: 620;
+  transition: all .15s ease;
+}
+.preset-chip:hover { color: var(--text); border-color: var(--lavender); }
+.preset-chip[aria-pressed="true"] {
+  background: var(--mint-bg);
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.preset-chip.chip-warn[aria-pressed="true"] {
+  background: var(--rose-bg);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+.lab-top-row {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .65rem;
+  gap: .6rem;
+  margin-bottom: .75rem;
 }
-.scenario-control { display: grid; gap: .32rem; min-width: 0; }
-.scenario-control label { font-size: .83rem; font-weight: 700; }
-select, .secondary {
-  min-height: 2.75rem;
-  padding: .5rem .65rem;
-  border: 1px solid #64728b;
-  border-radius: .4rem;
+.scenario-note { margin: 0; color: var(--muted); font-size: .91rem; max-width: 68ch; }
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.45rem;
+  padding: .45rem .8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .42rem;
   background: var(--inset);
   color: var(--text);
-  font-size: .9rem;
+  font-size: .86rem;
+  font-weight: 600;
 }
-select { max-width: 100%; }
-.secondary { padding-inline: .8rem; }
-.secondary:not(:disabled):hover { background: #283149; }
-.scenario-note { margin: .7rem 0 .9rem; color: var(--muted); font-size: .9rem; }
+.secondary:not(:disabled):hover { border-color: var(--mint); color: var(--mint); }
+.secondary[aria-pressed="true"] { background: var(--mint-bg); border-color: var(--mint); color: var(--mint); }
+
 .lab-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: .45rem .85rem;
+  gap: .4rem .85rem;
   align-items: center;
   margin-bottom: .85rem;
-  padding: .65rem .8rem;
+  padding: .65rem .85rem;
   background: var(--inset);
   font-size: .86rem;
 }
 .lab-input label { grid-column: 1 / -1; font-weight: 700; }
 .lab-input input { accent-color: var(--mint); }
-.lab-input input[type="range"] { width: 100%; height: 1.6rem; margin: 0; }
+.lab-input input[type="range"] { width: 100%; height: 1.5rem; margin: 0; }
 .lab-input output { color: var(--mint); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lab-input p { grid-column: 1 / -1; margin: 0; color: var(--muted); }
-.lab-input .check-label { display: flex; align-items: center; gap: .6rem; min-height: 2.2rem; cursor: pointer; }
-.check-label input { flex: 0 0 auto; width: 1.15rem; height: 1.15rem; margin: 0; }
-.amount-presets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
-.amount-presets .secondary { min-height: 2.35rem; }
-.amount-presets [aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+.lab-input .check-label { display: flex; align-items: center; gap: .6rem; min-height: 2.1rem; cursor: pointer; }
+.check-label input { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin: 0; }
+.amount-presets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .45rem; }
+
+/* Live Flow Visualizer inside Lab */
+.flow-stage {
+  margin-bottom: .9rem;
+  padding: .9rem;
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  background:
+    radial-gradient(circle, var(--dot) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--inset);
+}
+.flow-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem minmax(0, 1.25fr) 2rem minmax(0, 1fr);
+  gap: .5rem;
+  align-items: center;
+}
+.flow-box {
+  padding: .65rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .52rem;
+  background: var(--panel);
+  transition: border-color .22s ease, background-color .22s ease, transform .22s ease, box-shadow .22s ease;
+}
+.flow-box small {
+  display: block;
+  color: var(--muted);
+  font: 700 .66rem/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.flow-box strong { display: block; margin-top: .15rem; font-size: .92rem; }
+.flow-box .flow-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-top: .45rem;
+}
+.flow-box.is-active {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mint) 25%, transparent);
+  transform: translateY(-1px);
+}
+.flow-box.is-lav {
+  border-color: var(--lavender);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lavender) 25%, transparent);
+}
+.flow-box.is-warn {
+  border-color: var(--rose);
+  background: var(--rose-bg);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rose) 25%, transparent);
+}
+.flow-box.is-dim { opacity: .52; }
+.flow-arrow {
+  text-align: center;
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+  transition: color .2s ease, transform .2s ease;
+}
+.flow-arrow.is-active { color: var(--mint); transform: scale(1.18); }
+.flow-arrow.is-warn { color: var(--rose); }
+.flow-sub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  margin-top: .65rem;
+  padding-top: .65rem;
+  border-top: 1px dashed var(--border);
+}
+
 .lab-timeline {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: .42rem;
+  gap: .4rem;
   margin: 0 0 .85rem;
   padding: 0;
   list-style: none;
@@ -347,39 +619,227 @@ select { max-width: 100%; }
   justify-content: flex-start;
   gap: .35rem;
   width: 100%;
-  min-height: 2.75rem;
-  padding: .38rem .55rem;
-  border: 1px solid #48536a;
-  border-radius: .35rem;
-  background: #151b28;
+  min-height: 2.6rem;
+  padding: .35rem .52rem;
+  border: 1px solid var(--border);
+  border-radius: .38rem;
+  background: var(--bg-elev);
   color: var(--text);
   text-align: left;
   font-size: .78rem;
   font-weight: 620;
   line-height: 1.25;
 }
-.lab-timeline button:hover { background: #28334a; }
-.lab-timeline button[aria-current] { border-color: var(--mint); background: #213a3b; color: var(--mint); }
+.lab-timeline button:hover { border-color: var(--lavender); }
+.lab-timeline button[aria-current] { border-color: var(--mint); background: var(--mint-bg); color: var(--mint); }
 .lab-timeline span {
   flex: 0 0 auto;
-  min-width: 1.2rem;
+  min-width: 1.15rem;
   color: var(--lavender);
-  font: 650 .76rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 700 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
-.lab-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .7rem; }
+.lab-body { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: .75rem; }
 .lab-explain, .lab-state {
-  padding: clamp(.75rem, 2vw, 1.14rem);
+  padding: clamp(.8rem, 2vw, 1.15rem);
+  border: 1px solid var(--border);
+  border-radius: .52rem;
+  background: var(--inset);
+}
+.step-explanation h3 { margin-bottom: .4rem; }
+.step-explanation p:last-child { color: var(--muted); }
+.lab-state > p { color: var(--muted); font-size: .79rem; }
+.fields { font-size: .85rem; line-height: 1.4; }
+.lab-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-top: .85rem;
+}
+.lab-actions-group { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Wire Format & Gas Sandbox */
+.sandbox-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.18fr);
+  gap: .9rem;
+  margin-bottom: 1.25rem;
+}
+.sandbox-panel {
+  padding: clamp(.95rem, 2.2vw, 1.35rem);
+  border: 1px solid var(--border);
+  border-radius: .68rem;
+  background: var(--panel);
+}
+.control-group { margin-bottom: .9rem; }
+.control-group:last-child { margin-bottom: 0; }
+.control-group label {
+  display: block;
+  margin-bottom: .38rem;
+  font-size: .83rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.seg-row { display: flex; flex-wrap: wrap; gap: .38rem; }
+.seg-btn {
+  min-height: 2.1rem;
+  padding: .3rem .62rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .38rem;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 620;
+}
+.seg-btn:hover { color: var(--text); border-color: var(--lavender); }
+.seg-btn[aria-pressed="true"] { background: var(--lavender-bg); border-color: var(--lavender); color: var(--lavender); }
+.seg-btn.warn[aria-pressed="true"] { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+
+.nonce-row { display: flex; align-items: center; gap: .75rem; }
+.nonce-row input[type="range"] { flex: 1; accent-color: var(--mint); }
+.nonce-row output {
+  min-width: 4.5rem;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 700;
+  color: var(--mint);
+}
+
+.byte-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  padding: .8rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--inset);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .82rem;
+  margin-bottom: .75rem;
+}
+.byte-token {
+  display: inline-flex;
+  flex-direction: column;
+  padding: .28rem .46rem;
+  border-radius: .32rem;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.byte-token small {
+  font-size: .63rem;
+  font-family: system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  opacity: .85;
+}
+.byte-token span { font-weight: 700; word-break: break-all; }
+.bt-magic { border-color: var(--mint-border); background: var(--mint-bg); color: var(--mint); }
+.bt-rlp { border-color: var(--border-strong); color: var(--text); }
+.bt-chain { border-color: var(--sky-border); background: var(--sky-bg); color: var(--sky); }
+.bt-addr { border-color: var(--lavender-border); background: var(--lavender-bg); color: var(--lavender); }
+.bt-nonce { border-color: var(--amber-border); background: var(--amber-bg); color: var(--amber); }
+
+.gas-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .55rem;
+  margin-top: .75rem;
+}
+.gas-card {
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  background: var(--inset);
+}
+.gas-card small { display: block; color: var(--muted); font-size: .72rem; }
+.gas-card strong { display: block; margin-top: .15rem; font-size: 1rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); }
+.gas-card.net strong { color: var(--mint); }
+
+.callout-inline {
+  margin-top: .75rem;
+  padding: .7rem .85rem;
+  border-left: 3px solid var(--mint);
+  border-radius: 0 .45rem .45rem 0;
+  background: var(--mint-bg);
+  color: var(--text);
+  font-size: .86rem;
+}
+.callout-inline.warn {
+  border-left-color: var(--amber);
+  background: var(--amber-bg);
+}
+.callout-inline.danger {
+  border-left-color: var(--rose);
+  background: var(--rose-bg);
+}
+
+/* Security Pitfall Simulator */
+.pitfall-shell {
+  padding: clamp(.95rem, 2.4vw, 1.45rem);
+  border-color: var(--border-strong);
+  background: var(--panel-alt);
+  margin-bottom: 1.25rem;
+}
+.tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .9rem;
+}
+.tab-btn {
+  min-height: 2.35rem;
+  padding: .38rem .8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .45rem;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: .84rem;
+  font-weight: 650;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn[aria-selected="true"] {
+  background: var(--lavender-bg);
+  border-color: var(--lavender);
+  color: var(--lavender);
+}
+.mode-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-bottom: .9rem;
+  padding: .6rem .8rem;
   border: 1px solid var(--border);
   border-radius: .5rem;
   background: var(--inset);
 }
-.step-explanation h3 { margin-bottom: .42rem; }
-.step-explanation p:last-child { color: var(--muted); }
-.lab-state > p { color: var(--muted); font-size: .79rem; }
-.fields { font-size: .86rem; line-height: 1.4; }
-.lab-actions { margin-top: .86rem; }
+.mode-toggle-row span { font-size: .86rem; color: var(--muted); }
+.mode-pills { display: flex; gap: .4rem; }
+.pitfall-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: .85rem;
+}
+.slot-list {
+  display: grid;
+  gap: .48rem;
+}
+.slot-item {
+  padding: .6rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  background: var(--panel);
+  font-size: .84rem;
+}
+.slot-item.bad { border-color: var(--rose-border); background: var(--rose-bg); }
+.slot-item.good { border-color: var(--mint-border); background: var(--mint-bg); }
+.slot-item small { display: block; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .72rem; }
+.slot-item strong { display: block; margin-top: .15rem; }
 
-details.card { padding: 0 clamp(.8rem, 2.4vw, 1.25rem); }
+/* Details / Progressive disclosure */
+details.card { padding: 0 clamp(.85rem, 2.2vw, 1.25rem); }
 details + details { margin-top: .65rem; }
 details > summary {
   display: list-item;
@@ -395,220 +855,377 @@ details[open] > summary { margin-bottom: .65rem; border-bottom: 1px solid var(--
 details > div, details > p { padding-bottom: .9rem; color: var(--muted); }
 details li + li { margin-top: .4rem; }
 details ul, details ol { padding-left: 1.3rem; }
-.walkthrough { margin-top: .75rem; }
+.walkthrough { margin-top: .8rem; }
 pre {
   margin: 0 0 1rem;
   padding: .8rem;
   border: 1px solid var(--border);
-  border-radius: .4rem;
+  border-radius: .42rem;
   background: var(--inset);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
+  font-size: .84rem;
 }
 .note {
   padding: 1rem 1.15rem;
   border-inline-start: 3px solid var(--lavender);
   border-radius: 0 .5rem .5rem 0;
-  background: #241f36;
+  background: var(--lavender-bg);
 }
-.note p { color: #e1dcef; }
-.practice-grid details { margin-top: 0; }
-.fixture { margin-top: 1.1rem; }
+.note p { color: var(--text); opacity: .92; }
+
+/* Interactive Quiz */
+.quiz-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-bottom: 1rem;
+}
+.quiz-score {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .86rem;
+  font-weight: 700;
+  color: var(--mint);
+}
+.quiz-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+}
+.quiz-card {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(.95rem, 2.2vw, 1.3rem);
+}
+.quiz-card h3 { font-size: 1rem; line-height: 1.35; margin-bottom: .75rem; }
+.quiz-options { display: grid; gap: .42rem; }
+.quiz-opt {
+  width: 100%;
+  padding: .55rem .72rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .42rem;
+  background: var(--inset);
+  color: var(--text);
+  text-align: left;
+  font-size: .85rem;
+  line-height: 1.35;
+  transition: all .15s ease;
+}
+.quiz-opt:hover:not(:disabled) { border-color: var(--lavender); }
+.quiz-opt.is-correct { border-color: var(--mint); background: var(--mint-bg); color: var(--mint); font-weight: 650; }
+.quiz-opt.is-wrong { border-color: var(--rose); background: var(--rose-bg); color: var(--rose); }
+.quiz-feedback {
+  margin-top: .75rem;
+  padding: .65rem .75rem;
+  border-radius: .42rem;
+  border: 1px solid var(--border);
+  background: var(--inset);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.quiz-feedback strong { color: var(--text); }
+
+.fixture { margin-top: 1.25rem; }
 .fixture table { margin-bottom: .8rem; }
 .fixture caption { padding-left: 0; }
-.references { padding-block: 2.6rem; border-bottom: 0; }
-.references h2 { font-size: 2.35rem; }
-.references ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem 1.1rem; padding-left: 1.1rem; }
-.site-footer { border-top: 1px solid var(--border); background: #151b28; }
 
-@media (max-width: 53rem) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 1.7rem; }
-  .hero h1 span { max-width: 16ch; }
-  .hero-figure { width: min(100%, 34rem); }
+.references { padding-block: 2.5rem; border-bottom: 0; }
+.references h2 { font-size: 2.15rem; }
+.references ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem 1.2rem; padding-left: 1.1rem; }
+.site-footer { border-top: 1px solid var(--border); background: var(--bg-elev); }
+
+@media (max-width: 56rem) {
+  .hero, .sandbox-grid, .pitfall-grid { grid-template-columns: minmax(0, 1fr); }
+  .flow-grid { grid-template-columns: minmax(0, 1fr); }
+  .flow-arrow { transform: rotate(90deg); }
+  .flow-arrow.is-active { transform: rotate(90deg) scale(1.15); }
 }
-@media (max-width: 39rem) {
+@media (max-width: 42rem) {
   .wrap, .lesson { width: calc(100% - 1.5rem); }
-  .hero { padding-block: 2.45rem; }
-  .transfer-grid, .signatures, .rule-grid, .practice-grid, .lab-body, .references ul {
+  .hero { padding-block: 2.2rem; }
+  .transfer-grid, .signatures, .rule-grid, .quiz-grid, .lab-body, .references ul, .gas-bars, .flow-sub {
     grid-template-columns: minmax(0, 1fr);
   }
-  .lab-timeline { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
-  .node { padding-inline: .52rem; }
-  .node code { font-size: .69rem; }
-  .account-grid { grid-template-columns: minmax(0, 1fr) 3rem minmax(0, 1fr); padding: .45rem; }
+  .lab-timeline { grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr)); }
+  .account-grid { grid-template-columns: minmax(0, 1fr) 2.8rem minmax(0, 1fr); padding: .45rem; }
   .topbar { font-size: .8rem; }
-  .state-compare th:first-child { width: 34%; }
 }
   </style>
 </head>
 <body>
+  <div class="read-progress" aria-hidden="true"><div class="read-progress-fill" id="progress-fill"></div></div>
   <a class="skip" href="#main">Skip to lesson</a>
+
   <header class="site-header">
     <div class="wrap topbar">
-      <nav aria-label="Breadcrumb"><a href="../../">Interactive Learning</a><span aria-hidden="true">/</span><a href="../">Ethereum</a></nav>
-      <a class="spec-link" href="https://eips.ethereum.org/EIPS/eip-7702">Protocol spec <span aria-hidden="true">↗</span></a>
+      <nav aria-label="Breadcrumb">
+        <a href="../../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <a href="../">Ethereum</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">EIP-7702</span>
+      </nav>
+      <div class="topbar-right">
+        <a class="spec-link" href="https://eips.ethereum.org/EIPS/eip-7702" target="_blank" rel="noopener">Protocol spec <span aria-hidden="true">↗</span></a>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme">☀ Light</button>
+      </div>
     </div>
   </header>
 
   <main id="main">
     <section class="hero wrap" aria-labelledby="lesson-title">
       <div class="hero-copy">
-        <p class="kicker"><span aria-hidden="true"></span> Ethereum · Pectra</p>
+        <p class="kicker"><span aria-hidden="true"></span> Ethereum · Pectra (May 2025)</p>
         <h1 id="lesson-title">EIP-7702 <span>Smart accounts at the same address</span></h1>
-        <p class="hero-lede">Alice wants to send Bob ETH and tokens in one transaction. How can her existing Ethereum address make both calls, and who pays the gas if someone else submits them?</p>
-        <p class="prereq">Knowing how to send ETH and transfer an ERC-20 token is enough. You’ll learn what Alice signs, how her address makes the payments, and what stays on-chain even if a payment fails.</p>
-        <a class="primary-link" href="#transfers">Start with the transfers <span aria-hidden="true">↓</span></a>
+        <p class="hero-lede">Alice wants to send Bob ETH and ERC-20 tokens in one atomic transaction—and maybe let Riley pay the gas. How can her existing EOA run smart contract logic without migrating her funds?</p>
+        <p class="prereq">Knowing how to send ETH and transfer an ERC-20 token is enough. You’ll step through a live execution trace, build a real <code>0x05</code> authorization payload, and test real post-Pectra security pitfalls.</p>
+        <div class="hero-actions">
+          <a class="primary-link" href="#transfers">Start with the transfers <span aria-hidden="true">↓</span></a>
+          <a class="ghost-link" href="#lab">Jump to transaction lab</a>
+        </div>
       </div>
 
       <figure class="hero-figure">
         <div class="diagram">
           <div class="node incoming">
-            <small>One transaction</small>
-            <strong>Set a pointer and call Alice</strong>
+            <small>One Type-4 transaction</small>
+            <strong>Set a 23-byte pointer &amp; call Alice</strong>
           </div>
           <div class="connector" aria-hidden="true"></div>
           <div class="account-grid">
             <div class="node alice-node">
               <small>Address making both payments</small>
-              <strong>Alice’s account</strong>
-              <code>Stores the pointer</code>
+              <strong>Alice’s EOA</strong>
+              <code>0xef0100 || 0xbbbb…</code>
             </div>
             <div class="lookup" aria-hidden="true"><span>fetch code</span><b>→</b></div>
             <div class="node code-node">
-              <small>Code comes from here</small>
-              <strong>Wallet code address</strong>
+              <small>Bytecode lives here</small>
+              <strong>Wallet code contract</strong>
+              <code>0xbbbb…bbbb</code>
             </div>
           </div>
           <div class="branches" aria-hidden="true"><i></i><i></i></div>
           <div class="outbound">
-            <div class="node"><small>Call 1 · from Alice</small><strong>Send Bob ETH</strong></div>
-            <div class="node"><small>Call 2 · from Alice</small><strong>Call token contract</strong></div>
+            <div class="node"><small>Call 1 · msg.sender = Alice</small><strong>Send Bob 1 ETH</strong></div>
+            <div class="node"><small>Call 2 · msg.sender = Alice</small><strong>TKN.transfer(Bob, 10)</strong></div>
           </div>
         </div>
-        <figcaption>In this example, Ethereum fetches wallet code from another address and runs it as Alice. Both payments come out of Alice’s balances.</figcaption>
+        <figcaption>Ethereum fetches wallet bytecode from another address and executes it in Alice’s storage and balance context. Both payments debit Alice directly.</figcaption>
       </figure>
     </section>
 
     <nav class="contents" aria-label="In this lesson">
       <div class="wrap">
-        <a href="#transfers">Transfers</a>
-        <a href="#delegation">Delegation</a>
-        <a href="#lab">Transaction lab</a>
-        <a href="#security">Wallet permissions</a>
-        <a href="#under-the-hood">Protocol details</a>
-        <a href="#practice">Practice</a>
+        <a href="#transfers">1. Transfers</a>
+        <a href="#delegation">2. Delegation</a>
+        <a href="#lab">3. Transaction lab</a>
+        <a href="#wire-sandbox">4. Wire &amp; gas sandbox</a>
+        <a href="#security">5. Security &amp; real world</a>
+        <a href="#practice">6. Practice</a>
       </div>
     </nav>
 
-    <div class="wrap lesson">
+    <div class="lesson">
+      <!-- SECTION 1: TRANSFERS -->
       <section class="chapter" id="transfers" aria-labelledby="transfers-title">
         <div class="chapter-heading">
-          <p class="kicker">Transactions and calls</p>
-          <h2 id="transfers-title">Two familiar payments</h2>
-          <p>Alice has 2 ETH and 40 TKN, a toy token. She wants to send Bob 1 ETH and 10 TKN. Here’s how her wallet can do it using two ordinary transactions.</p>
+          <p class="kicker">1 · Why EIP-7702 exists</p>
+          <h2 id="transfers-title">Two familiar payments, one problem</h2>
+          <p>Alice holds <strong>2 ETH</strong> and <strong>40 TKN</strong> (a toy ERC-20 token). She wants to pay Bob <strong>1 ETH</strong> and <strong>10 TKN</strong>. With a plain externally owned account (EOA), her wallet has to send two separate transactions:</p>
         </div>
         <div class="transfer-grid">
           <article class="card transfer">
-            <h3>Send 1 ETH</h3>
-            <span class="route" aria-label="Alice calls Bob">Alice <span aria-hidden="true">→</span> Bob</span>
+            <h3>Tx 1: Send 1 ETH</h3>
+            <span class="route" aria-label="Alice calls Bob">Alice → Bob</span>
             <dl>
-              <div><dt>Transaction destination</dt><dd>Bob’s address</dd></div>
+              <div><dt>Destination</dt><dd>Bob’s address</dd></div>
               <div><dt>Value</dt><dd>1 ETH</dd></div>
               <div><dt>Calldata</dt><dd>Empty</dd></div>
             </dl>
-            <p>Alice’s wallet signs the transaction with her private key. The network moves ETH between account balances and charges Alice a fee for processing the transaction. That fee is paid in ETH, based on how much <strong>gas</strong> the transaction uses.</p>
+            <p>Alice signs with her private key. Ethereum moves 1 ETH to Bob and charges Alice a gas fee in ETH.</p>
           </article>
           <article class="card transfer">
-            <h3>Send 10 TKN</h3>
-            <span class="route" aria-label="Alice calls the token contract">Alice <span aria-hidden="true">→</span> TKN contract</span>
+            <h3>Tx 2: Send 10 TKN</h3>
+            <span class="route" aria-label="Alice calls the token contract">Alice → TKN contract</span>
             <dl>
-              <div><dt>Transaction destination</dt><dd>Token contract</dd></div>
+              <div><dt>Destination</dt><dd>Token contract</dd></div>
               <div><dt>Value</dt><dd>0 ETH</dd></div>
               <div><dt>Calldata</dt><dd><code>transfer(Bob, 10)</code></dd></div>
             </dl>
-            <p>The token contract sees Alice as its caller, so it debits Alice’s balance and credits Bob in its own ledger. TKN uses whole units for this example.</p>
+            <p>The token contract checks <code>msg.sender</code>, sees Alice, and moves 10 TKN from Alice’s ledger balance to Bob.</p>
           </article>
         </div>
-        <p><strong>Calldata</strong> is the input delivered to the destination, such as the instruction to transfer 10 TKN to Bob. A <strong>transaction</strong> is the signed request sent to the network. It has one destination. If that destination runs code, the code can make further <strong>calls</strong> inside the same transaction.</p>
-        <p>Alice could call a separate batching contract, but TKN would see <em>that contract</em> as the caller of <code>transfer</code> and look up its balance. Using Alice’s tokens that way would require extra arrangements, such as granting an allowance for <code>transferFrom</code>. EIP-7702 lets code make both calls directly from Alice’s existing address.</p>
+        <p><strong>Why can’t Alice just call a helper batch contract?</strong> Because if Alice calls a separate batch contract, the TKN contract sees <em>the batch contract</em> as <code>msg.sender</code>, not Alice. She would first need to grant an ERC-20 allowance and use <code>transferFrom</code>—back to two transactions! <strong>EIP-7702</strong> lets wallet code run <em>at Alice’s own address</em>, so both outbound calls come straight from Alice in a single atomic transaction.</p>
       </section>
 
+      <!-- SECTION 2: DELEGATION -->
       <section class="chapter" id="delegation" aria-labelledby="delegation-title">
         <div class="chapter-heading">
-          <p class="kicker">Account code</p>
+          <p class="kicker">2 · The mental model</p>
           <h2 id="delegation-title">Alice keeps her address</h2>
-          <p>Alice starts with an <strong>externally owned account</strong> (EOA), controlled by a private key. A contract account holds instructions for Ethereum’s execution engine, the <strong>Ethereum Virtual Machine</strong> (EVM). EIP-7702, active on Ethereum mainnet since Pectra in May 2025, lets Alice’s EOA point to instructions deployed at another address. That pointer is her <strong>delegation</strong>.</p>
+          <p>Activated on Ethereum mainnet with the <strong>Pectra upgrade on May 7, 2025</strong> (epoch 364032), EIP-7702 lets an EOA attach a 23-byte code pointer—called a <strong>delegation designator</strong>—pointing to an already deployed smart contract. Think of it like lending your address a smart-contract brain while keeping your existing address, assets, and private key.</p>
         </div>
-        <p>Each Ethereum account has a <strong>nonce</strong>. For an ordinary EOA transaction, the sender signs the account’s current counter and Ethereum advances it when the transaction is included. The counter orders submissions and prevents the same signed transaction from being used again. EIP-7702 authorizations also use this account counter.</p>
-        <div class="card state-compare">
+
+        <div class="card table-wrap">
           <table>
-            <caption>Alice’s account immediately after a valid authorization is applied</caption>
-            <thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+            <caption>Alice’s account state immediately after a valid EIP-7702 authorization applies</caption>
+            <thead><tr><th scope="col">Account field</th><th scope="col">Before (Plain EOA)</th><th scope="col">After (Delegated EOA)</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Address and private key</th><td>Alice’s</td><td>Alice’s</td></tr>
-              <tr><th scope="row">ETH balance and token ownership</th><td>Held by Alice</td><td>Held by Alice. Gas and calls can change balances.</td></tr>
-              <tr><th scope="row">Account code</th><td><code>0x</code> (empty)</td><td><code>0xef0100</code> followed by the 20-byte wallet code address</td></tr>
-              <tr><th scope="row">Account storage</th><td>Alice’s persistent data slots</td><td>The same slots. Wallet code can use them for settings such as approved keys.</td></tr>
-              <tr><th scope="row">Account nonce</th><td>Counter at authorization time</td><td>Advances once for this applied authorization</td></tr>
+              <tr><th scope="row">Address &amp; private key</th><td>Alice’s address &amp; secp256k1 key</td><td>Unchanged—Alice’s key still has full override power</td></tr>
+              <tr><th scope="row">ETH &amp; token balances</th><td>2 ETH, 40 TKN held by Alice</td><td>Still held by Alice (updated by calls &amp; gas)</td></tr>
+              <tr><th scope="row">Account code</th><td><code>0x</code> (empty)</td><td><code>0xef0100</code> + 20-byte target address (23 bytes)</td></tr>
+              <tr><th scope="row">Account storage</th><td>Empty persistent slots</td><td>Alice’s own storage slots, read/written by delegated code</td></tr>
+              <tr><th scope="row">Account nonce</th><td>Current counter (e.g. <code>7</code>)</td><td>Advances by 1 when the authorization applies</td></tr>
             </tbody>
           </table>
         </div>
-        <p>The 23-byte pointer is the <strong>delegation designator</strong>. For a direct call to Alice, the EVM fetches instructions from the target and uses Alice’s address, ETH balance and storage while running them. Inside the wallet code, <code>address(this)</code> is Alice. When that code calls TKN, TKN sees Alice as its immediate caller (<code>msg.sender</code>) and debits her tokens. A direct call to the wallet code address itself would use that address’s own balance and storage.</p>
+
         <div class="signatures">
           <article class="card signed outer">
             <p class="kicker">Outer transaction signature</p>
-            <h3>“Submit this transaction.”</h3>
-            <p>Alice can sign and pay for it herself, or Riley can submit it and pay the network fee in ETH. This signature commits to the whole transaction, including the first call and the attached authorizations.</p>
+            <h3>“Submit this Type-4 tx &amp; pay gas.”</h3>
+            <p>Signed by whoever submits the transaction—either Alice herself or a sponsor like <strong>Riley</strong>. Ethereum increments the outer sender’s nonce <em>before</em> reading the authorization list.</p>
           </article>
           <article class="card signed inner">
             <p class="kicker">Inner authorization signature</p>
-            <h3>“Point my account at this code.”</h3>
-            <p>Alice signs a chain ID (1 for Ethereum mainnet), a wallet code address and her account nonce. Ethereum derives the signing address from the signature. This signed instruction can travel inside Riley’s transaction.</p>
+            <h3>“Point my EOA code at this contract.”</h3>
+            <p>Alice signs <code>(chain_id, target_address, nonce)</code> prefixed with magic byte <code>0x05</code>. Ethereum recovers Alice (the <strong>authority</strong>) via <code>ecrecover</code>. Anyone can carry this tuple inside a Type-4 transaction.</p>
           </article>
         </div>
-        <p>The outer transaction is type 4 when it carries these instructions. Ethereum advances the outer sender’s nonce first. It then checks each authorization and advances the nonce of each signing account whose authorization applies. The specification calls that signing account the <strong>authority</strong>. In the lab, Alice is the authority even when Riley is the sender.</p>
+
+        <div class="card table-wrap">
+          <table>
+            <caption>How EIP-7702 compares to a legacy EOA and an ERC-4337 smart contract wallet</caption>
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col">Legacy EOA</th>
+                <th scope="col">EIP-7702 Smart EOA</th>
+                <th scope="col">ERC-4337 Smart Wallet</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Keep existing address?</th>
+                <td>Yes</td>
+                <td><span class="pill pill-mint">Yes</span></td>
+                <td>No (new contract address)</td>
+              </tr>
+              <tr>
+                <th scope="row">Batching &amp; gas sponsorship</th>
+                <td>No</td>
+                <td><span class="pill pill-mint">Yes</span> (native or via 4337)</td>
+                <td><span class="pill pill-mint">Yes</span> (via Bundler + Paymaster)</td>
+              </tr>
+              <tr>
+                <th scope="row">Activation overhead</th>
+                <td>None</td>
+                <td>1 signature + ~12.5k–25k gas</td>
+                <td>Contract deployment cost</td>
+              </tr>
+              <tr>
+                <th scope="row">True multisig / key revocation?</th>
+                <td>No (single key)</td>
+                <td><span class="pill pill-amber">No</span> (EOA key can always override)</td>
+                <td><span class="pill pill-mint">Yes</span> (code is sole authority)</td>
+              </tr>
+              <tr>
+                <th scope="row">Persistence</th>
+                <td>Permanent</td>
+                <td>Persists until replaced or cleared to <code>0x0</code></td>
+                <td>Permanent deployed bytecode</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <section class="chapter lab-section" id="lab" aria-labelledby="lab-title">
+      <!-- SECTION 3: INTERACTIVE TRANSACTION LAB -->
+      <section class="chapter" id="lab" aria-labelledby="lab-title">
         <div class="chapter-heading">
-          <p class="kicker">Interactive walkthrough</p>
-          <h2 id="lab-title">Follow the transaction</h2>
-          <p>Replay Alice’s payment one step at a time. Start with Alice paying gas herself, then switch to Riley and compare the two nonce counters. Each scenario starts from its own toy state.</p>
+          <p class="kicker">3 · Step-by-step trace</p>
+          <h2 id="lab-title">Follow the transaction live</h2>
+          <p>Pick a scenario preset below and step through how Ethereum processes nonces, authorizations, calls, and rollbacks. Watch which account fields change at each stage—and notice what <strong>survives</strong> when a call reverts.</p>
         </div>
 
-        <div class="lab card" id="transaction-lab" hidden>
-          <div class="lab-control">
-            <div class="scenario-control">
-              <label for="scenario">Scenario</label>
-              <select id="scenario">
-                <option value="self">Alice sends and pays gas</option>
-                <option value="sponsored">Riley sponsors the batch</option>
-                <option value="revert">Test the token balance limit</option>
-                <option value="nonce">Authorization nonce is wrong</option>
-                <option value="chain">Authorization is for another chain</option>
-                <option value="install">Install without calling Alice</option>
-                <option value="reuse">Reuse an existing delegation</option>
-                <option value="clear">Clear the delegation</option>
-              </select>
-            </div>
-            <button class="secondary" id="lab-reset" type="button">Reset</button>
+        <div class="lab card" id="transaction-lab">
+          <div class="preset-bar" role="group" aria-label="Scenario presets" id="preset-bar">
+            <button class="preset-chip" type="button" data-scenario="self" aria-pressed="true">1. Alice self-funded</button>
+            <button class="preset-chip" type="button" data-scenario="sponsored" aria-pressed="false">2. Riley sponsors gas</button>
+            <button class="preset-chip chip-warn" type="button" data-scenario="revert" aria-pressed="false">3. 41 TKN revert</button>
+            <button class="preset-chip chip-warn" type="button" data-scenario="nonce" aria-pressed="false">4. Wrong auth nonce</button>
+            <button class="preset-chip chip-warn" type="button" data-scenario="chain" aria-pressed="false">5. Wrong chain ID</button>
+            <button class="preset-chip" type="button" data-scenario="install" aria-pressed="false">6. Install only</button>
+            <button class="preset-chip" type="button" data-scenario="reuse" aria-pressed="false">7. Reuse delegation</button>
+            <button class="preset-chip" type="button" data-scenario="clear" aria-pressed="false">8. Clear to 0x0</button>
           </div>
-          <p class="scenario-note" id="scenario-note"></p>
+
+          <div class="lab-top-row">
+            <p class="scenario-note" id="scenario-note"></p>
+            <button class="secondary" id="lab-reset" type="button">↺ Reset</button>
+          </div>
+
           <div class="lab-input card" id="amount-controls" hidden>
-            <label for="token-amount">Tokens to send</label>
-            <input id="token-amount" type="range" min="1" max="60" value="50" aria-describedby="amount-hint">
-            <output id="amount-value" for="token-amount" aria-live="off">50 TKN</output>
-            <p id="amount-hint">Alice has 40 TKN. Jump to Result and compare 40 with 41.</p>
+            <label for="token-amount">Tokens to send (Alice holds 40 TKN)</label>
+            <input id="token-amount" type="range" min="1" max="60" value="41" aria-describedby="amount-hint">
+            <output id="amount-value" for="token-amount">41 TKN</output>
+            <p id="amount-hint">Compare 40 TKN (succeeds) vs 41 TKN (reverts) at the Result step.</p>
             <div class="amount-presets" role="group" aria-label="Token amount presets">
-              <button class="secondary" type="button" data-amount="40" aria-pressed="false">40 TKN</button>
-              <button class="secondary" type="button" data-amount="41" aria-pressed="false">41 TKN</button>
+              <button class="secondary" type="button" data-amount="40" aria-pressed="false">Set 40 TKN (Pass)</button>
+              <button class="secondary" type="button" data-amount="41" aria-pressed="true">Set 41 TKN (Revert)</button>
             </div>
           </div>
+
           <div class="lab-input card" id="permission-controls" hidden>
-            <label class="check-label"><input id="payment-signed" type="checkbox" checked> Alice signs the payment instructions</label>
-            <p>Go to Result, then uncheck this to see what Alice’s delegation signature alone can do.</p>
+            <label class="check-label"><input id="payment-signed" type="checkbox" checked> Alice also signs the wallet’s payment intent (1 ETH + 10 TKN)</label>
+            <p>Uncheck this and jump to Result to see why Alice’s delegation signature alone does <em>not</em> let Riley move her funds.</p>
           </div>
+
+          <!-- Synchronized Live Visual Diagram -->
+          <div class="flow-stage" aria-label="Live execution diagram">
+            <div class="flow-grid">
+              <div class="flow-box" id="vis-sender">
+                <small>Outer sender (pays gas)</small>
+                <strong id="vis-sender-name">Alice</strong>
+                <div class="flow-meta">
+                  <span class="pill pill-sky" id="vis-sender-nonce">nonce: 7</span>
+                  <span class="pill pill-lav" id="vis-tx-type">type 0x04</span>
+                </div>
+              </div>
+              <div class="flow-arrow" id="vis-arrow-1" aria-hidden="true">→</div>
+              <div class="flow-box" id="vis-alice">
+                <small>Authority · Alice’s EOA</small>
+                <strong id="vis-alice-status">Code: 0x (empty)</strong>
+                <div class="flow-meta">
+                  <span class="pill pill-mint" id="vis-alice-nonce">nonce: 7</span>
+                  <span class="pill pill-lav" id="vis-alice-bal">2 ETH · 40 TKN</span>
+                </div>
+              </div>
+              <div class="flow-arrow" id="vis-arrow-2" aria-hidden="true">→</div>
+              <div class="flow-box" id="vis-dest">
+                <small id="vis-dest-role">Delegated code target</small>
+                <strong id="vis-dest-name">0xbbbb…bbbb</strong>
+                <div class="flow-meta">
+                  <span class="pill pill-mint" id="vis-outcome-pill">Pending</span>
+                </div>
+              </div>
+            </div>
+            <div class="flow-sub">
+              <div class="flow-box" id="vis-call1">
+                <small>Outbound Call 1</small>
+                <strong id="vis-call1-text">Alice → Bob (1 ETH)</strong>
+              </div>
+              <div class="flow-box" id="vis-call2">
+                <small>Outbound Call 2</small>
+                <strong id="vis-call2-text">Alice → TKN.transfer(Bob, 10)</strong>
+              </div>
+            </div>
+          </div>
+
           <ol class="lab-timeline" aria-label="Transaction stages">
             <li><button type="button" data-step="0" aria-current="step"><span>1</span> Inspect</button></li>
             <li><button type="button" data-step="1"><span>2</span> Sender nonce</button></li>
@@ -619,7 +1236,7 @@ pre {
 
           <div class="lab-body">
             <div class="lab-explain">
-              <div class="step-explanation" role="status" aria-atomic="true">
+              <div class="step-explanation" role="status" aria-live="polite" aria-atomic="true">
                 <p class="kicker" id="step-kicker"></p>
                 <h3 id="step-title"></h3>
                 <p id="step-text"></p>
@@ -627,227 +1244,333 @@ pre {
               <dl class="fields" id="lab-fields"></dl>
             </div>
             <div class="lab-state">
-              <h3>State at this step</h3>
+              <h3>State snapshot <small style="font-weight:400;color:var(--muted);">(highlighted rows changed)</small></h3>
               <dl class="fields" id="lab-state"></dl>
-              <p>Balances omit gas. At the Calls stage, they show the state before any rollback.</p>
+              <p>Balances omit gas fees. At the Calls stage, values show provisional state before any revert rollback.</p>
             </div>
           </div>
+
           <div class="lab-actions">
-            <button class="secondary" id="lab-back" type="button">Previous</button>
-            <button class="forward" id="lab-next" type="button">Next step <span aria-hidden="true">→</span></button>
+            <div class="lab-actions-group">
+              <button class="secondary" id="lab-back" type="button">← Previous</button>
+              <button class="secondary" id="lab-play" type="button" aria-pressed="false">▶ Play</button>
+            </div>
+            <button class="forward" id="lab-next" type="button">Next step →</button>
           </div>
         </div>
 
-        <details class="card walkthrough" id="worked-trace" open>
-          <summary>Worked trace and expected results</summary>
+        <details class="card walkthrough" id="worked-trace">
+          <summary>Worked trace &amp; expected results (text reference)</summary>
           <div>
-            <p>In the default toy transaction, Alice starts at nonce 7. She signs the outer transaction with nonce 7 and the authorization with nonce 8. Ethereum increments the sender nonce to 8, applies her authorization, then increments it to 9. The outer call goes to Alice with <code>value = 0</code>, and her wallet code sends 1 ETH to Bob and calls <code>TKN.transfer(Bob, 10)</code>. Bob starts with zero of both assets. On success, Bob has 1 ETH and 10 TKN, and Alice has 1 ETH before fees and 30 TKN.</p>
-            <p>At exactly 40 TKN the batch succeeds and uses Alice’s whole token balance. At 41 TKN the token call fails. The wallet propagates the error so the ETH transfer rolls back too. Bob finishes with zero ETH and zero TKN. The designator and both nonce increments survive because they happened before EVM call execution. Alice still pays gas.</p>
+            <p><strong>Self-funded (default):</strong> Alice starts at nonce 7. She signs the outer tx with nonce 7 and the authorization with nonce 8. Ethereum bumps her sender nonce to 8, applies the authorization, and bumps it again to 9. Her wallet code sends Bob 1 ETH and calls <code>TKN.transfer(Bob, 10)</code>. Result: Bob gets 1 ETH + 10 TKN; Alice has 1 ETH (minus gas) and 30 TKN.</p>
+            <p><strong>41 TKN revert:</strong> At 40 TKN, the batch succeeds. At 41 TKN, the token transfer fails and the wallet reverts the whole batch—Bob finishes with 0 ETH and 0 TKN. Crucially, Alice’s <code>0xef0100…</code> delegation and both nonce increments <em>survive</em> because authorization processing happens before EVM call execution.</p>
             <ul>
-              <li><strong>Riley pays instead.</strong> Riley’s nonce goes from 12 to 13. Alice signs authorization nonce 7 because the sender increment applies to Riley. Alice’s nonce moves from 7 to 8 when her authorization applies. The wallet requires Alice’s separate payment signature. Without it, the wallet reverts before making either payment, and the pointer stays installed.</li>
-              <li><strong>Nonce or chain mismatch.</strong> The authorization is skipped. With no prior pointer and zero outer value, the call to Alice executes empty code and succeeds. Bob receives neither payment.</li>
-              <li><strong>Install only.</strong> Riley sends a zero-value call to Bob with Alice’s authorization attached. Alice gets the pointer and her nonce moves from 7 to 8. The outer call goes to Bob, so Alice’s wallet code never runs.</li>
-              <li><strong>Reuse.</strong> With the pointer already set, a regular call can invoke the same wallet code. The pointer remains in place and Alice needs no new authorization.</li>
-              <li><strong>Clear.</strong> A fresh authorization naming the zero address clears Alice’s code before the outer call. The zero-value call to Alice with empty calldata executes no code. Clearing preserves any wallet storage and does not undo earlier transfers or allowances.</li>
+              <li><strong>Riley sponsors gas:</strong> Riley’s nonce moves 12 → 13; Alice signs auth nonce 7 (moving 7 → 8). Without Alice’s separate payment signature, the wallet reverts the payment, yet the delegation pointer still installs.</li>
+              <li><strong>Nonce or chain mismatch:</strong> The tuple is silently skipped. Calling Alice with empty code succeeds with <code>0x1</code> while doing nothing.</li>
+              <li><strong>Clear:</strong> Delegating to <code>0x000…000</code> resets Alice’s code hash to empty while preserving storage and existing ERC-20 allowances.</li>
             </ul>
           </div>
         </details>
       </section>
 
-      <section class="chapter" id="security" aria-labelledby="security-title">
+      <!-- SECTION 4: INTERACTIVE WIRE FORMAT & GAS SANDBOX -->
+      <section class="chapter" id="wire-sandbox" aria-labelledby="protocol-title">
         <div class="chapter-heading">
-          <p class="kicker">Code and permissions</p>
-          <h2 id="security-title">What did Alice give permission to do?</h2>
-          <p>Alice’s authorization names a code address. It contains no recipient, payment amount, method, sponsor or expiry. Anyone holding it can include it while the nonce and chain constraints still hold. The wallet code then decides which calls to accept.</p>
+          <p class="kicker">4 · Under the hood</p>
+          <h2 id="protocol-title">Build an authorization payload &amp; inspect gas</h2>
+          <p>Three byte prefixes anchor EIP-7702: <code>0x04</code> (transaction type), <code>0x05</code> (authorization signing domain), and <code>0xef0100</code> (on-chain delegation designator). Tweak the fields below to watch the exact RLP bytes, designator, and gas math update live.</p>
         </div>
-        <div class="card state-compare">
-          <table>
-            <caption>Three signatures in the sponsored payment</caption>
-            <thead><tr><th scope="col">Who signs</th><th scope="col">What it approves</th><th scope="col">Who checks it</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Riley</th><td>Submit this transaction and pay gas.</td><td>Ethereum</td></tr>
-              <tr><th scope="row">Alice</th><td>Set my code pointer to the wallet code address.</td><td>Ethereum</td></tr>
-              <tr><th scope="row">Alice</th><td>Send Bob 1 ETH and 10 TKN before the deadline.</td><td>Alice’s wallet code</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="rule-grid">
-          <article class="card">
-            <h3>Batching</h3>
-            <p>Wallet code can execute a list of calls. It can make the list atomic by propagating every failure so the EVM undoes the entire batch. For ERC-20 transfers this includes handling a returned <code>false</code>, which is different from an EVM revert.</p>
-            <p>An approve-and-swap batch can call <code>approve(router, amount)</code> as Alice, then call the router as Alice. The router can use <code>transferFrom</code> against Alice’s allowance. The allowance is a separate permission stored in the token contract.</p>
-          </article>
-          <article class="card">
-            <h3>Gas sponsorship</h3>
-            <p>In the lab, Riley provides ETH for the network fee and Alice provides the payment assets. The wallet defines the payment signature and can bind it to exact call targets, values and calldata, plus the chain, account, deadline and a wallet-managed replay counter. That counter lives in wallet storage and is separate from the Ethereum account nonce used by the authorization.</p>
-          </article>
-          <article class="card">
-            <h3>Limited permissions</h3>
-            <p>Wallet code can permit a session key to call one app or spend up to a limit. The protocol authorizes the whole code target. Alice’s original key can still originate transactions and replace or clear the delegation, so code-level policies cannot constrain that key’s full authority.</p>
-          </article>
-          <article class="card">
-            <h3>Initialization and upgrades</h3>
-            <p>Setting the pointer runs no setup code and leaves Alice’s storage as it was. A setup call that writes an owner or signing key must verify Alice’s signature over those settings, so someone else cannot submit their own settings first. Replacement code reads the same storage slots and needs a compatible layout or a migration.</p>
-          </article>
-        </div>
-        <aside class="note" aria-label="Wallet signing guidance">
-          <h3>Read a delegation prompt as a wallet code change</h3>
-          <p>Use a code target vetted by your wallet. A bug or malicious target can let callers spend from Alice’s account or change her app permissions. If the target is a proxy, an account that forwards execution to an implementation, whoever controls its upgrades can influence the code Alice runs.</p>
-          <p>An authorization with chain ID 0 can apply on multiple supporting chains where Alice’s account nonce matches the signed nonce. Each chain can have different code at the same target address. Installing or clearing the pointer on one chain only changes state on that chain.</p>
-          <p>To remove a delegation, Alice needs a valid on-chain authorization to the zero address. Any ERC-20 allowances live in the token contract and have to be revoked separately.</p>
-        </aside>
-      </section>
 
-      <section class="chapter" id="under-the-hood" aria-labelledby="protocol-title">
-        <div class="chapter-heading">
-          <p class="kicker">Protocol reference</p>
-          <h2 id="protocol-title">Read the wire format</h2>
-          <p>There are three prefixes to recognize. <code>0x04</code> identifies the transaction type, <code>0x05</code> separates the authorization signing message from other message types, and <code>0xef0100</code> marks the code pointer stored on-chain.</p>
+        <div class="sandbox-grid">
+          <div class="sandbox-panel">
+            <div class="control-group">
+              <label>Chain ID</label>
+              <div class="seg-row" role="group" aria-label="Chain ID presets">
+                <button class="seg-btn" type="button" data-wire-chain="1" aria-pressed="true">1 (Mainnet)</button>
+                <button class="seg-btn" type="button" data-wire-chain="10" aria-pressed="false">10 (OP)</button>
+                <button class="seg-btn" type="button" data-wire-chain="8453" aria-pressed="false">8453 (Base)</button>
+                <button class="seg-btn warn" type="button" data-wire-chain="0" aria-pressed="false">0 (All chains!)</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label>Delegation target address</label>
+              <div class="seg-row" role="group" aria-label="Target address presets">
+                <button class="seg-btn" type="button" data-wire-target="wallet" aria-pressed="true">Vetted wallet (0xbbbb…)</button>
+                <button class="seg-btn" type="button" data-wire-target="zero" aria-pressed="false">Zero address (Revoke)</button>
+                <button class="seg-btn warn" type="button" data-wire-target="sweeper" aria-pressed="false">Untrusted (0xdead…)</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label for="wire-nonce">Authority nonce (0 – 255)</label>
+              <div class="nonce-row">
+                <input id="wire-nonce" type="range" min="0" max="255" value="8">
+                <output id="wire-nonce-out" for="wire-nonce">8 (0x08)</output>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label>Authority account state (for gas refund)</label>
+              <div class="seg-row" role="group" aria-label="Authority account state">
+                <button class="seg-btn" type="button" data-wire-empty="false" aria-pressed="true">Existing EOA (non-empty)</button>
+                <button class="seg-btn" type="button" data-wire-empty="true" aria-pressed="false">Brand-new empty account</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sandbox-panel">
+            <h3 style="margin-bottom:.5rem;">Preimage hashed by <code>Keccak256</code></h3>
+            <div class="byte-strip" id="wire-bytes" aria-live="polite"></div>
+
+            <h3 style="margin-bottom:.4rem;">Resulting on-chain account code (<code>eth_getCode</code>)</h3>
+            <pre style="margin-bottom:.7rem;"><code id="wire-designator"></code></pre>
+
+            <div class="gas-bars">
+              <div class="gas-card">
+                <small>Upfront auth gas</small>
+                <strong id="gas-upfront">25,000</strong>
+              </div>
+              <div class="gas-card">
+                <small>Refund counter</small>
+                <strong id="gas-refund">-12,500</strong>
+              </div>
+              <div class="gas-card net">
+                <small>Net auth cost (+21k base)</small>
+                <strong id="gas-net">12,500</strong>
+              </div>
+            </div>
+
+            <div class="callout-inline" id="wire-callout"></div>
+          </div>
         </div>
 
         <details class="card protocol">
-          <summary>Transaction fields and what Alice signs</summary>
+          <summary>Full Type-4 envelope structure &amp; validation order</summary>
           <div>
-            <p><strong>RLP</strong> (Recursive Length Prefix) is Ethereum’s encoding for byte strings and lists. The signed envelope is the type byte followed by an RLP list. The outer signature hashes the type byte and the RLP list of the first ten fields, through <code>authorization_list</code>.</p>
             <pre><code>0x04 || RLP([
   chain_id, nonce, max_priority_fee_per_gas, max_fee_per_gas,
   gas_limit, destination, value, data, access_list, authorization_list,
   signature_y_parity, signature_r, signature_s
 ])
-
-authorization_list = [[chain_id, address, nonce, y_parity, r, s], …]
-authorization_digest = Keccak256(0x05 || RLP([chain_id, address, nonce]))</code></pre>
-            <p><code>||</code> joins bytes. <code>Keccak256</code> hashes bytes to a 32-byte digest. <code>y_parity</code>, <code>r</code> and <code>s</code> are the secp256k1 signature fields used to recover the signing address. In the authorization, <code>address</code> names the code target. The recovered signer is the authority whose code changes. In the outer envelope, <code>destination</code> is the address receiving the first call. These addresses can all differ.</p>
-            <p>In the self-funded lab, Alice signs for chain 1, the 20-byte target made of <code>bb</code> bytes, and nonce 8. The bytes hashed for her authorization are shown below. The <code>d7</code> byte marks an RLP list with 23 bytes of content, and <code>94</code> marks the 20-byte address.</p>
-            <pre><code>05 | d7 | 01 | 94 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | 08</code></pre>
-            <p>Type 4 requires a destination and at least one authorization. The access list predeclares accounts or storage keys the transaction expects to read. Paying the fee and having a valid envelope are separate from having every authorization pass.</p>
-          </div>
-        </details>
-
-        <details class="card protocol">
-          <summary>Validation order, skipped tuples and gas</summary>
-          <div>
+authorization_tuple = [chain_id, address, nonce, y_parity, r, s]</code></pre>
             <ol>
-              <li>Validate the transaction envelope, including the sender signature, chain, nonce, ability to pay and field widths. An invalid envelope cannot be included. For a valid transaction, increment the sender’s nonce before processing the authorization list.</li>
-              <li>In list order, check each tuple’s chain ID (current chain or 0) and nonce bound (strictly below <code>2⁶⁴ − 1</code>). Recover its authority with a valid low-<code>s</code> signature and mark that address accessed.</li>
-              <li>Check that the authority’s current code is empty or already a designator, and that the authorization nonce equals the authority’s current nonce. A failing check skips the tuple and processing continues.</li>
-              <li>Write the designator, or clear the code for a zero target. Increment the authority’s nonce. If Riley includes two valid authorizations from Alice at nonces 7 and 8, both apply in that order. Alice finishes authorization processing at nonce 9 with the second target installed.</li>
-              <li>Execute the outer call. A successful receipt reports successful execution. To verify that a delegation actually changed, inspect the account code at the relevant state.</li>
+              <li>Validate outer envelope (non-null destination, non-empty <code>authorization_list</code>, sender signature &amp; balance). Increment outer sender’s nonce first.</li>
+              <li>For each tuple: verify <code>chain_id == 0</code> or current chain, verify <code>nonce &lt; 2⁶⁴ − 1</code>, recover authority with low-<code>s</code> (<code>s ≤ secp256k1n/2</code> per EIP-2), and warm the authority address (EIP-2929).</li>
+              <li>Verify authority’s code is empty or already a <code>0xef0100</code> designator, and <code>authority.nonce == tuple.nonce</code>. Any failure skips the tuple without reverting the tx.</li>
+              <li>Add <code>PER_EMPTY_ACCOUNT_COST − PER_AUTH_BASE_COST</code> (<code>25,000 − 12,500 = 12,500</code>) to the refund counter if authority is non-empty. Write <code>0xef0100 || address</code> (or clear code hash to <code>0xc5d246…85a470</code> if zero address) and increment authority’s nonce.</li>
+              <li>Execute the outer call. Cold access to the delegated target contract adds <code>2,600</code> gas.</li>
             </ol>
-            <p>Under the Pectra rules, every list entry adds 25,000 intrinsic gas, the gas charged before running code, including skipped entries. An applied authorization for a nonempty authority adds 12,500 gas to the refund counter. Other transaction and execution charges and the refund cap still apply. Looking up delegated code inside execution can also add a gas charge, depending on whether the target has already been accessed in the transaction.</p>
           </div>
         </details>
 
         <details class="card protocol">
-          <summary>Direct calls, code inspection and edge cases</summary>
+          <summary>Opcode behavior, single-hop rule &amp; debugging receipts</summary>
           <div>
             <ul>
-              <li>A direct transaction or <code>CALL</code> to delegated Alice executes in Alice’s context. A call made with <code>DELEGATECALL</code> keeps that opcode’s caller context rules while resolving the target code.</li>
-              <li><code>eth_getCode</code> and the EVM’s <code>EXTCODE*</code> instructions inspect the account’s stored designator. <code>EXTCODESIZE</code> on Alice returns 23. Inside her delegated execution, <code>CODESIZE</code> measures the wallet code currently running.</li>
-              <li>The protocol follows only one delegation hop. A valid authorization can name an address with no deployed code, and a delegation target that is a precompile is treated as having empty code for execution.</li>
-              <li>Existing delegation works on later calls without a type-4 envelope. Incoming ETH to a delegated account can now run wallet code and can revert if that code rejects the call. An account with a designator can still sign and send ordinary transactions.</li>
-              <li><code>tx.origin</code> is the signer of the outer transaction. In Alice’s self-funded batch, TKN sees both <code>tx.origin</code> and <code>msg.sender</code> as Alice. An app cannot use that equality to infer that it was the transaction’s first call.</li>
+              <li><strong>No chaining:</strong> Ethereum follows only one delegation hop. Delegating to another delegated EOA or a precompile executes empty code.</li>
+              <li><strong>Code inspection:</strong> <code>eth_getCode</code> and <code>EXTCODESIZE</code> see the 23-byte designator (<code>0xef</code> is banned for normal contracts by EIP-3541). Inside delegated execution, <code>CODESIZE</code> returns the target contract’s size.</li>
+              <li><strong>Incoming ETH:</strong> Sending ETH to a delegated EOA now invokes its delegate’s <code>receive()</code> / <code>fallback()</code> and can revert if unhandled.</li>
+              <li><strong>Debugging tip:</strong> A <code>0x1</code> success receipt never guarantees a tuple applied. Inspect <code>eth_getCode</code> before/after or a state diff, and verify token <code>Transfer</code> logs separately.</li>
             </ul>
           </div>
         </details>
-
-        <details class="card protocol">
-          <summary>Check a transaction you are investigating</summary>
-          <div>
-            <ol>
-              <li><strong>Start with the envelope.</strong> For a type-4 transaction, read <code>from</code>, <code>to</code> and the authorization list. <code>from</code> is the fee payer. <code>to</code> receives the first call. Each authorization’s <code>address</code> field is the code target, and its signature identifies the account whose code may change.</li>
-              <li><strong>Check the account code.</strong> For Alice, <code>eth_getCode</code> returns either empty code or a 23-byte designator in the lab. Compare her code immediately before and after the transaction to see the change. A block-level lookup reflects the end of the block. If Alice’s pointer changes twice in that block, use a transaction trace or state diff for the individual transaction.</li>
-              <li><strong>Check the payment separately.</strong> A successful receipt alone cannot tell you whether a tuple applied or whether an intended payment happened. Look at the calls and state changes. For this example, check Bob’s ETH movement and the token contract’s <code>Transfer</code> event or balances.</li>
-            </ol>
-          </div>
-        </details>
-
-        <details class="card protocol">
-          <summary>Where ERC-4337 and ERC-5792 fit</summary>
-          <div>
-            <p><strong>EIP-7702</strong> tells Ethereum how to set an EOA’s pointer and resolve its code. <strong>ERC-4337</strong> defines a system where accounts can validate a <code>UserOperation</code>, a bundler submits operations to an EntryPoint contract, and a paymaster can sponsor fees. With 7702-compatible code, a bundler can include Alice’s setup authorization in its outer transaction. An already-delegated account can use compatible wallet code in later operations.</p>
-            <p><strong>ERC-5792</strong> gives apps a way to request calls using <code>wallet_sendCalls</code> and discover wallet capabilities. For Alice’s payment, the app can request that both calls succeed together. The wallet chooses how to provide that capability, including whether to use 7702.</p>
-          </div>
-        </details>
       </section>
 
-      <section class="chapter" id="practice" aria-labelledby="practice-title">
+      <!-- SECTION 5: SECURITY PITFALLS & REAL-WORLD BRIDGE -->
+      <section class="chapter" id="security" aria-labelledby="security-title">
         <div class="chapter-heading">
-          <p class="kicker">Check your understanding</p>
-          <h2 id="practice-title">Predict the next state</h2>
-        </div>
-        <div class="practice-grid">
-          <details class="card">
-            <summary>Alice’s nonce is 30. Which nonce does she authorize with?</summary>
-            <p>If Alice sends the outer transaction herself, the outer nonce is 30 and the authorization nonce is 31. Both increments leave her at 32. If Riley sends it, Alice authorizes nonce 30 and moves to 31 when it is applied. Riley uses and increments Riley’s own counter.</p>
-          </details>
-          <details class="card">
-            <summary>The receipt says success. Did the token payment happen?</summary>
-            <p>Check whether Bob’s token balance changed. A skipped authorization on an account with empty code can leave a successful call that did nothing.</p>
-          </details>
-          <details class="card">
-            <summary>If Riley pays gas, whose TKN are spent?</summary>
-            <p>Alice’s. Riley is the immediate caller of Alice in the sponsored example. The wallet code runs as Alice, and its outbound call makes Alice the immediate caller of the token contract.</p>
-          </details>
-          <details class="card">
-            <summary>A clear authorization lands after a failed batch. What can it undo?</summary>
-            <p>It clears the stored pointer. The failed batch already rolled back its own call effects. Clearing itself preserves prior successful payments, outstanding token approvals and existing wallet storage.</p>
-          </details>
-          <details class="card">
-            <summary>Riley submits a stale authorization to replace Alice’s code. What runs when he calls her?</summary>
-            <p>Alice’s existing delegation still supplies her code. A skipped authorization leaves the pointer as it was. Her old wallet code decides how to handle Riley’s call.</p>
-          </details>
-          <details class="card">
-            <summary>Alice signs a delegation for both chains using chain ID 0. She clears it on chain 1. What happens on chain 10?</summary>
-            <p>Chain 10 keeps its own state. If the pointer was installed there, clearing it on chain 1 leaves it installed there. If the authorization is still valid on chain 10, someone could still submit it there.</p>
-          </details>
+          <p class="kicker">5 · Pitfalls &amp; production reality</p>
+          <h2 id="security-title">What can go wrong—and how production wallets defend</h2>
+          <p>Alice’s authorization only names a <em>code address</em>—no amount, recipient, or expiry. After Pectra went live on May 7, 2025, real-world telemetry quickly exposed how easy it is to misuse delegation. Trigger three realistic failure modes below and toggle the production fix for each.</p>
         </div>
 
-        <article class="card fixture">
-          <h3>Compare with a public execution test</h3>
-          <p>Ethereum’s <code>test_self_sponsored_set_code</code> starts the sender at nonce 0, includes an authorization at nonce 1, and calls the sender’s own address. The delegated program writes the caller, origin and call value to storage, then either succeeds or fails.</p>
+        <div class="pitfall-shell card" id="pitfall-sim">
+          <div class="tab-row" role="tablist" aria-label="Security pitfall scenarios">
+            <button class="tab-btn" type="button" role="tab" data-pitfall="storage" aria-selected="true">1. Storage collision</button>
+            <button class="tab-btn" type="button" role="tab" data-pitfall="frontrun" aria-selected="false">2. Init front-running</button>
+            <button class="tab-btn" type="button" data-pitfall="sweeper" aria-selected="false">3. Sweeper phishing &amp; tx.origin</button>
+          </div>
+
+          <div class="mode-toggle-row">
+            <span id="pitfall-mode-desc">Viewing naive implementation (vulnerable)</span>
+            <div class="mode-pills" role="group" aria-label="Implementation mode">
+              <button class="secondary" type="button" id="mode-vuln" aria-pressed="true">⚠ Vulnerable</button>
+              <button class="secondary" type="button" id="mode-safe" aria-pressed="false">✓ Production fix</button>
+            </div>
+          </div>
+
+          <div class="pitfall-grid">
+            <div class="lab-explain">
+              <p class="kicker" id="pitfall-kicker"></p>
+              <h3 id="pitfall-title" style="margin-bottom:.45rem;"></h3>
+              <p id="pitfall-body" style="color:var(--muted);"></p>
+              <p id="pitfall-takeaway" style="margin-top:.7rem;font-size:.88rem;"></p>
+            </div>
+            <div class="slot-list" id="pitfall-slots" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="card table-wrap">
           <table>
-            <caption>Expected post-state in the public fixture</caption>
-            <thead><tr><th scope="col">State</th><th scope="col">Success</th><th scope="col">Revert</th></tr></thead>
+            <caption>Toy vs. real-world bridge: where Alice’s lesson simplifies production systems</caption>
+            <thead>
+              <tr>
+                <th scope="col">Concept</th>
+                <th scope="col">In our toy example</th>
+                <th scope="col">In real-world production (2025–2026)</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr><th scope="row">Sender’s nonce</th><td>2</td><td>2</td></tr>
-              <tr><th scope="row">Sender’s code</th><td>Designator</td><td>Designator</td></tr>
-              <tr><th scope="row">Sender’s storage</th><td>Writes recorded</td><td>Writes rolled back</td></tr>
-              <tr><th scope="row">Target’s storage</th><td>Empty</td><td>Empty</td></tr>
+              <tr>
+                <th scope="row">Batch interface</th>
+                <td>Custom <code>executeBatch()</code></td>
+                <td>Standardized via <strong>ERC-7821</strong> (minimal batch executor) and requested by dApps via <strong>ERC-5792</strong> (<code>wallet_sendCalls</code>).</td>
+              </tr>
+              <tr>
+                <th scope="row">Gas sponsorship</th>
+                <td>Riley submits a direct Type-4 tx</td>
+                <td><strong>ERC-4337</strong> Bundlers &amp; Paymasters (e.g., Circle Paymaster letting users pay gas in USDC) route <code>UserOperation</code>s through EntryPoint.</td>
+              </tr>
+              <tr>
+                <th scope="row">Delegate whitelisting</th>
+                <td>Alice signs any target address</td>
+                <td>Major wallets (MetaMask Smart Accounts Kit, Ambire, Trust, Rabby) whitelist audited delegate contracts to block sweeper phishing.</td>
+              </tr>
+              <tr>
+                <th scope="row">Storage safety</th>
+                <td>Simple slots in one contract</td>
+                <td>Delegates follow <strong>ERC-7201</strong> namespaced storage (OpenZeppelin Contracts 5.x) so switching delegates doesn’t corrupt state.</td>
+              </tr>
+              <tr>
+                <th scope="row">Key supremacy</th>
+                <td>Alice’s key signs everything</td>
+                <td>Because the EOA private key can always overwrite delegation, EIP-7702 alone cannot enforce a true multisig—use a native smart contract wallet (e.g. Safe) when key-level policy is mandatory.</td>
+              </tr>
             </tbody>
           </table>
-          <p>The target supplies the code, yet the sender’s storage records the successful writes. On failure the writes roll back and the delegation remains, just as it does when Alice’s wallet rejects a payment.</p>
-          <p><a href="https://github.com/ethereum/execution-spec-tests/blob/main/tests/prague/eip7702_set_code_tx/test_set_code_txs.py#L64-L130">Inspect the Ethereum execution test</a></p>
+        </div>
+
+        <aside class="note" aria-label="Post-Pectra security context">
+          <h3>Real-world lessons from Pectra’s first year</h3>
+          <p>Within four weeks of mainnet activation, Wintermute reported that over 97% of early EIP-7702 delegations pointed to copy-pasted sweeper contracts, and subsequent phishing campaigns drained over $1.54M in a single batch-phishing incident. None of these were bugs in EIP-7702 itself: they happened because a single signature upgrades an EOA into executable code that an attacker can invoke directly without a second signature. Always verify the delegate contract, avoid <code>chain_id = 0</code> unless cross-chain replay is intentional, and remember that clearing delegation to <code>0x000…000</code> does <em>not</em> revoke existing ERC-20 allowances.</p>
+        </aside>
+      </section>
+
+      <!-- SECTION 6: INTERACTIVE PRACTICE & FIXTURE -->
+      <section class="chapter" id="practice" aria-labelledby="practice-title">
+        <div class="chapter-heading">
+          <p class="kicker">6 · Quick intuition checks</p>
+          <h2 id="practice-title">Predict the next state</h2>
+          <p>Test your mental model before peeking at the explanation. Each question targets a subtle edge case that trips up developers implementing EIP-7702.</p>
+        </div>
+
+        <div class="quiz-header">
+          <span class="quiz-score" id="quiz-score">Score: 0 / 6 answered</span>
+          <button class="secondary" id="quiz-reset" type="button">↺ Reset checks</button>
+        </div>
+
+        <div class="quiz-grid" id="quiz-grid"></div>
+
+        <article class="card fixture">
+          <h3>Verify against Ethereum’s public execution test</h3>
+          <p>Ethereum’s official <code>test_self_sponsored_set_code</code> starts the sender at nonce 0, attaches an authorization at nonce 1, and calls the sender’s own address. The delegated code writes caller, origin, and value to storage, then either succeeds or reverts.</p>
+          <div class="table-wrap" style="margin-bottom:.75rem;">
+            <table>
+              <caption>Expected post-state in <code>test_self_sponsored_set_code</code></caption>
+              <thead><tr><th scope="col">State</th><th scope="col">On success</th><th scope="col">On revert</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Sender’s nonce</th><td>2</td><td>2</td></tr>
+                <tr><th scope="row">Sender’s code</th><td>23-byte designator</td><td>23-byte designator</td></tr>
+                <tr><th scope="row">Sender’s storage</th><td>Writes persisted</td><td>Writes rolled back</td></tr>
+                <tr><th scope="row">Target contract’s storage</th><td>Empty</td><td>Empty</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Notice the core invariant: the target supplies bytecode, Alice’s account owns storage, and a call revert undoes storage writes while leaving the delegation designator and nonce increments intact. <a href="https://github.com/ethereum/execution-spec-tests/blob/main/tests/prague/eip7702_set_code_tx/test_set_code_txs.py#L64-L130" target="_blank" rel="noopener">Inspect the Ethereum execution test ↗</a></p>
         </article>
       </section>
 
+      <!-- SOURCES -->
       <section class="chapter references" id="sources" aria-labelledby="sources-title">
-        <h2 id="sources-title">Sources</h2>
+        <h2 id="sources-title">Primary sources &amp; further reading</h2>
         <ul>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-7702">EIP-7702 specification</a></li>
-          <li><a href="https://ethereum.org/roadmap/pectra/">Ethereum mainnet’s Pectra upgrade</a></li>
-          <li><a href="https://ethereum.org/roadmap/pectra/7702/">Ethereum.org’s EIP-7702 wallet guidance</a></li>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-20">ERC-20 token standard</a></li>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-4337">ERC-4337 account abstraction</a></li>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-5792">ERC-5792 wallet call API</a></li>
+          <li><a href="https://eips.ethereum.org/EIPS/eip-7702" target="_blank" rel="noopener">EIP-7702: Set EOA account code (specification)</a></li>
+          <li><a href="https://blog.ethereum.org/2025/04/23/pectra-mainnet" target="_blank" rel="noopener">Ethereum Foundation: Pectra Mainnet Announcement</a></li>
+          <li><a href="https://ethereum.org/roadmap/pectra/7702/" target="_blank" rel="noopener">ethereum.org: Pectra EIP-7702 wallet guidelines</a></li>
+          <li><a href="https://docs.openzeppelin.com/contracts/5.x/eoa-delegation" target="_blank" rel="noopener">OpenZeppelin Contracts 5.x: EOA Delegation &amp; ERC-7201</a></li>
+          <li><a href="https://eips.ethereum.org/EIPS/eip-4337" target="_blank" rel="noopener">ERC-4337: Account Abstraction via EntryPoint</a></li>
+          <li><a href="https://eips.ethereum.org/EIPS/eip-7821" target="_blank" rel="noopener">ERC-7821: Minimal Batch Executor Interface</a></li>
+          <li><a href="https://eips.ethereum.org/EIPS/eip-5792" target="_blank" rel="noopener">ERC-5792: Wallet Call API (wallet_sendCalls)</a></li>
+          <li><a href="https://www.zealynx.io/research/smart-contracts/eip-7702-wallet-security" target="_blank" rel="noopener">Zealynx: EIP-7702 Wallet Security &amp; Post-Pectra Risks</a></li>
         </ul>
       </section>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap"><a href="../">← Ethereum lessons</a><a href="../../">All lessons</a></div></footer>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="../">← Ethereum lessons</a>
+      <a href="../../">All lessons</a>
+    </div>
+  </footer>
+
   <script>
 "use strict";
 
+/* ---------- 1. THEME TOGGLE & READING PROGRESS ---------- */
+const themeToggle = document.getElementById("theme-toggle");
+const rootEl = document.documentElement;
+
+function applyTheme(theme) {
+  rootEl.setAttribute("data-theme", theme);
+  themeToggle.textContent = theme === "dark" ? "☀ Light" : "☾ Dark";
+  try { localStorage.setItem("eip7702-theme", theme); } catch (_) {}
+}
+
+let savedTheme = "dark";
+try {
+  const stored = localStorage.getItem("eip7702-theme");
+  if (stored === "light" || stored === "dark") savedTheme = stored;
+} catch (_) {}
+applyTheme(savedTheme);
+
+themeToggle.addEventListener("click", () => {
+  applyTheme(rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark");
+});
+
+const progressFill = document.getElementById("progress-fill");
+const navLinks = Array.from(document.querySelectorAll(".contents a"));
+const sections = navLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+
+function updateScrollUI() {
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+  const pct = maxScroll > 0 ? Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100)) : 0;
+  progressFill.style.width = pct.toFixed(1) + "%";
+
+  let activeId = sections[0] ? sections[0].id : "";
+  for (const sec of sections) {
+    if (sec.getBoundingClientRect().top <= 120) activeId = sec.id;
+  }
+  for (const link of navLinks) {
+    link.classList.toggle("active", link.getAttribute("href") === "#" + activeId);
+  }
+}
+window.addEventListener("scroll", updateScrollUI, { passive: true });
+updateScrollUI();
+
+/* ---------- 2. TRANSACTION LAB ---------- */
 const lab = document.getElementById("transaction-lab");
-const scenarioInput = document.getElementById("scenario");
+const presetButtons = Array.from(document.querySelectorAll("#preset-bar [data-scenario]"));
 const stepButtons = Array.from(lab.querySelectorAll("[data-step]"));
 const backButton = document.getElementById("lab-back");
 const nextButton = document.getElementById("lab-next");
+const playButton = document.getElementById("lab-play");
 const resetButton = document.getElementById("lab-reset");
 const amountControls = document.getElementById("amount-controls");
 const amountInput = document.getElementById("token-amount");
 const amountValue = document.getElementById("amount-value");
-const amountPresets = amountControls.querySelectorAll("[data-amount]");
+const amountPresets = Array.from(amountControls.querySelectorAll("[data-amount]"));
 const permissionControls = document.getElementById("permission-controls");
 const paymentSigned = document.getElementById("payment-signed");
 
@@ -857,23 +1580,32 @@ const zeroAddress = "0x0000000000000000000000000000000000000000";
 const designator = "0xef0100" + target.slice(2);
 
 const scenarios = {
-  self: "Alice signs both the transaction and the delegation authorization, then calls her own account.",
-  sponsored: "Alice authorizes a code target and separately signs the payment instructions. Riley signs the outer transaction.",
-  revert: "Alice pays gas and the wallet requires both payments to succeed. Change how many tokens she tries to send.",
-  nonce: "Alice looks up nonce 7 and signs both the outer transaction and the authorization with that number.",
-  chain: "Alice signs an authorization for chain 10. Riley submits the otherwise valid outer transaction on chain 1.",
-  install: "Riley attaches Alice’s authorization to a zero-value transaction to Bob, an account with empty code.",
-  reuse: "Alice starts with a pointer already installed and uses a regular type-2 transaction to pay Bob.",
-  clear: "Alice starts with a pointer already installed and signs a new authorization that Riley submits.",
+  self: "Alice signs both the outer Type-4 transaction (nonce 7) and the inner authorization (nonce 8), then calls her own account.",
+  sponsored: "Alice signs an authorization (nonce 7) and a separate payment intent. Riley pays gas as the outer sender (nonce 12).",
+  revert: "Alice pays gas and tries to send more tokens than her 40 TKN balance. Watch the batch roll back while her delegation survives.",
+  nonce: "Alice signs both the outer transaction and the authorization with nonce 7—causing a nonce mismatch after her sender nonce increments.",
+  chain: "Alice signs an authorization for chain 10 (OP), but Riley submits the outer transaction on chain 1 (Mainnet).",
+  install: "Riley attaches Alice’s authorization to a zero-value call to Bob. Alice’s pointer installs without ever calling her wallet code.",
+  reuse: "Alice already has a pointer installed and sends a normal Type-2 transaction—no authorization list required.",
+  clear: "Alice already has a pointer installed and signs an authorization pointing to 0x000…000 to clear her account code.",
 };
 
 const initialBalances = { aliceEth: 2, aliceTkn: 40, bobEth: 0, bobTkn: 0 };
+const ethPayment = { ...initialBalances, aliceEth: 1, bobEth: 1 };
 
-const ethPayment = {
-  ...initialBalances,
-  aliceEth: initialBalances.aliceEth - 1,
-  bobEth: initialBalances.bobEth + 1,
-};
+let currentScenario = "self";
+let step = 0;
+let trace = [];
+let playTimer = null;
+
+function stopPlayback() {
+  if (playTimer !== null) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  playButton.setAttribute("aria-pressed", "false");
+  playButton.textContent = "▶ Play";
+}
 
 function makeTrace(scenario, tokenAmount, hasPaymentSignature) {
   const sponsored = ["sponsored", "chain", "install", "clear"].includes(scenario);
@@ -900,7 +1632,7 @@ function makeTrace(scenario, tokenAmount, hasPaymentSignature) {
   const denied = scenario === "sponsored" && !hasPaymentSignature;
   const tokenFailure = runsWallet && amount > initialBalances.aliceTkn;
   const reverts = denied || tokenFailure;
-  const call = clear || installOnly ? "Empty" : "executeBatch(send 1 ETH, transfer " + amount + " TKN)";
+  const call = clear || installOnly ? "Empty" : "executeBatch(1 ETH, " + amount + " TKN)";
   const status = reverts ? "Failure (0x0)" : "Success (0x1)";
   const fundedPayment = {
     ...ethPayment,
@@ -909,238 +1641,726 @@ function makeTrace(scenario, tokenAmount, hasPaymentSignature) {
   };
 
   let authTitle = "Write Alice’s code pointer";
-  let authText = "The chain and nonce match, and Alice has eligible account code. Ethereum writes the designator to Alice and increments her nonce.";
+  let authText = "Chain and nonce match, and Alice’s code is eligible. Ethereum writes 0xef0100 || 0xbbbb… to Alice and bumps her nonce.";
   if (reuse) {
-    authTitle = "Reuse the stored pointer";
-    authText = "There is no authorization list in this type-2 transaction. Alice’s existing code pointer is available to the outer call.";
+    authTitle = "Reuse stored pointer";
+    authText = "No authorization list is present in this Type-2 transaction. Alice’s existing designator handles the call.";
   } else if (invalidNonce) {
-    authTitle = "Skip the nonce mismatch";
-    authText = "Alice signed nonce " + authNonce + ", but her nonce is now " + postSenderAlice + ". Ethereum skips the tuple and continues to the call.";
+    authTitle = "Skip nonce mismatch";
+    authText = "Alice signed nonce " + authNonce + ", but her nonce already advanced to " + postSenderAlice + ". Ethereum skips the tuple and continues.";
   } else if (wrongChain) {
-    authTitle = "Skip the chain mismatch";
-    authText = "The authorization names chain 10. The outer transaction runs on chain 1, so Ethereum skips the tuple and continues to the call.";
+    authTitle = "Skip chain mismatch";
+    authText = "The authorization targets chain 10, while the transaction runs on chain 1. Ethereum skips the tuple without reverting.";
   } else if (clear) {
     authTitle = "Clear Alice’s code";
-    authText = "The chain and nonce match. The zero target clears Alice’s code and increments her nonce. Any existing account storage remains.";
+    authText = "The zero address resets Alice’s code hash to empty and bumps her nonce. Account storage remains untouched.";
   }
 
   let callTitle = "Two payments from Alice";
   let callText = sponsored
-    ? "Riley calls Alice. The wallet verifies Alice’s separate payment signature, then makes both calls from Alice’s account."
-    : "Alice calls herself. Her wallet code sends Bob 1 ETH, then calls TKN.transfer(Bob, " + amount + "). The token contract debits Alice because its immediate caller is Alice.";
+    ? "Riley calls Alice. Her wallet code verifies Alice’s separate payment signature, then executes both outbound calls as Alice."
+    : "Alice calls herself. Her delegated code sends Bob 1 ETH, then calls TKN.transfer(Bob, " + amount + ") with msg.sender = Alice.";
   let resultTitle = "Both payments settle";
-  let resultText = "Bob has 1 ETH and " + amount + " TKN. The code pointer stays on Alice for later calls, and " + sender + " pays the network fee in ETH.";
+  let resultText = "Bob finishes with 1 ETH and " + amount + " TKN. Alice’s pointer remains installed for future calls, and " + sender + " pays gas.";
   let callOne = "Alice → Bob · 1 ETH";
-  let callTwo = "Alice → TKN contract · transfer(Bob, " + amount + ")";
+  let callTwo = "Alice → TKN · transfer(Bob, " + amount + ")";
   let callBalances = fundedPayment;
   let paymentEffects = "Committed";
+
   if (denied) {
-    callTitle = "Wallet rejects the payment";
-    callText = "Riley calls Alice and the wallet code runs. It requires Alice’s separate signature over the payments. With that signature missing, it reverts before making any outgoing call.";
+    callTitle = "Wallet rejects unsigned payment";
+    callText = "Riley calls Alice and her delegated code runs, but rejects the call because Alice’s payment signature is missing.";
     callOne = "Not reached";
     callTwo = "Not reached";
     callBalances = initialBalances;
-    paymentEffects = "Rejected before sending";
+    paymentEffects = "Rejected (reverted)";
     resultTitle = "Pointer installed, payment rejected";
-    resultText = "Bob receives neither asset. Riley pays gas and both accounts keep their updated nonces. Alice’s code pointer was installed before the wallet checked the payment.";
+    resultText = "Bob receives nothing. Riley pays gas, both nonces advance, and Alice’s code pointer stays installed.";
   } else if (tokenFailure) {
-    callTitle = "The second call fails";
-    callText = "Alice’s code sends 1 ETH first. The token transfer then fails for insufficient tokens, and the wallet propagates the error. The ETH movement shown here is provisional.";
-    callTwo = "Alice → TKN contract · " + amount + " requested, 40 available";
+    callTitle = "Second call reverts (insufficient TKN)";
+    callText = "Call 1 provisionally moves 1 ETH, then Call 2 fails (" + amount + " requested > 40 TKN). The wallet propagates the revert so Call 1 rolls back too.";
+    callTwo = "REVERT · " + amount + " requested > 40 TKN";
     callBalances = ethPayment;
     paymentEffects = "Rolled back";
     resultTitle = "Delegation survives the revert";
-    resultText = "Bob receives neither asset. Alice’s delegation and both nonce increments survive because they happened before the calls. Alice still pays gas.";
+    resultText = "Both payments roll back, so Bob gets 0 ETH and 0 TKN. Alice’s delegation and both nonce increments persist because they ran before execution.";
   } else if (installOnly) {
-    callTitle = "The outer call goes to Bob";
-    callText = "Bob has empty code and the call sends zero ETH. Alice’s code pointer has already changed, but this transaction never calls her.";
-    callOne = "No outgoing calls";
+    callTitle = "Outer call goes to Bob";
+    callText = "Bob has empty code and receives 0 ETH. Alice’s pointer is already installed, even though her wallet code never executed.";
+    callOne = "No ETH transfer";
     callTwo = "No token call";
     callBalances = initialBalances;
-    paymentEffects = "No payments executed";
-    resultTitle = "Pointer installed without running wallet code";
-    resultText = "The wallet code is available for a later call. Bob receives neither asset. Riley pays gas.";
+    paymentEffects = "None (install only)";
+    resultTitle = "Pointer installed without calling Alice";
+    resultText = "Alice’s EOA is now delegated for future transactions. Bob receives nothing and Riley pays gas.";
   } else if (!runsWallet) {
-    callTitle = "Alice has no code to run";
+    callTitle = "Alice has empty code";
     callText = clear
-      ? "The call has zero value and empty calldata. With the designator cleared, calling Alice executes no wallet code."
-      : "The outer call carries batch calldata, but Alice’s account has empty code. The zero-value call runs no instructions and transfers neither asset.";
-    callOne = "No ETH payment";
+      ? "With the designator cleared, calling Alice with 0 ETH and empty calldata executes no code."
+      : "The authorization was skipped, so Alice still has empty code. Calling her with 0 ETH succeeds silently without moving funds.";
+    callOne = "No ETH transfer";
     callTwo = "No token call";
     callBalances = initialBalances;
-    paymentEffects = "No payments executed";
-    resultTitle = clear ? "Delegation cleared" : "Receipt success without payment";
+    paymentEffects = "None";
+    resultTitle = clear ? "Delegation cleared" : "Receipt 0x1 without payment";
     resultText = clear
-      ? "The designator is gone and the nonce change persists. Previously stored state, balances before gas, and existing token allowances are preserved."
-      : "The outer call succeeded while executing no instructions. Bob receives neither asset, the sender nonce advances, and " + sender + " pays gas.";
+      ? "Alice’s code is empty again. Storage, remaining balances, and any ERC-20 allowances are preserved."
+      : "A deceptive success! Receipt is 0x1, yet Bob received nothing because Alice had no code to execute.";
   }
 
-  const authorization = reuse ? "None" : "Chain " + chain + " · Alice’s nonce " + authNonce;
   return [
     {
-      title: "Read the signed envelope",
-      text: "The sender’s signature covers the transaction. " + (reuse
-        ? "Alice already has a code pointer, so she only signs the outer transaction."
-        : "Alice’s authorization signature covers the chain, the code target and her authorization nonce."),
+      title: "Inspect the signed envelope",
+      text: reuse
+        ? "Alice already has a pointer installed, so she signs a standard Type-2 transaction."
+        : "The outer sender signs the transaction envelope; Alice signs the inner 0x05 authorization tuple.",
       fields: [
-        ["Transaction type", reuse ? "0x02 (regular)" : "0x04 (set code)"],
+        ["Transaction type", reuse ? "0x02 (EIP-1559)" : "0x04 (Set Code)"],
         ["Sender → destination", sender + " → " + destination],
         ["Outer chain / nonce", "1 / " + senderNonce],
-        ["Outer value", "0 ETH"],
         ["Outer calldata", call],
-        ["Authorization", authorization],
-        ...(scenario === "sponsored" ? [["Wallet payment signature", hasPaymentSignature ? "Included in calldata" : "Missing"]] : []),
+        ["Authorization", reuse ? "None" : "Chain " + chain + " · Alice nonce " + authNonce],
+        ...(scenario === "sponsored" ? [["Payment signature", hasPaymentSignature ? "Valid in calldata" : "Missing"]] : []),
       ],
-      alice: startingAlice,
-      riley: startingRiley,
-      delegated: startsDelegated,
-      balances: initialBalances,
+      sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
+      callOne, callTwo,
+      alice: startingAlice, riley: startingRiley, delegated: startsDelegated, balances: initialBalances,
     },
     {
-      title: "Advance " + sender + "’s nonce",
-      text: "Ethereum accounts for the outer sender before checking any authorization. " + (sponsored
-        ? "Alice’s nonce is still " + startingAlice + " because Riley is the transaction sender."
-        : "Alice’s current nonce is now " + postSenderAlice + "."),
-      fields: [["Sender nonce", senderNonce + " → " + (senderNonce + 1)], ["Network fee payer", sender]],
-      alice: postSenderAlice,
-      riley: postSenderRiley,
-      delegated: startsDelegated,
-      balances: initialBalances,
+      title: "Advance " + sender + "’s sender nonce",
+      text: sponsored
+        ? "Ethereum bumps Riley’s nonce (12 → 13) first. Alice’s nonce stays 7 because she is not the outer sender."
+        : "Ethereum bumps Alice’s nonce (" + startingAlice + " → " + postSenderAlice + ") before processing authorizations.",
+      fields: [["Sender nonce", senderNonce + " → " + (senderNonce + 1)], ["Gas payer", sender]],
+      sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
+      callOne, callTwo,
+      alice: postSenderAlice, riley: postSenderRiley, delegated: startsDelegated, balances: initialBalances,
     },
     {
       title: authTitle,
       text: authText,
-      fields: reuse ? [["Authorization list", "Absent"]] : [
-        ["Authority and nonce", "Alice / " + authNonce],
-        ["Current chain and nonce", "1 / " + postSenderAlice],
-        ["Signed code target", clear ? zeroAddress : target],
-        ["Tuple result", authApplied ? "Applied" : "Skipped"],
+      fields: reuse ? [["Authorization list", "Absent (Type-2 tx)"]] : [
+        ["Authority / signed nonce", "Alice / " + authNonce],
+        ["On-chain chain / nonce", "1 / " + postSenderAlice],
+        ["Signed target", clear ? zeroAddress : target],
+        ["Tuple outcome", authApplied ? (clear ? "Applied (Cleared)" : "Applied (Installed)") : "Skipped"],
       ],
-      alice: finalAlice,
-      riley: postSenderRiley,
-      delegated: finalDelegation,
-      balances: initialBalances,
+      sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
+      callOne, callTwo,
+      alice: finalAlice, riley: postSenderRiley, delegated: finalDelegation, balances: initialBalances,
     },
     {
       title: callTitle,
       text: callText,
       fields: [
         ["First call", sender + " → " + destination],
-        ["Execution address", runsWallet ? "Alice, running the target’s code" : destination + " (empty code)"],
+        ["Code running", runsWallet ? "Target bytecode as Alice" : destination + " (empty code)"],
         ["Call 1", callOne],
         ["Call 2", callTwo],
       ],
-      alice: finalAlice,
-      riley: postSenderRiley,
-      delegated: finalDelegation,
-      balances: callBalances,
+      sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
+      callOne, callTwo,
+      alice: finalAlice, riley: postSenderRiley, delegated: finalDelegation, balances: callBalances,
     },
     {
       title: resultTitle,
       text: resultText,
       fields: [
         ["Receipt status", status],
-        ["Network fee payer", sender],
+        ["Gas payer", sender],
         ["Delegation", authApplied ? (clear ? "Cleared" : "Installed") : (reuse ? "Reused" : "Skipped")],
-        ["Payment effects", paymentEffects],
+        ["Payment outcome", paymentEffects],
       ],
-      alice: finalAlice,
-      riley: postSenderRiley,
-      delegated: finalDelegation,
-      balances: reverts ? initialBalances : callBalances,
+      sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
+      callOne, callTwo,
+      alice: finalAlice, riley: postSenderRiley, delegated: finalDelegation, balances: reverts ? initialBalances : callBalances,
     },
   ];
 }
 
-function renderFields(element, entries) {
-  const fields = entries.map(([label, value]) => {
+function renderFields(element, entries, changedKeys, warnKeys) {
+  const nodes = entries.map(([label, value]) => {
     const row = document.createElement("div");
-    const term = document.createElement("dt");
-    const definition = document.createElement("dd");
-    term.textContent = label;
-    definition.textContent = value;
-    row.append(term, definition);
+    if (warnKeys && warnKeys.has(label)) row.className = "changed-warn";
+    else if (changedKeys && changedKeys.has(label)) row.className = "changed";
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = label;
+    dd.textContent = String(value);
+    row.append(dt, dd);
     return row;
   });
-  element.replaceChildren(...fields);
+  element.replaceChildren(...nodes);
 }
 
-let step = 0;
-let trace;
+function updateFlowDiagram(cur) {
+  const senderBox = document.getElementById("vis-sender");
+  const aliceBox = document.getElementById("vis-alice");
+  const destBox = document.getElementById("vis-dest");
+  const arrow1 = document.getElementById("vis-arrow-1");
+  const arrow2 = document.getElementById("vis-arrow-2");
+  const call1Box = document.getElementById("vis-call1");
+  const call2Box = document.getElementById("vis-call2");
 
-function render() {
-  const current = trace[step];
-  const balances = current.balances;
-  document.getElementById("scenario-note").textContent = scenarios[scenarioInput.value];
+  const senderNonceNow = cur.sender === "Riley" ? cur.riley : cur.alice;
+  document.getElementById("vis-sender-name").textContent = cur.sender;
+  document.getElementById("vis-sender-nonce").textContent = "nonce: " + senderNonceNow;
+  document.getElementById("vis-tx-type").textContent = cur.reuse ? "type 0x02" : "type 0x04";
+
+  document.getElementById("vis-alice-status").textContent = cur.delegated ? "Code: 0xef0100 || 0xbbbb…" : "Code: 0x (empty)";
+  document.getElementById("vis-alice-nonce").textContent = "nonce: " + cur.alice;
+  document.getElementById("vis-alice-bal").textContent = cur.balances.aliceEth + " ETH · " + cur.balances.aliceTkn + " TKN";
+
+  document.getElementById("vis-dest-role").textContent = cur.clear ? "Clear target" : (cur.installOnly ? "Outer call target" : "Delegated code target");
+  document.getElementById("vis-dest-name").textContent = cur.clear ? "0x0000…0000" : (cur.installOnly ? "Bob (empty code)" : "0xbbbb…bbbb");
+
+  const outcomePill = document.getElementById("vis-outcome-pill");
+  if (step < 2) {
+    outcomePill.textContent = "Awaiting auth";
+    outcomePill.className = "pill pill-sky";
+  } else if (step === 2) {
+    if (cur.reuse) { outcomePill.textContent = "Reused"; outcomePill.className = "pill pill-mint"; }
+    else if (!cur.authApplied) { outcomePill.textContent = "Tuple skipped"; outcomePill.className = "pill pill-amber"; }
+    else if (cur.clear) { outcomePill.textContent = "Cleared"; outcomePill.className = "pill pill-lav"; }
+    else { outcomePill.textContent = "Installed"; outcomePill.className = "pill pill-mint"; }
+  } else if (step === 3) {
+    if (cur.reverts) { outcomePill.textContent = "Reverting!"; outcomePill.className = "pill pill-rose"; }
+    else if (cur.runsWallet) { outcomePill.textContent = "Executing"; outcomePill.className = "pill pill-mint"; }
+    else { outcomePill.textContent = "No code run"; outcomePill.className = "pill pill-amber"; }
+  } else {
+    if (cur.reverts) { outcomePill.textContent = "0x0 Revert · Pointer kept"; outcomePill.className = "pill pill-rose"; }
+    else { outcomePill.textContent = "0x1 Success"; outcomePill.className = "pill pill-mint"; }
+  }
+
+  document.getElementById("vis-call1-text").textContent = cur.callOne;
+  document.getElementById("vis-call2-text").textContent = cur.callTwo;
+
+  // Reset highlight classes
+  [senderBox, aliceBox, destBox, call1Box, call2Box].forEach((el) => el.classList.remove("is-active", "is-lav", "is-warn", "is-dim"));
+  [arrow1, arrow2].forEach((el) => el.classList.remove("is-active", "is-warn"));
+
+  if (step === 0 || step === 1) {
+    senderBox.classList.add("is-active");
+    arrow1.classList.add("is-active");
+    call1Box.classList.add("is-dim");
+    call2Box.classList.add("is-dim");
+  } else if (step === 2) {
+    aliceBox.classList.add(cur.authApplied || cur.reuse ? "is-active" : "is-warn");
+    destBox.classList.add(cur.authApplied ? "is-lav" : "is-dim");
+    arrow2.classList.add(cur.authApplied ? "is-active" : "is-warn");
+    call1Box.classList.add("is-dim");
+    call2Box.classList.add("is-dim");
+  } else if (step === 3) {
+    aliceBox.classList.add("is-active");
+    if (cur.runsWallet) {
+      destBox.classList.add("is-lav");
+      arrow2.classList.add("is-active");
+      call1Box.classList.add(cur.denied ? "is-warn" : "is-active");
+      call2Box.classList.add(cur.reverts ? "is-warn" : "is-active");
+    } else {
+      call1Box.classList.add("is-dim");
+      call2Box.classList.add("is-dim");
+    }
+  } else {
+    aliceBox.classList.add(cur.delegated ? "is-active" : "is-lav");
+    if (cur.reverts) {
+      call1Box.classList.add("is-warn");
+      call2Box.classList.add("is-warn");
+    } else if (cur.runsWallet) {
+      call1Box.classList.add("is-active");
+      call2Box.classList.add("is-active");
+    } else {
+      call1Box.classList.add("is-dim");
+      call2Box.classList.add("is-dim");
+    }
+  }
+}
+
+function renderLab() {
+  const cur = trace[step];
+  const prev = step > 0 ? trace[step - 1] : null;
+  const b = cur.balances;
+  const pb = prev ? prev.balances : null;
+
+  document.getElementById("scenario-note").textContent = scenarios[currentScenario];
   document.getElementById("step-kicker").textContent = "Step " + (step + 1) + " of " + trace.length + " · " + stageNames[step];
-  document.getElementById("step-title").textContent = current.title;
-  document.getElementById("step-text").textContent = current.text;
-  renderFields(document.getElementById("lab-fields"), current.fields);
-  renderFields(document.getElementById("lab-state"), [
-    ["Alice’s nonce", current.alice],
-    ["Riley’s nonce", current.riley],
-    ["Alice’s code", current.delegated ? designator : "0x (empty)"],
-    ["Alice holds", balances.aliceEth + " ETH / " + balances.aliceTkn + " TKN"],
-    ["Bob holds", balances.bobEth + " ETH / " + balances.bobTkn + " TKN"],
-  ]);
+  document.getElementById("step-title").textContent = cur.title;
+  document.getElementById("step-text").textContent = cur.text;
+  renderFields(document.getElementById("lab-fields"), cur.fields);
 
-  for (const button of stepButtons) {
-    if (Number(button.dataset.step) === step) button.setAttribute("aria-current", "step");
-    else button.removeAttribute("aria-current");
+  const changed = new Set();
+  const warned = new Set();
+  if (prev) {
+    if (cur.alice !== prev.alice) changed.add("Alice’s nonce");
+    if (cur.riley !== prev.riley) changed.add("Riley’s nonce");
+    if (cur.delegated !== prev.delegated) changed.add("Alice’s code");
+    if (b.aliceEth !== pb.aliceEth || b.aliceTkn !== pb.aliceTkn) {
+      (step === 4 && cur.reverts ? warned : changed).add("Alice holds");
+    }
+    if (b.bobEth !== pb.bobEth || b.bobTkn !== pb.bobTkn) {
+      (step === 4 && cur.reverts ? warned : changed).add("Bob holds");
+    }
+  }
+
+  renderFields(document.getElementById("lab-state"), [
+    ["Alice’s nonce", cur.alice],
+    ["Riley’s nonce", cur.riley],
+    ["Alice’s code", cur.delegated ? designator : "0x (empty)"],
+    ["Alice holds", b.aliceEth + " ETH / " + b.aliceTkn + " TKN"],
+    ["Bob holds", b.bobEth + " ETH / " + b.bobTkn + " TKN"],
+  ], changed, warned);
+
+  updateFlowDiagram(cur);
+
+  for (const btn of stepButtons) {
+    if (Number(btn.dataset.step) === step) btn.setAttribute("aria-current", "step");
+    else btn.removeAttribute("aria-current");
   }
   backButton.disabled = step === 0;
   nextButton.disabled = step === trace.length - 1;
 }
 
-function goToStep(index) {
-  step = index;
-  render();
-}
-
-function updateTrace(index) {
-  const scenario = scenarioInput.value;
+function updateTrace(targetStep) {
   const amount = Number(amountInput.value);
-  amountControls.hidden = scenario !== "revert";
-  permissionControls.hidden = scenario !== "sponsored";
+  amountControls.hidden = currentScenario !== "revert";
+  permissionControls.hidden = currentScenario !== "sponsored";
   amountValue.value = amount + " TKN";
-  amountInput.setAttribute("aria-valuetext", amountValue.value);
-  for (const button of amountPresets) {
-    button.setAttribute("aria-pressed", String(button.dataset.amount === amountInput.value));
+  for (const btn of amountPresets) {
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.amount) === amount));
   }
-  trace = makeTrace(scenario, amount, paymentSigned.checked);
-  goToStep(index);
+  for (const chip of presetButtons) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.scenario === currentScenario));
+  }
+  trace = makeTrace(currentScenario, amount, paymentSigned.checked);
+  step = Math.min(Math.max(0, targetStep), trace.length - 1);
+  renderLab();
 }
 
-for (const button of stepButtons) {
-  button.addEventListener("click", () => goToStep(Number(button.dataset.step)));
-}
-scenarioInput.addEventListener("change", () => updateTrace(0));
+presetButtons.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    stopPlayback();
+    currentScenario = chip.dataset.scenario;
+    updateTrace(0);
+  });
+});
+
+stepButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    stopPlayback();
+    step = Number(btn.dataset.step);
+    renderLab();
+  });
+});
+
 amountInput.addEventListener("input", () => updateTrace(step));
-for (const button of amountPresets) {
-  button.addEventListener("click", () => {
-    amountInput.value = button.dataset.amount;
+amountPresets.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    amountInput.value = btn.dataset.amount;
     updateTrace(step);
   });
-}
-paymentSigned.addEventListener("change", () => updateTrace(step));
-resetButton.addEventListener("click", () => {
-  scenarioInput.value = "self";
-  amountInput.value = amountInput.defaultValue;
-  paymentSigned.checked = paymentSigned.defaultChecked;
-  updateTrace(0);
 });
+paymentSigned.addEventListener("change", () => updateTrace(step));
+
 backButton.addEventListener("click", () => {
-  goToStep(step - 1);
-  if (backButton.disabled) stepButtons[step].focus();
+  stopPlayback();
+  if (step > 0) { step -= 1; renderLab(); }
 });
 nextButton.addEventListener("click", () => {
-  goToStep(step + 1);
-  if (nextButton.disabled) stepButtons[step].focus();
+  stopPlayback();
+  if (step < trace.length - 1) { step += 1; renderLab(); }
+});
+
+playButton.addEventListener("click", () => {
+  if (playTimer !== null) {
+    stopPlayback();
+    return;
+  }
+  if (step >= trace.length - 1) {
+    step = 0;
+    renderLab();
+  }
+  playButton.setAttribute("aria-pressed", "true");
+  playButton.textContent = "⏸ Pause";
+  playTimer = setInterval(() => {
+    if (step < trace.length - 1) {
+      step += 1;
+      renderLab();
+    } else {
+      stopPlayback();
+    }
+  }, 1500);
+});
+
+resetButton.addEventListener("click", () => {
+  stopPlayback();
+  currentScenario = "self";
+  amountInput.value = "41";
+  paymentSigned.checked = true;
+  updateTrace(0);
 });
 
 updateTrace(0);
-lab.hidden = false;
-document.getElementById("worked-trace").open = false;
+
+/* ---------- 3. INTERACTIVE WIRE FORMAT & GAS SANDBOX ---------- */
+const wireState = {
+  chainId: 1,
+  targetKey: "wallet",
+  nonce: 8,
+  isEmptyAccount: false,
+};
+
+const wireTargets = {
+  wallet: { hex: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", label: "Vetted wallet" },
+  zero: { hex: "0000000000000000000000000000000000000000", label: "Zero address (revoke)" },
+  sweeper: { hex: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", label: "Untrusted contract" },
+};
+
+function rlpUintHex(n) {
+  if (n === 0) return "80";
+  let hex = n.toString(16);
+  if (hex.length % 2 === 1) hex = "0" + hex;
+  if (n < 128) return hex;
+  const byteLen = hex.length / 2;
+  return (0x80 + byteLen).toString(16) + hex;
+}
+
+function renderWireSandbox() {
+  const chainHex = rlpUintHex(wireState.chainId);
+  const targetHex = wireTargets[wireState.targetKey].hex;
+  const addrRlp = "94" + targetHex;
+  const nonceHex = rlpUintHex(wireState.nonce);
+
+  const payloadBytes = (chainHex.length + addrRlp.length + nonceHex.length) / 2;
+  const listPrefix = (0xc0 + payloadBytes).toString(16);
+
+  const tokens = [
+    { cls: "bt-magic", label: "Magic", val: "05" },
+    { cls: "bt-rlp", label: "RLP list (" + payloadBytes + "B)", val: listPrefix },
+    { cls: "bt-chain", label: "chain_id=" + wireState.chainId, val: chainHex },
+    { cls: "bt-addr", label: "0x94 + 20B target", val: "94 " + targetHex.slice(0, 8) + "…" + targetHex.slice(-8) },
+    { cls: "bt-nonce", label: "nonce=" + wireState.nonce, val: nonceHex },
+  ];
+
+  const strip = document.getElementById("wire-bytes");
+  strip.replaceChildren(...tokens.map((t) => {
+    const span = document.createElement("span");
+    span.className = "byte-token " + t.cls;
+    const sm = document.createElement("small");
+    sm.textContent = t.label;
+    const val = document.createElement("span");
+    val.textContent = t.val;
+    span.append(sm, val);
+    return span;
+  }));
+
+  const desigEl = document.getElementById("wire-designator");
+  if (wireState.targetKey === "zero") {
+    desigEl.textContent = "0x (empty) — code hash reset to 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470";
+  } else {
+    desigEl.textContent = "0xef0100" + targetHex + "  (23 bytes)";
+  }
+
+  const refund = wireState.isEmptyAccount ? 0 : 12500;
+  const net = 25000 - refund;
+  document.getElementById("gas-upfront").textContent = "25,000";
+  document.getElementById("gas-refund").textContent = refund ? "-12,500" : "0 (empty acct)";
+  document.getElementById("gas-net").textContent = net.toLocaleString("en-US") + " gas";
+
+  const callout = document.getElementById("wire-callout");
+  if (wireState.targetKey === "sweeper") {
+    callout.className = "callout-inline danger";
+    callout.textContent = "Danger: Delegating to an unvetted contract lets anyone call your EOA and trigger malicious drain logic—even without another signature from you.";
+  } else if (wireState.chainId === 0) {
+    callout.className = "callout-inline warn";
+    callout.textContent = "Cross-chain replay warning: chain_id = 0 makes this authorization valid on EVERY EIP-7702 chain where your nonce equals " + wireState.nonce + ". The same address may hold different bytecode on another chain!";
+  } else if (wireState.targetKey === "zero") {
+    callout.className = "callout-inline";
+    callout.textContent = "Revocation payload: Submitting this clears Alice’s 23-byte designator on chain " + wireState.chainId + ". Remember to revoke ERC-20 allowances separately.";
+  } else {
+    callout.className = "callout-inline";
+    callout.textContent = "Scoped & safe pattern: Bound strictly to chain " + wireState.chainId + ", nonce " + wireState.nonce + ", and a vetted wallet contract.";
+  }
+
+  document.getElementById("wire-nonce-out").value = wireState.nonce + " (0x" + wireState.nonce.toString(16).padStart(2, "0") + ")";
+}
+
+document.querySelectorAll("[data-wire-chain]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    wireState.chainId = Number(btn.dataset.wireChain);
+    document.querySelectorAll("[data-wire-chain]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderWireSandbox();
+  });
+});
+
+document.querySelectorAll("[data-wire-target]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    wireState.targetKey = btn.dataset.wireTarget;
+    document.querySelectorAll("[data-wire-target]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderWireSandbox();
+  });
+});
+
+document.querySelectorAll("[data-wire-empty]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    wireState.isEmptyAccount = btn.dataset.wireEmpty === "true";
+    document.querySelectorAll("[data-wire-empty]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderWireSandbox();
+  });
+});
+
+document.getElementById("wire-nonce").addEventListener("input", (e) => {
+  wireState.nonce = Number(e.target.value);
+  renderWireSandbox();
+});
+
+renderWireSandbox();
+
+/* ---------- 4. SECURITY PITFALL SIMULATOR ---------- */
+const pitfallData = {
+  storage: {
+    vuln: {
+      kicker: "Pitfall 1 · Storage collision across redelegations",
+      title: "Switching delegates corrupts Slot 0",
+      body: "Changing Alice’s pointer does NOT wipe her EOA storage. Delegate A wrote initialized = true (0x01) at Slot 0. When Alice later redelegates to Delegate B—which expects Slot 0 to hold address owner—Delegate B reads 0x000…0001 as the owner and locks or breaks the account.",
+      takeaway: "Rule: Treat an EOA’s storage as permanent state that outlives any single delegate.",
+      slots: [
+        { cls: "bad", label: "Slot 0x00 (Collision!)", val: "Delegate A wrote bool true (0x01) → Delegate B reads owner = 0x000…0001" },
+        { cls: "bad", label: "Slot 0x01 (Collision!)", val: "Delegate A wrote uint256 nonce = 4 → Delegate B reads dailyLimit = 4 wei" },
+        { cls: "", label: "Delegation pointer", val: "0xef0100 || DelegateB (code swapped, storage stayed)" },
+      ],
+    },
+    safe: {
+      kicker: "Production fix · ERC-7201 Namespaced Storage",
+      title: "Isolated storage namespaces prevent collisions",
+      body: "Production delegates (such as OpenZeppelin Contracts 5.x) derive a unique base slot from keccak256(namespace_id). Delegate A and Delegate B read and write completely disjoint regions of Alice’s storage trie.",
+      takeaway: "Best practice: Never use sequential Slot 0 variables in any EIP-7702 delegate contract.",
+      slots: [
+        { cls: "good", label: "Slot keccak('wallet.v1.storage')", val: "Delegate A state safely isolated here" },
+        { cls: "good", label: "Slot keccak('wallet.v2.storage')", val: "Delegate B reads clean zeroed state here" },
+        { cls: "good", label: "Result", val: "Zero cross-delegate corruption on upgrades or switches" },
+      ],
+    },
+  },
+  frontrun: {
+    vuln: {
+      kicker: "Pitfall 2 · Unauthenticated initialize() front-running",
+      title: "Attacker hijacks wallet setup between transactions",
+      body: "Delegation never runs a contract’s constructor. If Alice delegates in Tx 1 and plans to call initialize(aliceSessionKey) in Tx 2, a mempool observer can front-run Tx 2 and call initialize(attacker) first—granting themselves control over Alice’s wallet logic.",
+      takeaway: "Rule: Never leave a freshly delegated EOA uninitialized across separate transactions.",
+      slots: [
+        { cls: "", label: "Tx 1 (Alice)", val: "Sets code pointer to 0xef0100 || WalletImpl (no setup run)" },
+        { cls: "bad", label: "Tx 2 (Attacker front-runs!)", val: "Calls Alice.initialize(attacker) → attacker becomes admin" },
+        { cls: "bad", label: "Tx 3 (Alice’s setup)", val: "Reverts: 'Already initialized'" },
+      ],
+    },
+    safe: {
+      kicker: "Production fix · Atomic Type-4 + Signature-Checked Init",
+      title: "Bundle delegation & signed initialization in one tx",
+      body: "Encode initialize(...) directly in the same Type-4 transaction’s calldata AND require initialize() to verify an ECDSA signature from Alice’s EOA key (or msg.sender == address(this)). Nobody else can hijack setup.",
+      takeaway: "Best practice: Combine atomic initialization with EOA signature verification.",
+      slots: [
+        { cls: "good", label: "Single Type-4 Tx", val: "authorization_list sets pointer + calldata runs initialize(cfg, aliceSig)" },
+        { cls: "good", label: "On-chain check", val: "ecrecover(initHash, aliceSig) == address(this) ✓" },
+        { cls: "good", label: "Attacker attempt", val: "Reverts: invalid EOA signature" },
+      ],
+    },
+  },
+  sweeper: {
+    vuln: {
+      kicker: "Pitfall 3 · Sweeper phishing & broken tx.origin guards",
+      title: "One signature lets an attacker call your EOA directly",
+      body: "If Alice is phished into signing a delegation to a sweeper contract, the attacker doesn’t need a second signature: they simply call Alice’s address directly (or wait for incoming ETH to trigger fallback()) and drain assets. Meanwhile, DeFi protocols relying on require(tx.origin == msg.sender) can now be bypassed by a delegated EOA running flash-loan contract logic!",
+      takeaway: "Real-world note: Over 97% of early post-Pectra mainnet delegations pointed to sweeper contracts.",
+      slots: [
+        { cls: "bad", label: "Victim signs 1 tuple", val: "Alice’s code becomes 0xef0100 || MaliciousSweeper" },
+        { cls: "bad", label: "Attacker triggers drain", val: "Attacker calls Alice() → sweeper transfers all ETH/ERC-20s" },
+        { cls: "bad", label: "Broken protocol guard", val: "tx.origin == msg.sender is STILL true for a delegated EOA!" },
+      ],
+    },
+    safe: {
+      kicker: "Production fix · Whitelisting, Recovery & Reentrancy Guards",
+      title: "How wallets & protocols defend in production",
+      body: "Wallets whitelist audited delegates and display clear code-change warnings. Protocols replace tx.origin == msg.sender with explicit reentrancy guards (and check the 0xef0100 prefix if detecting 7702). To recover a compromised EOA, delegate to 0x000…000 AND separately revoke ERC-20 allowances.",
+      takeaway: "Recovery checklist: (1) Delegate to 0x000…000, (2) Revoke ERC-20 approvals, (3) Rotate keys if private key leaked.",
+      slots: [
+        { cls: "good", label: "Wallet defense", val: "Only permit audited/whitelisted delegates; warn on chain_id = 0" },
+        { cls: "good", label: "Protocol defense", val: "Use explicit reentrancy guards instead of tx.origin == msg.sender" },
+        { cls: "good", label: "Recovery step", val: "Type-4 tx to 0x000…000 clears pointer + separate token revoke()" },
+      ],
+    },
+  },
+};
+
+let activePitfall = "storage";
+let pitfallSafe = false;
+
+function renderPitfall() {
+  const item = pitfallData[activePitfall][pitfallSafe ? "safe" : "vuln"];
+  document.getElementById("pitfall-kicker").textContent = item.kicker;
+  document.getElementById("pitfall-title").textContent = item.title;
+  document.getElementById("pitfall-body").textContent = item.body;
+  document.getElementById("pitfall-takeaway").textContent = item.takeaway;
+  document.getElementById("pitfall-mode-desc").textContent = pitfallSafe
+    ? "Viewing production best practice (mitigated)"
+    : "Viewing naive implementation (vulnerable)";
+
+  document.getElementById("mode-vuln").setAttribute("aria-pressed", String(!pitfallSafe));
+  document.getElementById("mode-safe").setAttribute("aria-pressed", String(pitfallSafe));
+
+  document.querySelectorAll("[data-pitfall]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.pitfall === activePitfall));
+  });
+
+  const list = document.getElementById("pitfall-slots");
+  list.replaceChildren(...item.slots.map((s) => {
+    const div = document.createElement("div");
+    div.className = "slot-item " + s.cls;
+    const sm = document.createElement("small");
+    sm.textContent = s.label;
+    const st = document.createElement("strong");
+    st.textContent = s.val;
+    div.append(sm, st);
+    return div;
+  }));
+}
+
+document.querySelectorAll("[data-pitfall]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activePitfall = btn.dataset.pitfall;
+    renderPitfall();
+  });
+});
+document.getElementById("mode-vuln").addEventListener("click", () => { pitfallSafe = false; renderPitfall(); });
+document.getElementById("mode-safe").addEventListener("click", () => { pitfallSafe = true; renderPitfall(); });
+renderPitfall();
+
+/* ---------- 5. INTERACTIVE INTUITION CHECKS ---------- */
+const quizQuestions = [
+  {
+    q: "1. Alice’s nonce is 30 and she sends a self-funded Type-4 tx. Which nonce must she sign in her authorization?",
+    options: [
+      "30 — the same nonce as the outer transaction",
+      "31 — because Ethereum bumps her sender nonce to 31 first",
+      "0 — authorizations have their own counter",
+    ],
+    answer: 1,
+    explain: "Ethereum increments the outer sender’s nonce before processing authorizations. For a self-funded tx at nonce 30, Alice’s nonce is 31 when the tuple is checked, leaving her at 32 afterward.",
+  },
+  {
+    q: "2. A Type-4 transaction receipt returns Status 0x1 (Success). Did Alice’s token transfer definitely happen?",
+    options: [
+      "Yes — 0x1 guarantees every authorization and call succeeded",
+      "No — a skipped authorization can leave empty code that succeeds while doing nothing",
+      "Only if Riley paid the gas",
+    ],
+    answer: 1,
+    explain: "Invalid authorization tuples are silently skipped. Calling an EOA with empty code and 0 ETH succeeds with 0x1 without executing any payment.",
+  },
+  {
+    q: "3. When Riley sponsors gas and calls delegated Alice, whose TKN balance is debited by TKN.transfer(Bob, 10)?",
+    options: [
+      "Riley’s, because Riley is tx.origin",
+      "The wallet contract’s, because it holds the bytecode",
+      "Alice’s, because delegated code executes in Alice’s context (msg.sender = Alice)",
+    ],
+    answer: 2,
+    explain: "EIP-7702 runs the target’s bytecode in Alice’s address context. Inside the delegate, address(this) is Alice, so outbound calls see Alice as msg.sender.",
+  },
+  {
+    q: "4. Alice’s 41 TKN batch reverts. What happens to her newly installed 0xef0100 delegation?",
+    options: [
+      "It rolls back along with the failed payment",
+      "It stays installed and her nonce increments persist",
+      "Her account code is permanently locked",
+    ],
+    answer: 1,
+    explain: "Authorization processing completes before EVM call execution starts. A call revert rolls back ETH/token/storage changes from the call, but the designator and nonce updates survive.",
+  },
+  {
+    q: "5. Alice clears her delegation by authorizing 0x000…000. What happens to her ERC-20 token approvals?",
+    options: [
+      "They are automatically revoked",
+      "They remain active inside each ERC-20 contract",
+      "They are frozen until she redelegates",
+    ],
+    answer: 1,
+    explain: "Clearing delegation resets Alice’s code hash to empty, but ERC-20 allowances live in each token contract’s own storage and must be revoked separately.",
+  },
+  {
+    q: "6. Alice signs a chain_id = 0 authorization, then clears her delegation on Mainnet (chain 1). What about Optimism (chain 10)?",
+    options: [
+      "Clearing on Mainnet clears all chains automatically",
+      "Chain 10 is unaffected—state and delegations are strictly per-chain",
+      "Chain 10 reverts any future transactions from Alice",
+    ],
+    answer: 1,
+    explain: "Each EVM chain maintains independent state. Clearing on chain 1 leaves chain 10 untouched, and if Alice’s nonce still matches on chain 10, someone could still submit the chain_id = 0 tuple there.",
+  },
+];
+
+const quizAnswers = new Array(quizQuestions.length).fill(null);
+
+function renderQuiz() {
+  const grid = document.getElementById("quiz-grid");
+  let correctCount = 0;
+  let answeredCount = 0;
+
+  grid.replaceChildren(...quizQuestions.map((item, qIdx) => {
+    const chosen = quizAnswers[qIdx];
+    if (chosen !== null) {
+      answeredCount += 1;
+      if (chosen === item.answer) correctCount += 1;
+    }
+
+    const card = document.createElement("article");
+    card.className = "card quiz-card";
+
+    const h3 = document.createElement("h3");
+    h3.textContent = item.q;
+    card.append(h3);
+
+    const optsWrap = document.createElement("div");
+    optsWrap.className = "quiz-options";
+
+    item.options.forEach((optText, oIdx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "quiz-opt";
+      btn.textContent = optText;
+      if (chosen !== null) {
+        btn.disabled = true;
+        if (oIdx === item.answer) btn.classList.add("is-correct");
+        else if (oIdx === chosen) btn.classList.add("is-wrong");
+      }
+      btn.addEventListener("click", () => {
+        quizAnswers[qIdx] = oIdx;
+        renderQuiz();
+      });
+      optsWrap.append(btn);
+    });
+    card.append(optsWrap);
+
+    if (chosen !== null) {
+      const fb = document.createElement("div");
+      fb.className = "quiz-feedback";
+      const prefix = document.createElement("strong");
+      prefix.textContent = chosen === item.answer ? "✓ Correct — " : "✕ Not quite — ";
+      fb.append(prefix, document.createTextNode(item.explain));
+      card.append(fb);
+    }
+    return card;
+  }));
+
+  document.getElementById("quiz-score").textContent =
+    "Score: " + correctCount + " / " + quizQuestions.length + " (" + answeredCount + " answered)";
+}
+
+document.getElementById("quiz-reset").addEventListener("click", () => {
+  quizAnswers.fill(null);
+  renderQuiz();
+});
+
+renderQuiz();
   </script>
 </body>
 </html>
