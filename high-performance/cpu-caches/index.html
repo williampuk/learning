@@ -131,16 +131,12 @@
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: .4rem 1rem; min-height: 3.4rem; padding-block: .4rem; font-size: .84rem;
     }
-    .brand {
-      display: inline-flex; align-items: center; gap: .55rem;
-      font-weight: 800; color: var(--ink); text-decoration: none;
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.5;
     }
-    .brand-icon {
-      width: 1.05rem; height: 1.05rem; border: 1.5px solid var(--accent);
-      display: grid; place-items: center; transform: rotate(-8deg); border-radius: 2px;
-    }
-    .brand-icon::after { content: ""; width: .46rem; height: .46rem; background: var(--accent); }
-    .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: var(--muted); }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
     .top-tools { display: flex; align-items: center; gap: .5rem; }
     .pill-tag {
       font: 700 .7rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase;
@@ -799,13 +795,13 @@
 
   <header class="site-bar">
     <div class="wrap site-bar-inner">
-      <div class="crumbs">
-        <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Interactive Learning</span>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Interactive Learning</a>
         <span aria-hidden="true">/</span>
-        <span>Low-Latency Java Roadmap</span>
+        <a href="../">Low-Latency Java Roadmap</a>
         <span aria-hidden="true">/</span>
-        <strong>CPU Caches</strong>
-      </div>
+        <span aria-current="page">CPU Caches</span>
+      </nav>
       <div class="top-tools">
         <span class="pill-tag">5 Interactive Labs</span>
         <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch color theme">☀ Light</button>

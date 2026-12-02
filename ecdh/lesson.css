@@ -33,7 +33,6 @@ var { font-family: Georgia, serif; }
 
 .site-header { border-bottom: 1px solid var(--line); }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: .8rem; min-height: 4.2rem; }
-.brand { font-weight: 720; color: var(--ink); text-decoration: none; }
 .header-link { font-size: .92rem; }
 .hero-frame { background: radial-gradient(ellipse at 75% 40%, #261b3e, transparent 62%); }
 .hero {

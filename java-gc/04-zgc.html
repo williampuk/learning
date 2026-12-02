@@ -104,6 +104,13 @@
       white-space: nowrap;
     }
 
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--ink-muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+
     /* Sticky Top Navigation */
     .topbar {
       position: sticky;
@@ -1500,6 +1507,14 @@
 </head>
 <body>
   <a href="#main" class="skip">Skip to main content</a>
+
+  <nav class="wrap breadcrumb" aria-label="Breadcrumb">
+    <a href="../">Interactive Learning</a>
+    <span aria-hidden="true">/</span>
+    <a href="./">Java Garbage Collection</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">Generational ZGC</span>
+  </nav>
 
   <header class="topbar">
     <div class="wrap topbar-inner">

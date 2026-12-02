@@ -42,9 +42,16 @@
     .skip:not(:focus) { clip-path: inset(50%); }
     .top, .hero, .dark { color: var(--graph-text); background: var(--graph-deep); }
     .top { border-bottom: 1px solid var(--graph-line); }
-    .top .shell, .jump { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.5rem; }
-    .top a, .jump a { display: inline-flex; align-items: center; gap: .55rem; min-height: 3rem; }
-    .top a, .dark a { color: var(--amber); }
+    .jump { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.5rem; }
+    .jump a { display: inline-flex; align-items: center; gap: .55rem; min-height: 3rem; }
+    .dark a { color: var(--amber); }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--graph-muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--graph-text); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+    .top .breadcrumb { min-height: 3rem; }
     .hero { padding-block: clamp(2rem, 3.5vw, 3.5rem); background: radial-gradient(ellipse at 88% -12%, #52322b 0%, transparent 57%), var(--graph-deep); }
     .hero-grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: clamp(1.45rem, 5vw, 4.5rem); align-items: end; }
     .tag { color: var(--rust); font: 700 .78rem/1.5 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
@@ -212,10 +219,13 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
-    <div class="shell">
-      <a href="../"><span aria-hidden="true">←</span> Low-latency Java roadmap</a>
+    <nav class="shell breadcrumb" aria-label="Breadcrumb">
       <a href="../../">Interactive Learning</a>
-    </div>
+      <span aria-hidden="true">/</span>
+      <a href="../">Low-Latency Java Roadmap</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">JVM Profiling, Flame Graphs &amp; JIT Internals</span>
+    </nav>
   </header>
 
   <main id="main" tabindex="-1">

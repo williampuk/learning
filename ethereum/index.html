@@ -11,9 +11,15 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: #10141e; color: #f1f3f9; }
     .wrap { width: min(66rem, calc(100% - 2rem)); margin-inline: auto; }
-    header { border-bottom: 1px solid #354052; padding-block: 1.1rem; }
+    header { border-bottom: 1px solid #354052; padding-block: .65rem; }
     a { color: #a3efd5; text-underline-offset: .23em; }
     a:focus-visible { outline: 2px solid #a3efd5; outline-offset: 4px; }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: #b9c4d6; font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: #f1f3f9; text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
     main { padding-block: clamp(2rem, 6vw, 4.5rem); }
     .hero {
       padding: clamp(1.25rem, 5vw, 3rem);
@@ -40,7 +46,13 @@
   </style>
 </head>
 <body>
-  <header><nav class="wrap" aria-label="Breadcrumb"><a href="../">← Interactive Learning</a></nav></header>
+  <header>
+    <nav class="wrap breadcrumb" aria-label="Breadcrumb">
+      <a href="../">Interactive Learning</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Ethereum</span>
+    </nav>
+  </header>
   <main class="wrap">
     <div class="hero">
       <h1>Ethereum</h1>

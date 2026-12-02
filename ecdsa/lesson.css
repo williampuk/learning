@@ -28,18 +28,6 @@ ul, ol { padding-inline-start: 1.45rem; }
 li + li { margin-top: .3rem; }
 code, .formula, .mono { font-family: var(--mono); }
 code { color: var(--violet); }
-.mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid #72569d;
-  border-radius: .48rem;
-  color: var(--violet);
-  background: #2a203d;
-  font: 800 1.15rem var(--mono);
-}
 .shell { width: min(88rem, calc(100% - 3.5rem)); margin-inline: auto; }
 .skip { position: fixed; top: -5rem; left: 1rem; z-index: 10; padding: .6rem; background: var(--surface); }
 .skip:focus { top: .6rem; }
@@ -52,9 +40,8 @@ code { color: var(--violet); }
   border-bottom: 1px solid #332941;
   background: var(--bg);
 }
-.topbar, .brand, .header-links { display: flex; align-items: center; }
+.topbar, .header-links { display: flex; align-items: center; }
 .topbar { min-height: 4.45rem; justify-content: space-between; gap: 1.2rem; }
-.brand { gap: .65rem; font-weight: 680; white-space: nowrap; color: var(--ink); text-decoration: none; }
 .header-links { gap: clamp(.65rem, 2vw, 1.7rem); }
 .header-links a { color: var(--muted); font-size: .875rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .header-links a:hover { color: var(--violet); }
@@ -271,8 +258,6 @@ footer { padding-block: 2rem; border-top: 1px solid var(--line); color: var(--mu
 }
 @media (max-width: 33rem) {
   .topbar { min-height: 3.9rem; gap: .5rem; }
-  .brand { gap: .4rem; font-size: .86rem; }
-  .mark { width: 1.65rem; height: 1.65rem; }
   .header-links a { font-size: .8rem; }
   .header-links .wide-link { display: none; }
   .entry-strip { grid-template-columns: 1fr; }

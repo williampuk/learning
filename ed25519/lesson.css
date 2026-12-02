@@ -45,11 +45,9 @@ sub { line-height: 0; }
   gap: .65rem 1rem;
   padding-block: .85rem;
 }
-.topbar nav, .actions { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; }
-.topbar nav a, .site-footer a { color: var(--muted); font-size: .9rem; }
+.header-links, .actions { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; }
+.header-links a, .site-footer a { color: var(--muted); font-size: .9rem; }
 .topbar a:hover, .site-footer a:hover { color: var(--mint); }
-.brand { display: inline-flex; align-items: center; gap: .55rem; color: var(--text); font-weight: 660; text-decoration: none; }
-.mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid #4d8079; border-radius: .45rem; color: var(--mint); background: #1a353b; }
 
 .hero-frame {
   background: radial-gradient(ellipse at 85% 0%, #1b3b42, transparent 60%), linear-gradient(130deg, #111c2a, #0e2326);
@@ -268,6 +266,6 @@ details > p + p { margin-top: .45rem; }
   .cards { gap: .35rem; }
   .cards > div { padding: .45rem; }
   .cards strong { font-size: .84rem; }
-  .topbar nav { column-gap: .7rem; }
+  .header-links { column-gap: .7rem; }
   table { font-size: .82rem; }
 }

@@ -29,8 +29,7 @@ code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
 .skip { position: absolute; top: .5rem; left: .75rem; z-index: 1; padding: .6rem 1rem; background: var(--deep); }
 .skip:not(:focus) { clip-path: inset(50%); }
 .top { border-bottom: 1px solid var(--line); background: var(--deep); }
-.top a { display: inline-flex; align-items: center; gap: .55rem; min-height: 3.5rem; color: var(--text); font-size: .92rem; font-weight: 650; text-decoration: none; }
-.top a span { color: var(--accent); }
+.top .breadcrumb { min-height: 3.5rem; }
 
 .hero {
   padding-block: clamp(2.6rem, 7vw, 6rem);

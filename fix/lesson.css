@@ -51,8 +51,6 @@ pre code { font-size: .86rem; }
 .site-header .shell, .site-footer { display: flex; justify-content: space-between; gap: 1rem; align-items: center; min-height: 3.8rem; }
 .site-header a, .site-footer a { font-size: .88rem; text-decoration: none; }
 .site-header a:hover, .site-footer a:hover { text-decoration: underline; }
-.home { color: var(--text); font-weight: 650; }
-.home span { color: var(--accent); margin-inline-end: .4rem; }
 .contents-link { color: var(--muted); }
 
 .hero {

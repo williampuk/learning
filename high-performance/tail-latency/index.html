@@ -34,8 +34,14 @@
     .skip { position: absolute; z-index: 1; top: .5rem; left: .5rem; padding: .5rem; background: var(--well); }
     .skip:not(:focus) { clip-path: inset(50%); }
     .top { border-bottom: 1px solid var(--line); background: #0c111a; }
-    .top a, .jump a, footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-    .top a { min-height: 3.4rem; }
+    .jump a, footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+    .top .breadcrumb { min-height: 3.4rem; }
     .hero { padding-block: clamp(2.4rem, 6vw, 5rem); border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 84% 0%, #263e4e, transparent 68%); }
     .hero-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 2rem; align-items: end; }
     .kicker { color: var(--lime); font: 650 .76rem/1.5 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
@@ -160,7 +166,15 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="top"><div class="shell"><a href="../#measurement">← Low-latency Java roadmap</a></div></header>
+  <header class="top">
+    <nav class="shell breadcrumb" aria-label="Breadcrumb">
+      <a href="../../">Interactive Learning</a>
+      <span aria-hidden="true">/</span>
+      <a href="../">Low-Latency Java Roadmap</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Tail Latency, Coordinated Omission &amp; JMH</span>
+    </nav>
+  </header>
   <main id="main">
     <header class="hero">
       <div class="shell hero-grid">

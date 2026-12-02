@@ -39,11 +39,8 @@ li + li { margin-top: .45em; }
 .skip:focus { transform: none; }
 .site-header { border-bottom: 1px solid var(--line); }
 .topbar { min-height: 4rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.topbar a { font-weight: 700; text-decoration: none; }
-.topbar a:hover { text-decoration: underline; }
-.brand { color: var(--text); }
-.brand span { margin-right: .4rem; color: var(--accent); }
-.top-link { white-space: nowrap; }
+.top-link { font-weight: 700; text-decoration: none; white-space: nowrap; }
+.top-link:hover { text-decoration: underline; }
 
 .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(1.6rem, 6vw, 5.5rem); align-items: center; padding-block: clamp(2.2rem, 7.7vw, 6.1rem); }
 .eyebrow { color: var(--accent); font-size: .82rem; font-weight: 750; letter-spacing: .045em; text-transform: uppercase; }

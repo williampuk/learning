@@ -48,13 +48,18 @@
     .skip:focus { transform: none; }
     .skip:hover { color: var(--on-accent); }
     .top { border-bottom: 1px solid var(--rule); background: var(--surface); }
-    .top .wrap { min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-    .top a { font-weight: 720; text-decoration: none; }
+    .top .wrap { min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; padding-block: .35rem; }
     .kicker, .tag, .slot-title, .readout dt {
       font: 720 .73rem/1.4 var(--mono);
       letter-spacing: .065em;
       text-transform: uppercase;
     }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
     .top .tag { color: var(--muted); text-align: right; white-space: nowrap; }
     .hero { border-bottom: 1px solid var(--rule); background: radial-gradient(ellipse at 76% 0%, #20382c, transparent 76%); }
     .hero-grid {
@@ -176,7 +181,6 @@
     }
     @media (max-width: 35rem) {
       .wrap { width: calc(100% - 1.5rem); }
-      .top a { font-size: .88rem; }
       .top .tag { font-size: .64rem; }
       .spotter, .ribbon { grid-template-columns: 1fr; }
       .budget-controls { grid-template-columns: 1fr; }
@@ -197,7 +201,13 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a href="../"><span aria-hidden="true">←</span> Low-Latency Java Roadmap</a>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <a href="../">Low-Latency Java Roadmap</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">GC, Zero Allocation &amp; Off-Heap Memory</span>
+      </nav>
       <span class="tag">Weeks 8–10 · JDK 25</span>
     </div>
   </header>

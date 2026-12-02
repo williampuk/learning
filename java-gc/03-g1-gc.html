@@ -91,6 +91,13 @@
       white-space: nowrap;
     }
 
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--ink-muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+
     /* Top Nav */
     .topbar {
       position: sticky;
@@ -1307,6 +1314,14 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to lesson</a>
+
+  <nav class="wrap breadcrumb" aria-label="Breadcrumb">
+    <a href="../">Interactive Learning</a>
+    <span aria-hidden="true">/</span>
+    <a href="./">Java Garbage Collection</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">G1 Garbage Collection</span>
+  </nav>
 
   <header class="topbar">
     <div class="wrap">

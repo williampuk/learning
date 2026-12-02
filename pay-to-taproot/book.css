@@ -32,10 +32,8 @@
 .book-shell { width: min(90%, 78rem); margin-inline: auto; }
 .bookbar { border-bottom: 1px solid var(--stroke); }
 .bookbar .book-shell, .bookfooter { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; }
-.bookbar nav { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; }
-.bookbar a, .bookfooter a { text-decoration: none; font-size: .9rem; }
-.book .wordmark { font-weight: 700; color: var(--text); white-space: nowrap; }
-.wordmark span { display: inline-grid; place-items: center; border: 1px solid var(--stroke); color: var(--warm); border-radius: 50%; width: 1.75rem; height: 1.75rem; margin-right: .38rem; }
+.bookbar .site-links { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; }
+.site-links a, .bookfooter a { text-decoration: none; font-size: .9rem; }
 .bookfooter { border-top: 1px solid var(--stroke); margin-top: 4rem; flex-wrap: wrap; }
 .course-hero { display: grid; grid-template-columns: 1.32fr 1fr; align-items: center; gap: clamp(2rem, 6vw, 6rem); padding: clamp(3rem, 8vw, 6.5rem) 0 3rem; }
 .book .overline { text-transform: uppercase; font-size: .82rem; letter-spacing: .15em; color: var(--warm); font-weight: 720; }

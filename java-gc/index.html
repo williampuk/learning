@@ -38,10 +38,15 @@
     .skip:not(:focus) { clip-path: inset(50%); }
     .top { border-bottom: 1px solid var(--line); }
     .top .shell { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 1.5rem; min-height: 3.7rem; }
-    .top a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; font-size: .89rem; font-weight: 650; }
-    .top nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
-    .top nav a { color: var(--muted); }
-    .top nav a:hover { color: var(--mint); }
+    .section-nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+    .section-nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--muted); text-decoration: none; font-size: .89rem; font-weight: 650; }
+    .section-nav a:hover { color: var(--mint); }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
     .hero {
       background: radial-gradient(ellipse at 83% 0%, #2c4034 0%, transparent 66%),
         linear-gradient(135deg, #252821, var(--bg) 70%);
@@ -218,7 +223,7 @@
     }
     @media (max-width: 600px) {
       .shell { width: calc(100% - 1.5rem); }
-      .top nav { gap: 0 .9rem; }
+      .section-nav { gap: 0 .9rem; }
       .heap-rooms, .glossary, .quiz, .log-parts { grid-template-columns: 1fr; }
       .survivor-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .survivor-rooms .slots { grid-template-columns: repeat(10, minmax(0, 1fr)); }
@@ -237,8 +242,12 @@
   <a class="skip" href="#main">Skip to the lesson</a>
   <header class="top">
     <div class="shell">
-      <a href="../"><span aria-hidden="true">←&nbsp;</span> Interactive Learning</a>
-      <nav aria-label="Lesson sections">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Java Garbage Collection</span>
+      </nav>
+      <nav class="section-nav" aria-label="Lesson sections">
         <a href="#request">Request</a>
         <a href="#coffee">Coffee shop</a>
         <a href="#heap">Heap lab</a>
