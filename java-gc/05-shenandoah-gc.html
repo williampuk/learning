@@ -1,0 +1,1537 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#15181d">
+  <meta name="description" content="Watch Generational Shenandoah move objects while requests keep running, follow a forwarding ticket through the Load Reference Barrier, compare G1, Shenandoah and ZGC, and read real JDK 25 GC logs.">
+  <title>Shenandoah Garbage Collection</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #15181d; --panel: #1c2026; --inset: #0f1216; --line: #353c46;
+      --ink: #f2eee6; --muted: #b1b8c2;
+      --amber: #f3b860; --amber-deep: #c98a2b;
+      --teal: #7ee0cc; --teal-deep: #1f8a76;
+      --peach: #ff9f86; --rust: #d2604a;
+      --paper: #f6f1e7; --paper-ink: #1c2229; --paper-muted: #55606b;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.62 var(--sans); }
+    h1, h2, h3, h4, p, figure, dl, dd, ol, ul, fieldset { margin: 0; }
+    h1, h2, h3 { line-height: 1.1; text-wrap: balance; }
+    a { color: var(--teal); text-underline-offset: .22em; }
+    a:hover { color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+    code, kbd { font: .92em var(--mono); overflow-wrap: anywhere; }
+    .wrap { width: min(100% - 3rem, 72rem); margin-inline: auto; }
+    .skip { position: absolute; z-index: 2; left: 1rem; top: 1rem; padding: .5rem 1rem; background: var(--inset); color: var(--ink); }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .6rem 2rem; padding-block: 1rem; border-bottom: 1px solid var(--line); }
+    .breadcrumb {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem;
+      min-width: 0; padding-block: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--ink); text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+    .section-nav { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
+    .section-nav a { color: var(--muted); text-decoration: none; font-size: .9rem; padding-block: .25rem; }
+    .section-nav a:hover { color: var(--teal); text-decoration: underline; }
+    .hero { display: grid; grid-template-columns: 1fr .95fr; gap: clamp(2rem, 5vw, 5rem); align-items: center; padding-block: clamp(2.6rem, 6vw, 5rem); border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 88% 0%, #2c2a1f, transparent 60%); }
+    .kicker { color: var(--amber); font: 700 .75rem/1.4 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+    h1 { font-size: clamp(2.8rem, 6.2vw, 5.4rem); letter-spacing: -.065em; line-height: .95; margin: .65rem 0 1.1rem; }
+    h2 { font-size: clamp(1.9rem, 4.4vw, 3.1rem); letter-spacing: -.045em; }
+    h3 { font-size: 1.15rem; letter-spacing: -.02em; }
+    .lead { font-size: clamp(1.02rem, 1.8vw, 1.18rem); color: #d8dde5; max-width: 38rem; }
+    .lead strong { color: var(--ink); }
+    .hero p + p { margin-top: .8rem; }
+    .hero .prereq { color: var(--muted); font-size: .92rem; max-width: 38rem; }
+    .start { display: inline-flex; gap: .6rem; align-items: center; margin-top: 1.4rem; padding: .6rem 1rem; background: var(--amber); color: #1a1a12; border-radius: .4rem; font-weight: 750; text-decoration: none; }
+    .start:hover { background: #ffd28a; color: #1a1a12; }
+    .timeline { padding: clamp(.85rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: .85rem; background: #191d24; }
+    .timeline svg { display: block; width: 100%; height: auto; overflow: visible; }
+    figcaption { font-size: .88rem; line-height: 1.5; color: var(--muted); margin-top: .5rem; }
+    .band { padding-block: clamp(2.6rem, 6vw, 4.8rem); border-bottom: 1px solid var(--line); }
+    .intro { max-width: 72ch; margin: .8rem 0 1.5rem; color: var(--muted); }
+    .intro strong { color: var(--ink); }
+    .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+    .fact { padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+    .fact h3 { font-size: 1rem; color: var(--amber); margin-bottom: .35rem; }
+    .fact p { color: var(--muted); font-size: .94rem; }
+    .fact p + p { margin-top: .5rem; }
+    .fact strong { color: var(--ink); }
+    .analogy { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem clamp(2rem, 5vw, 5rem); align-items: start; }
+    .analogy p + p { margin-top: .8rem; color: var(--muted); }
+    .garage { background: var(--paper); color: var(--paper-ink); border: 1px solid #2d2a22; border-radius: .8rem; padding: clamp(.85rem, 3vw, 1.4rem); }
+    .garage svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .garage figcaption { color: var(--paper-muted); }
+    .terms { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem 1.5rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+    .terms dt { font-weight: 750; margin-bottom: .15rem; }
+    .terms dt code { color: var(--teal); }
+    .terms dd { color: var(--muted); font-size: .94rem; }
+    .lab-section { background: #181c22; }
+    .lab { border: 1px solid #4a5260; border-radius: .85rem; background: var(--panel); overflow: hidden; }
+    .thread-strip { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .75rem; align-items: center; min-height: 4.5rem; padding: .55rem 1rem; border-bottom: 1px solid var(--line); background: #1a2b28; }
+    .thread-light { grid-row: span 2; width: .7rem; height: .7rem; border-radius: 50%; background: var(--teal); animation: serving 1.5s ease-out 3; }
+    .thread-label { color: var(--muted); font-size: .75rem; }
+    .thread-message { color: var(--teal); font: 700 clamp(.8rem, 1.7vw, 1rem)/1.35 var(--mono); }
+    .thread-strip[data-state="pause"] { background: #3a2a1f; border-color: #8a6642; }
+    .thread-strip[data-state="pause"] :is(.thread-message, .thread-light) { color: var(--amber); }
+    .thread-strip[data-state="degenerated"] { background: #42211d; border-color: #a3584a; }
+    .thread-strip[data-state="degenerated"] :is(.thread-message, .thread-light) { color: var(--peach); }
+    .thread-strip:is([data-state="pause"], [data-state="degenerated"]) .thread-light { background: currentColor; border-radius: 2px; animation: none; }
+    @keyframes serving { 0%, 100% { box-shadow: 0 0 0 0 #7ee0cc33; } 55% { box-shadow: 0 0 0 .35rem #7ee0cc3d; } }
+    .controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .7rem 1.5rem; padding: .9rem 1.1rem; border-bottom: 1px solid var(--line); }
+    .buttons { display: flex; flex-wrap: wrap; gap: .55rem; }
+    button { font: inherit; }
+    .lab button, .segmented button { min-height: 2.7rem; padding: .45rem .8rem; border: 1px solid #5a6675; border-radius: .4rem; background: #262c35; color: var(--ink); cursor: pointer; font-weight: 650; font-size: .9rem; }
+    .lab button:hover, .segmented button:hover { border-color: var(--teal); background: #2f3742; }
+    .lab .play { min-width: 5rem; background: var(--amber); color: #1a1a12; border-color: var(--amber); font-weight: 750; }
+    .lab .play:hover { background: #ffd28a; }
+    .lab #spike[data-queued] { border-color: var(--peach); color: var(--peach); }
+    .controls-note { color: var(--muted); font-size: .82rem; max-width: 36ch; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: var(--inset); }
+    .metrics div { min-width: 0; padding: .72rem clamp(.6rem, 1.5vw, 1.1rem); }
+    .metrics div + div { border-left: 1px solid var(--line); }
+    .metrics dt { color: var(--muted); font-size: .78rem; }
+    .metrics dd { color: var(--amber); font: 700 clamp(.95rem, 2.3vw, 1.35rem)/1.45 var(--mono); overflow-wrap: anywhere; }
+    .phase-rail { padding: .8rem 1.1rem .1rem; }
+    .rail-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-size: .8rem; color: var(--muted); }
+    .rail-caption strong { color: var(--ink); }
+    .rail-key { display: inline-flex; align-items: center; gap: .4rem; }
+    .rail-key::before { content: ""; width: .36rem; height: .7rem; border-radius: .18rem; background: var(--amber); }
+    .rail-key.concurrent::before { width: 1rem; height: .38rem; background: var(--teal); }
+    .phase-rail ol { display: flex; align-items: center; gap: .3rem; margin: .45rem 0 0; padding: .2rem; list-style: none; }
+    .phase-rail li { flex: 3; min-width: 0; height: .5rem; border: 1px solid currentColor; border-radius: .2rem; color: #5b6673; background: #1f2630; }
+    .phase-rail li[data-kind="pause"] { flex: 0 0 .38rem; height: .85rem; color: var(--amber); background: #4a3a22; }
+    .phase-rail li[data-kind="run"] { flex: 1.2; }
+    .phase-rail li[data-kind="concurrent"] { color: var(--teal); background: #1e3d38; }
+    .phase-rail li[data-past], .phase-rail li[aria-current] { background: currentColor; }
+    .phase-rail li[aria-current] { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .phase { padding: .6rem 1.1rem .9rem; }
+    .phase p { margin-top: .3rem; color: var(--muted); max-width: 80ch; }
+    .lamp { display: table; margin-bottom: .35rem; padding: .18rem .4rem; border: 1px solid #7bb294; border-radius: .25rem; color: var(--teal); font: 700 .73rem/1.3 var(--mono); }
+    .lamp[data-tone="pause"] { border-color: var(--amber); color: var(--amber); }
+    .lamp[data-tone="degenerated"] { border-color: var(--peach); color: var(--peach); }
+    .lab-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr); border-top: 1px solid var(--line); }
+    .heap-panel { min-width: 0; padding: clamp(.65rem, 2vw, 1.1rem); border-right: 1px solid var(--line); background: var(--inset); }
+    .heap-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem .7rem; align-items: baseline; color: var(--muted); font-size: .8rem; }
+    .heap-head strong { color: var(--ink); }
+    #region-grid { display: block; width: 100%; height: auto; margin-block: .6rem; }
+    #region-grid.marking .scan-tile { animation: scan .42s ease-out var(--scan-delay) both; }
+    .scan-tile { opacity: 0; fill: #bbe9cf40; stroke: #dcffeb; stroke-width: 2; pointer-events: none; }
+    @keyframes scan { 0%, 100% { opacity: 0; } 35%, 65% { opacity: 1; } }
+    .region { cursor: pointer; }
+    .region .tile { stroke-width: 1.5; transition: fill .25s, stroke .25s; }
+    .region.free .tile { fill: #1d2229; stroke: #48525f; }
+    .region.young .tile { fill: #1d3d36; stroke: #4f9a88; }
+    .region.old .tile { fill: #3f3320; stroke: #b9924d; }
+    .region.cset .tile { stroke: var(--amber); stroke-width: 3; }
+    .region.immediate .tile { stroke: var(--teal); stroke-width: 2.4; stroke-dasharray: 4 3; }
+    .region.destination .tile { stroke: #e6f9ea; stroke-width: 2.4; stroke-dasharray: 1 3; }
+    .region.promoting .tile { stroke: var(--amber-deep); stroke-width: 3; stroke-dasharray: 6 3; }
+    .region:hover .tile, .region.inspected .tile { stroke: #fff; stroke-width: 3; }
+    .region text { fill: var(--ink); font-family: var(--mono); pointer-events: none; }
+    .region .region-id { font-size: 15px; fill: #aab3bf; }
+    .region .region-type { font-size: 19px; font-weight: 700; text-anchor: end; }
+    .region.young .region-type { fill: #9fe6d4; }
+    .region.old .region-type { fill: #f3cf8f; }
+    .region.free .region-type { fill: #6b7684; }
+    .region .region-note { fill: #ffe1a7; font-size: 14px; font-weight: 700; }
+    .region.forwarded .region-note { fill: var(--teal); }
+    .slot { transition: fill .25s, stroke .25s; }
+    .slot[data-state="live"] { fill: #c9f5d8; stroke: #c9f5d8; }
+    .slot[data-state="marked"] { fill: #7ee0cc; stroke: #e9fff9; stroke-width: 2; }
+    .slot[data-state="garbage"] { fill: #1b1a17; stroke: #e9c994; stroke-width: 1.6; }
+    .slot[data-state="forwarded"] { fill: none; stroke: var(--teal); stroke-width: 2.2; stroke-dasharray: 2 2; }
+    .slot[data-state="empty"] { fill: none; stroke: #e5e9da; stroke-opacity: .3; stroke-width: 1; }
+    .heap-motion { pointer-events: none; }
+    .mover { fill: #c9f5d8; stroke: #e9fff9; stroke-width: 1.5; }
+    .legend { display: flex; flex-wrap: wrap; gap: .25rem .85rem; margin-top: .6rem; padding: 0; list-style: none; color: var(--muted); font-size: .76rem; }
+    .legend li { display: flex; align-items: center; gap: .32rem; }
+    .legend i { display: inline-grid; place-items: center; width: 1.1rem; height: 1rem; border: 1px solid; border-radius: .16rem; color: var(--ink); font: 700 .65rem var(--mono); font-style: normal; }
+    .key-young { background: #1d3d36; border-color: #4f9a88; }
+    .key-old { background: #3f3320; border-color: #b9924d; }
+    .key-free { background: #1d2229; border-color: #48525f; }
+    .key-cset { border: 2px solid var(--amber); }
+    .key-dest { border: 1px dotted #e6f9ea; }
+    .key-live, .key-garbage, .key-fwd { width: .72rem; height: .72rem; border-radius: 50%; margin-inline: .2rem; }
+    .key-live { background: #c9f5d8; border-color: #c9f5d8; }
+    .key-garbage { background: #1b1a17; border-color: #e9c994; }
+    .key-fwd { border: 2px dashed var(--teal); }
+    .lab-controls { min-width: 0; padding: clamp(.75rem, 2vw, 1.1rem); display: grid; gap: .75rem; align-content: start; }
+    .event { padding: .65rem .8rem; border-left: 3px solid var(--teal); background: var(--inset); border-radius: .3rem; }
+    .event[data-kind="pause"] { border-color: var(--amber); }
+    .event[data-kind="degenerated"] { border-color: var(--peach); background: #2a1a17; }
+    .event h3 { color: var(--teal); font: 700 .84rem/1.4 var(--mono); }
+    .event[data-kind="pause"] h3 { color: var(--amber); }
+    .event[data-kind="degenerated"] h3 { color: var(--peach); }
+    .event p { margin-top: .3rem; font-size: .85rem; color: var(--muted); }
+    .experiments h3 { font-size: .95rem; margin-bottom: .45rem; }
+    .experiments ol { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+    .experiments li { display: grid; grid-template-columns: auto 1fr; gap: .45rem; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--inset); color: var(--muted); font-size: .84rem; line-height: 1.45; }
+    .experiments li[data-done] { border-color: #7bb294; }
+    .experiments .experiment-check { color: var(--teal); font: 700 1rem/1.15 var(--mono); }
+    .experiments strong { color: var(--ink); }
+    .barrier-panel { padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: #151a20; }
+    .barrier-panel h3 { font-size: .98rem; margin-bottom: .25rem; }
+    .barrier-panel > figcaption { color: var(--muted); font-size: .84rem; margin-top: 0; }
+    .reference-row { margin-top: .7rem; }
+    .reference-row h4 { margin: 0 0 .2rem; font-size: .85rem; color: var(--amber); }
+    .reference-row .lane-text { color: var(--muted); font-size: .82rem; margin-bottom: .35rem; min-height: 2.4em; }
+    .reference-flow { display: grid; grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1.25fr) auto minmax(0, .95fr); gap: .35rem; align-items: stretch; }
+    .reference-node { display: grid; justify-items: start; align-content: start; gap: .2rem; padding: .36rem .5rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--panel); }
+    .reference-label, .reference-result { font-size: .76rem; line-height: 1.4; }
+    .reference-result code { white-space: nowrap; }
+    .reference-label, .reference-arrow { color: var(--muted); }
+    .reference-arrow { align-self: center; }
+    .pointer { display: inline-flex; flex-wrap: wrap; gap: .1rem .35rem; padding: .22rem .35rem; border: 1px solid #7bb294; border-radius: .25rem; color: var(--teal); background: #1f3d36; font: 700 .72rem/1.25 var(--mono); transition: background-color .22s, color .22s; }
+    .pointer[data-state="stale"] { border-color: #b58c75; color: var(--peach); background: #3a2a24; }
+    .pointer[data-state="healed"] { background: var(--teal); color: #10201c; }
+    .barrier[data-state="waiting"] { border-color: #b58c75; }
+    .barrier[data-state="resolving"] { border-color: var(--teal); background: #1f3d36; }
+    .barrier[data-state="resolving"] .reference-label { color: var(--teal); }
+    .compare-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1.5rem; margin-bottom: 1rem; }
+    .segmented { display: inline-flex; border: 1px solid #5a6675; border-radius: .45rem; overflow: hidden; }
+    .segmented button { border: 0; border-radius: 0; min-height: 2.6rem; background: #1f252d; }
+    .segmented button + button { border-left: 1px solid #5a6675; }
+    .segmented button[aria-pressed="true"] { background: var(--amber); color: #1a1a12; }
+    .compare-tools p { color: var(--muted); font-size: .88rem; }
+    .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; align-items: start; }
+    .collector { padding: 1rem 1.05rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); transition: opacity .2s, border-color .2s, box-shadow .2s; }
+    .collector.is-focus { border-color: var(--amber); box-shadow: 0 0 0 3px #f3b86033; }
+    .compare.js[data-focus] .collector:not(.is-focus) { opacity: .6; }
+    .region:focus-visible .tile { stroke: #fff; stroke-width: 3; }
+    .collector header h3 { font-size: 1.35rem; letter-spacing: -.03em; }
+    .collector header code { display: inline-block; margin-top: .25rem; padding: .15rem .4rem; border-radius: .25rem; background: var(--inset); color: var(--amber); font-size: .8rem; }
+    .collector .tagline { margin-top: .45rem; color: var(--muted); font-size: .9rem; }
+    .meter { margin-top: .9rem; padding: .7rem .75rem; border-radius: .5rem; background: var(--inset); }
+    .meter-label { display: block; color: var(--muted); font-size: .76rem; }
+    .meter-track { position: relative; height: 1.6rem; margin-top: .45rem; border-inline-end: 1px solid var(--line); background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 3)); }
+    .meter-track::before { content: ""; position: absolute; top: calc(50% - 2px); left: var(--min); right: calc(100% - var(--max)); height: 4px; border-radius: 2px; background: var(--amber); }
+    .meter-track::after { content: ""; position: absolute; top: 50%; left: var(--mid); width: .6rem; height: .6rem; border: 2px solid var(--inset); background: var(--amber); transform: translate(-50%, -50%) rotate(45deg); }
+    .meter-ticks { position: relative; height: 1.3rem; margin-top: .15rem; color: var(--muted); font: .72rem/1.4 var(--mono); }
+    .meter-ticks span { position: absolute; white-space: nowrap; }
+    .meter-ticks span:nth-child(2) { left: calc(100% / 3); transform: translateX(-50%); }
+    .meter-ticks span:nth-child(3) { left: calc(200% / 3); transform: translateX(-50%); }
+    .meter-ticks span:last-child { right: 0; }
+    .meter-values { margin-top: .2rem; color: var(--ink); font: 700 .85rem/1.4 var(--mono); }
+    .meter-values small { display: block; color: var(--muted); font: .74rem/1.4 var(--sans); }
+    .facts-dl { display: grid; gap: .5rem; margin-top: .9rem; }
+    .facts-dl div { padding-top: .5rem; border-top: 1px solid var(--line); }
+    .facts-dl dt { color: var(--amber); font-weight: 700; font-size: .82rem; }
+    .facts-dl dd { color: var(--muted); font-size: .89rem; }
+    .facts-dl dd + dt { margin-top: .5rem; }
+    .experience { margin-top: 1rem; padding: .9rem 1.05rem; border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: .55rem; background: var(--panel); }
+    .experience h3 { font-size: 1rem; }
+    .experience p { margin-top: .3rem; color: var(--muted); font-size: .93rem; }
+    .experience strong { color: var(--ink); }
+    pre { margin: 0; padding: .95rem 1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--inset); color: var(--amber); line-height: 1.65; overflow-x: auto; font: .84rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre code { font-size: inherit; }
+    .command code { color: var(--ink); }
+    .command .flag { color: var(--amber); }
+    .log a { border-radius: .16rem; }
+    .log a:hover, .log a:focus-visible { background: #2c3a44; }
+    .log-caption { margin-top: .55rem; color: var(--muted); font-size: .88rem; }
+    .logs { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr); gap: 1rem 1.6rem; align-items: start; }
+    .logs .full { grid-column: 1 / -1; }
+    details { border: 1px solid var(--line); border-radius: .5rem; padding: .15rem .8rem; background: var(--panel); }
+    details + details { margin-top: .5rem; }
+    details[open] { padding-bottom: .65rem; }
+    summary { cursor: pointer; padding: .45rem 0; font-weight: 700; color: var(--teal); }
+    summary code { color: inherit; }
+    details p, details pre, details ol { margin-top: .3rem; }
+    details ol { padding-left: 1.3rem; }
+    details li + li { margin-top: .35rem; }
+    details p, details li { color: var(--muted); }
+    .log-annotations details { transition: background-color .25s, border-color .25s; scroll-margin-block: 1rem; }
+    .log-annotations .is-highlighted { background: #2a3a36; border-color: var(--teal); }
+    .production { margin-top: 1rem; padding: .9rem 1rem; border-left: .25rem solid var(--rust); background: #2a1d19; border-radius: .3rem; }
+    .production h3 { color: var(--peach); }
+    .production p { margin-top: .3rem; color: #d8cfc8; font-size: .93rem; }
+    .production pre { margin-top: .65rem; border-color: #5a3a31; background: #1c1311; }
+    .callout { margin-top: 1rem; padding: .9rem 1rem; border-left: .25rem solid var(--teal); background: #1b2a28; border-radius: .3rem; color: #cfd8d5; }
+    .callout strong { color: var(--ink); }
+    .callout p + p { margin-top: .5rem; }
+    .flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: 1rem; }
+    .flag { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); font-size: .9rem; color: var(--muted); }
+    .flag strong { display: block; color: var(--ink); margin-bottom: .15rem; }
+    .flag code { color: var(--amber); }
+    .flag.ok strong { color: var(--teal); }
+    .flag.bad strong { color: var(--peach); }
+    .checklist { margin-top: 1rem; padding: 0; list-style: none; counter-reset: check; }
+    .checklist li { position: relative; padding: .8rem 0 .8rem 2.2rem; border-top: 1px solid var(--line); color: var(--muted); counter-increment: check; }
+    .checklist li::before { content: counter(check, decimal-leading-zero); position: absolute; left: 0; top: .95rem; color: var(--amber); font: 700 .78rem var(--mono); }
+    .checklist strong { color: var(--ink); }
+    .checklist code { color: var(--amber); }
+    .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-top: 1.2rem; }
+    .pick { padding: 1rem 1.05rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); }
+    .pick h3 { color: var(--amber); }
+    .pick p { margin-top: .35rem; color: var(--muted); font-size: .92rem; }
+    .pick p strong { color: var(--ink); }
+    .pick .avoid { margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed var(--line); color: var(--muted); font-size: .9rem; }
+    .pick .avoid strong { color: var(--peach); }
+    .quiz { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin-top: 1.1rem; }
+    .quiz fieldset { min-width: 0; display: flex; flex-direction: column; gap: .45rem; border: 1px solid var(--line); padding: 1rem; border-radius: .6rem; background: var(--panel); }
+    .quiz legend { float: left; width: 100%; line-height: 1.4; font-weight: 750; padding: 0 0 .6rem; }
+    .quiz legend code { font-size: .85em; }
+    .choice { display: flex; align-items: baseline; gap: .5rem; padding: .4rem .55rem; font-size: .92rem; background: var(--inset); border: 1px solid #4a5563; border-radius: .3rem; cursor: pointer; }
+    .choice:hover, .choice:focus-within { border-color: var(--teal); }
+    .choice input { flex: none; margin: 0; accent-color: var(--amber); }
+    .feedback { font-size: .9rem; line-height: 1.45; min-height: 1.3em; }
+    .feedback[data-result="correct"] { color: var(--teal); }
+    .feedback[data-result="retry"] { color: var(--peach); }
+    .quiz details { font-size: .9rem; }
+    footer { border-top: 1px solid var(--line); padding-block: 1.45rem 2.5rem; }
+    footer h2 { font-size: 1.2rem; }
+    footer ul { margin: .4rem 0 .9rem; padding-left: 1.2rem; color: var(--muted); font-size: .92rem; }
+    footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; font-size: .92rem; }
+    @media (max-width: 60rem) {
+      .hero, .analogy, .lab-body { grid-template-columns: 1fr; }
+      .heap-panel { border-right: 0; border-bottom: 1px solid var(--line); }
+      .facts, .compare, .picks, .quiz { grid-template-columns: 1fr; }
+      .terms { grid-template-columns: 1fr 1fr; }
+      .logs { grid-template-columns: 1fr; }
+      .timeline, .garage { max-width: 34rem; }
+    }
+    @media (max-width: 37rem) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metrics div:nth-child(3) { border-left: 0; }
+      .metrics div:nth-child(n+3) { border-top: 1px solid var(--line); }
+      .terms, .flags { grid-template-columns: 1fr; }
+      .lane, .barrier-panel, .lab-controls, .heap-panel, .phase, .phase-rail, .controls, .metrics div, .thread-strip { padding-inline: .7rem; }
+      .reference-flow { gap: .2rem; }
+      .reference-node { padding: .3rem .25rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .thread-light, #region-grid.marking .scan-tile { animation: none !important; }
+      #region-grid.marking .scan-tile { opacity: .6; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to lesson</a>
+  <header class="wrap topbar">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="../">Interactive Learning</a>
+      <span aria-hidden="true">/</span>
+      <a href="./">Java Garbage Collection</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Shenandoah Garbage Collection</span>
+    </nav>
+    <nav class="section-nav" aria-label="Lesson sections">
+      <a href="#analogy">Valet analogy</a>
+      <a href="#lab">Visualizer</a>
+      <a href="#compare">G1 vs ZGC</a>
+      <a href="#logs">GC logs</a>
+      <a href="#decide">Decision guide</a>
+      <a href="#quiz">Quiz</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="wrap hero">
+      <div>
+        <p class="kicker">HotSpot · JDK 25 LTS · Generational Shenandoah</p>
+        <h1>Shenandoah Garbage Collection</h1>
+        <p class="lead">A team runs latency-sensitive Spring Boot microservices on OpenJDK containers with <strong>4–32 GB heaps</strong>. G1 keeps the throughput up, but every mixed pause freezes request threads for tens of milliseconds, and p99 misses its single-digit target. They do not want to wait for multi-terabyte heaps to justify a low-pause collector.</p>
+        <p>Shenandoah does the same job as G1, region by region, but <strong>copies live objects while requests keep running</strong>. Follow a forwarding ticket through the Load Reference Barrier, watch a young cycle on a region grid, and read a real JDK 25 log.</p>
+        <p class="prereq">Shenandoah ships in Red Hat's builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu and SapMachine. <strong>Oracle's JDK does not include it.</strong> On JDK 25, generational mode is a product feature that you opt into with <code>-XX:ShenandoahGCMode=generational</code>.</p>
+        <a class="start" href="#lab">Run the visualizer <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="timeline">
+        <svg viewBox="0 0 430 206" role="img" aria-labelledby="timeline-title timeline-desc">
+          <title id="timeline-title">One long G1 pause compared with Shenandoah's four short pauses</title>
+          <desc id="timeline-desc">Top row: an illustrative G1 evacuation pause stops request threads for the whole collection. Bottom row: the real Generational Shenandoah young cycle from this page stops threads four times for 0.024, 0.100, 0.013 and 0.036 milliseconds while marking, evacuation and reference updates run concurrently.</desc>
+          <defs>
+            <pattern id="pause-stripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="8" height="8" fill="#8a5a2a"/>
+              <rect width="3" height="8" fill="#b07a3c"/>
+            </pattern>
+          </defs>
+          <g font-family="ui-monospace, monospace" font-size="12">
+            <text x="12" y="18" fill="#b1b8c2" font-weight="700">G1 · EVACUATION PAUSE (ILLUSTRATIVE)</text>
+            <rect x="12" y="28" width="406" height="40" rx="4" fill="url(#pause-stripe)"/>
+            <text x="215" y="53" fill="#fff7ed" text-anchor="middle" font-size="13" font-weight="700">request threads stopped for the whole copy</text>
+            <text x="12" y="102" fill="#7ee0cc" font-weight="700">GENERATIONAL SHENANDOAH · REAL GC(1) FROM THIS PAGE</text>
+            <rect x="12" y="112" width="406" height="40" rx="4" fill="#1e3d38" stroke="#2f6a5e"/>
+            <g fill="#a9d9cd" text-anchor="middle" font-size="10">
+              <text x="63" y="136">concurrent marking</text>
+              <text x="184" y="136">concurrent evacuation</text>
+              <text x="329" y="136">concurrent update refs</text>
+            </g>
+            <g fill="#f3b860">
+              <rect x="13" y="106" width="3" height="52" rx="1"/>
+              <rect x="113" y="106" width="3" height="52" rx="1"/>
+              <rect x="254" y="106" width="3" height="52" rx="1"/>
+              <rect x="403" y="106" width="3" height="52" rx="1"/>
+            </g>
+            <g fill="#f3b860" font-size="9.5">
+              <text x="14" y="178">Init Mark</text><text x="14" y="191">0.024 ms</text>
+              <text x="114" y="178" text-anchor="middle">Final Mark</text><text x="114" y="191" text-anchor="middle">0.100 ms</text>
+              <text x="255" y="178" text-anchor="middle">Init Update Refs</text><text x="255" y="191" text-anchor="middle">0.013 ms</text>
+              <text x="403" y="178" text-anchor="end">Final Update Refs</text><text x="403" y="191" text-anchor="end">0.036 ms</text>
+            </g>
+          </g>
+        </svg>
+        <figcaption>Illustrative G1 pause versus the Generational Shenandoah young cycle logged on this page (Temurin 25.0.4, 128 MiB heap). Shenandoah stopped request threads four times for <strong>0.174 ms in total</strong>; marking, copying and reference updates happened while requests ran.</figcaption>
+      </figure>
+    </div>
+
+    <section class="wrap band" id="hook" aria-labelledby="hook-title">
+      <h2 id="hook-title">Why a web team looks at Shenandoah</h2>
+      <p class="intro">Shenandoah is a <strong>region-based, concurrently compacting</strong> collector in HotSpot. Like G1 it splits the heap into equal regions and prefers regions with the most garbage. Unlike G1, it <strong>evacuates those regions while Java threads keep allocating and serving requests</strong>, so pause times depend on thread roots and phase bookkeeping rather than on how much live data has to be copied.</p>
+      <div class="facts">
+        <div class="fact">
+          <h3>Pauses</h3>
+          <p><strong>Sub-millisecond in this page's run.</strong> A young cycle on a 128 MiB heap stopped threads four times for 0.024, 0.100, 0.013 and 0.036 ms. Across three runs the longest Shenandoah pause was 0.24 ms; G1's was 2.7 ms on the same workload.</p>
+        </div>
+        <div class="fact">
+          <h3>Heaps</h3>
+          <p><strong>Built for the 4–32 GB range.</strong> Pauses do not grow with heap size, so a service does not need a huge heap to get short pauses. In exchange, concurrent cycles need spare CPU and heap headroom for allocations that arrive while the collector works.</p>
+        </div>
+        <div class="fact">
+          <h3>Ships in</h3>
+          <p><strong>Red Hat builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu, SapMachine 17+, Debian.</strong> Not in Oracle JDK. Generational mode became a product feature in JDK 25 (JEP 521) and is still opt-in there; JEP 535 makes it the default in JDK 28.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap band" id="analogy" aria-labelledby="analogy-title">
+      <div class="analogy">
+        <div>
+          <p class="kicker">How concurrent evacuation works</p>
+          <h2 id="analogy-title">The valet parking forwarding ticket</h2>
+          <p class="intro">Picture a busy hotel garage divided into levels. Some levels are crowded with cars that have already left: the spaces are reserved, but the cars are gone. Valets move the remaining cars from a crowded level to a fresh one so the whole level can be reopened.</p>
+          <p>The entrance never closes. Guests keep arriving, park, and come back for their cars while the valets work. Whenever a valet moves a car, they <strong>leave a ticket at the old space</strong>: <em>moved to L3-03</em>. A guest who walks to the old space reads the ticket, goes to the new space, and quietly fixes the address in their own notes. Nobody has to stop every guest while the cars are moved.</p>
+          <p>In Java, the guest is a request thread, the car is an object, and the notes are references stored in fields. The ticket is a <strong>forwarding pointer</strong> and reading it is the <strong>Load Reference Barrier</strong>.</p>
+        </div>
+        <figure class="garage">
+          <svg viewBox="0 0 460 258" role="img" aria-labelledby="garage-title garage-desc">
+            <title id="garage-title">Valets move a car from a crowded level to a fresh level and leave a forwarding ticket</title>
+            <desc id="garage-desc">Level 2 is crowded: five parked cars, two free spaces and one just emptied. A valet moved the highlighted car to a free space on Level 3 and left a ticket reading moved to L3-03 at the old space. A guest at the old space reads the ticket and is routed to the new space. The garage entrance stays open.</desc>
+            <defs>
+              <marker id="garage-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#1f8a76"/></marker>
+              <g id="car"><rect width="40" height="46" rx="7" fill="#e3a64b" stroke="#8a5a14" stroke-width="2"/><rect x="6" y="7" width="28" height="10" rx="2" fill="#fff6e3"/><rect x="6" y="30" width="28" height="8" rx="2" fill="#fff6e3"/></g>
+              <g id="car-hot"><rect width="40" height="46" rx="7" fill="#e3a64b" stroke="#1f8a76" stroke-width="3"/><rect x="6" y="7" width="28" height="10" rx="2" fill="#fff6e3"/><rect x="6" y="30" width="28" height="8" rx="2" fill="#fff6e3"/></g>
+              <g id="empty"><rect width="40" height="46" rx="7" fill="none" stroke="#b9ad93" stroke-width="1.5" stroke-dasharray="3 3"/></g>
+            </defs>
+            <g font-family="ui-monospace, monospace">
+              <rect x="12" y="38" width="436" height="72" rx="8" fill="#e6dfcf" stroke="#cfc5b0"/>
+              <rect x="12" y="150" width="436" height="72" rx="8" fill="#e6dfcf" stroke="#cfc5b0"/>
+              <text x="20" y="28" font-size="12" fill="#8a5a14" font-weight="700">LEVEL 2 · CROWDED · 5 CARS, 2 FREE, 1 JUST EMPTIED</text>
+              <text x="440" y="218" font-size="12" fill="#1f7a66" font-weight="700" text-anchor="end">LEVEL 3 · FRESH · 8 SPACES, 6 FREE</text>
+              <use href="#car" x="28" y="51"/><use href="#car" x="80" y="51"/><use href="#car" x="132" y="51"/>
+              <use href="#empty" x="184" y="51"/>
+              <circle cx="204" cy="63" r="6" fill="#1c2229"/><rect x="197" y="70" width="14" height="16" rx="4" fill="#1c2229"/>
+              <rect x="183" y="94" width="44" height="14" rx="2" fill="#1f8a76"/>
+              <text x="205" y="104.5" font-size="9.5" fill="#f6f1e7" text-anchor="middle" font-weight="700">→ L3-03</text>
+              <use href="#empty" x="236" y="51"/><use href="#car" x="288" y="51"/><use href="#car" x="340" y="51"/><use href="#empty" x="392" y="51"/>
+              <use href="#car" x="28" y="163"/>
+              <use href="#car-hot" x="132" y="163"/>
+              <text x="202" y="160" font-size="9" fill="#1f7a66" font-weight="700">NEW SPACE</text>
+              <use href="#empty" x="80" y="163"/><use href="#empty" x="184" y="163"/><use href="#empty" x="236" y="163"/><use href="#empty" x="288" y="163"/><use href="#empty" x="340" y="163"/><use href="#empty" x="392" y="163"/>
+              <path d="M205 110C236 126 190 134 160 158" fill="none" stroke="#1f8a76" stroke-width="2.5" marker-end="url(#garage-arrow)"/>
+              <text x="228" y="121" font-size="9" fill="#8a5a14" font-weight="700">① valet copies the car to a fresh level</text>
+              <text x="228" y="132" font-size="9" fill="#1f7a66" font-weight="700">② ticket left at the old space</text>
+              <text x="228" y="143" font-size="9" fill="#1c2229" font-weight="700">③ guest follows it and fixes its notes</text>
+              <rect x="12" y="230" width="436" height="22" rx="6" fill="#d9d1bf" stroke="#c2b8a2"/>
+              <text x="22" y="245" font-size="11" fill="#1c2229" font-weight="700">ENTRANCE · OPEN · GUESTS KEEP ARRIVING</text>
+              <g transform="translate(320 233) scale(.45)"><use href="#car"/></g>
+              <g transform="translate(356 233) scale(.45)"><use href="#car"/></g>
+              <path d="M300 241h12m-4-4 4 4-4 4" stroke="#8a5a14" stroke-width="2" fill="none"/>
+            </g>
+          </svg>
+          <figcaption>The old space keeps a ticket until every note that names it has been fixed. Only then is the old level torn down. In the JVM the same idea lets request threads run while objects move.</figcaption>
+        </figure>
+        <dl class="terms">
+          <div><dt>Garage → heap</dt><dd>Where Java keeps objects and arrays. Shenandoah divides it into equal-sized regions, the way G1 does, and sizes them the same way (a 4 GiB heap gets 2 MiB regions, 16 GiB gets 8 MiB).</dd></div>
+          <div><dt>Parking level → region</dt><dd>A region is free, young, or old. New requests allocate into young regions; survivors age into old ones. At any moment a region has one role, and free regions take on a new role as needed.</dd></div>
+          <div><dt>Parked car → object</dt><dd>A DTO, a String, a byte buffer. A car whose guest has already left is an unreachable object: its space can be reclaimed without moving anything.</dd></div>
+          <div><dt>Guest → application thread</dt><dd>A Tomcat or Spring request thread. It keeps parking new cars (allocating) and fetching cars (reading fields) while valets work.</dd></div>
+          <div><dt>Valet → GC worker thread</dt><dd>Runs at the same time as the guests. It traces which cars are still wanted, copies the wanted cars out of crowded levels, and later rewrites every note that still names an old space.</dd></div>
+          <div><dt>Crowded level → collection-set region</dt><dd>After marking, Shenandoah picks regions with the most garbage to evacuate. Regions with no live objects at all are recycled immediately, without copying.</dd></div>
+          <div><dt>Ticket at the old space → forwarding pointer</dt><dd>When an object is copied, its old copy keeps a pointer to the new copy in its header (since JDK 13 there is no extra word per object). The old copy is never read again.</dd></div>
+          <div><dt>Guest reads the ticket → <code>Load Reference Barrier</code></dt><dd>Every reference loaded from the heap passes through a barrier. Fast path: a thread-local flag says no objects are being moved. Otherwise the barrier checks whether the object is in the collection set, follows the forwarding pointer, and can rewrite the stored reference so later loads skip the work.</dd></div>
+          <div><dt>Garage FULL sign → allocation failure</dt><dd>If requests allocate faster than the concurrent cycle frees memory, Shenandoah finishes the cycle under a stop-the-world <strong>Degenerated GC</strong>. If that is still not enough, a <strong>Full GC</strong> compacts everything. Both are long pauses, and both show up in the log.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="lab-section band" id="lab" aria-labelledby="lab-title">
+      <div class="wrap">
+        <h2 id="lab-title">Concurrent evacuation on a region grid</h2>
+        <p class="intro">Step through one <strong>young cycle</strong> of Generational Shenandoah. Request threads allocate into young regions and read objects the whole time; the collector marks, copies and updates references around them. The grid looks like the <a href="./03-g1-gc.html">G1 lab</a> on purpose: same regions, different moment for the copy. Click any tile to inspect it.</p>
+        <div class="experiments" id="experiments" hidden>
+          <h3>Try these 3 experiments</h3>
+          <ol role="list">
+            <li id="experiment-ticket"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Follow the ticket.</strong> Step until Thread A's stored reference is rewritten by its Load Reference Barrier during evacuation.</span></li>
+            <li id="experiment-race"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Win the race.</strong> Watch Thread B read an object the evacuators have not reached yet: its barrier copies the object itself.</span></li>
+            <li id="experiment-room"><span class="experiment-check" aria-hidden="true">○</span><span><span class="sr-only">Pending. </span><strong>Run out of room.</strong> Click Simulate Traffic Spike, then Step until a Degenerated GC stops every thread.</span></li>
+          </ol>
+        </div>
+        <div class="lab" id="lab-panel" hidden>
+          <div class="thread-strip" id="thread-strip" data-state="serving" role="status" aria-atomic="true">
+            <span class="thread-light" aria-hidden="true"></span>
+            <span class="thread-label">Spring Boot request threads</span>
+            <strong class="thread-message" id="thread-message">Serving GET /orders</strong>
+          </div>
+          <div class="controls">
+            <div class="buttons" role="group" aria-label="Visualizer playback">
+              <button class="play" id="play" type="button">Play</button>
+              <button id="step" type="button">Step</button>
+              <button id="reset" type="button">Reset heap</button>
+              <button id="spike" type="button">Simulate Traffic Spike</button>
+            </div>
+            <p class="controls-note">Each dot is one group of request objects (modeled as 8 MiB). The 48 tiles model a 3 GiB heap; a real 3 GiB Shenandoah heap has 3,072 regions of 1 MiB.</p>
+          </div>
+          <dl class="metrics">
+            <div><dt>Heap used · modeled</dt><dd id="heap-used"></dd></div>
+            <div><dt>Objects recycled</dt><dd id="recycled"></dd></div>
+            <div><dt>Last STW pause</dt><dd id="pause-readout"></dd></div>
+            <div><dt>Stop-the-world this cycle</dt><dd id="pause-total"></dd></div>
+          </dl>
+          <div class="phase-rail">
+            <div class="rail-caption">
+              <strong id="cycle-position"></strong>
+              <span class="rail-key">STW pause</span>
+              <span class="rail-key concurrent">Concurrent work</span>
+            </div>
+            <ol id="cycle-rail" role="list" aria-label="Modeled young-cycle phases"></ol>
+          </div>
+          <div class="phase">
+            <span class="lamp" id="phase-mode"></span>
+            <h3 id="phase-name"></h3>
+            <p id="phase-detail"></p>
+          </div>
+          <div class="lab-body">
+            <div class="heap-panel">
+              <div class="heap-head"><p><strong>Region map</strong></p><p>8 × 6 regions · Y young · O old · · free</p></div>
+              <svg id="region-grid" viewBox="0 0 636 476" role="img" aria-labelledby="map-title map-desc">
+                <title id="map-title">Shenandoah heap region map</title>
+                <desc id="map-desc">Each tile shows a region number, a role, and eight dots. Bright dots are live objects, hollow dots are unreachable objects, dashed teal rings are forwarded objects whose old copy holds a ticket, and faint outlines are empty slots. Amber outlines mark the collection set.</desc>
+              </svg>
+              <ul class="legend" aria-label="Region map legend">
+                <li><i class="key-young" aria-hidden="true">Y</i> Young</li>
+                <li><i class="key-old" aria-hidden="true">O</i> Old</li>
+                <li><i class="key-free" aria-hidden="true">·</i> Free</li>
+                <li><i class="key-cset" aria-hidden="true"></i> Collection set</li>
+                <li><i class="key-dest" aria-hidden="true"></i> Copy target</li>
+                <li><i class="key-live" aria-hidden="true"></i> Live</li>
+                <li><i class="key-garbage" aria-hidden="true"></i> Unreachable</li>
+                <li><i class="key-fwd" aria-hidden="true"></i> Forwarded</li>
+              </ul>
+              <div class="heap-head" style="margin-top:.6rem"><p>Inspect</p><p id="inspect-region" aria-live="polite"></p></div>
+            </div>
+            <div class="lab-controls">
+              <div class="event" id="event" role="status" aria-atomic="true">
+                <h3 id="event-title"></h3>
+                <p id="event-text"></p>
+              </div>
+              <figure class="barrier-panel" aria-labelledby="barrier-title">
+                <h3 id="barrier-title">Forwarding tickets · Load Reference Barrier</h3>
+                <figcaption>Each badge is a reference stored in a Java field. Teal means the address is current; peach means the object has moved and the stored address is stale until the next checked read rewrites it.</figcaption>
+                <template id="reference-row">
+                  <div class="reference-row">
+                    <h4></h4>
+                    <p class="lane-text"></p>
+                    <div class="reference-flow">
+                      <div class="reference-node">
+                        <span class="reference-label">Stored reference</span>
+                        <span class="pointer"><span></span><span></span></span>
+                      </div>
+                      <span class="reference-arrow" aria-hidden="true">→</span>
+                      <div class="reference-node barrier">
+                        <strong class="reference-label">Load Reference Barrier</strong>
+                        <span class="reference-result"><span></span> <code></code></span>
+                      </div>
+                      <span class="reference-arrow" aria-hidden="true">→</span>
+                      <div class="reference-node">
+                        <span class="reference-label">HTTP read</span>
+                        <strong class="reference-result"></strong>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </figure>
+            </div>
+          </div>
+          <span id="lab-announcement" class="sr-only" role="status"></span>
+        </div>
+        <noscript><p class="callout">JavaScript runs the visualizer. The worked trace below follows the same young cycle with the same counts.</p></noscript>
+        <details class="static-trace">
+          <summary>Follow one young cycle without the visualizer</summary>
+          <ol>
+            <li><strong>Application running.</strong> 194 of 384 toy slots are occupied (1,552 MiB of 3,072). Ten old regions hold the session cache. Young regions hold finished requests (mostly unreachable dots), a few in-flight ones, and two regions whose requests have all finished. Threads allocate three more slots (24 MiB) per beat; the cycle starts from 1,576 MiB.</li>
+            <li><strong>Pause Init Mark (0.024 ms).</strong> Both request threads stop at a safepoint. Shenandoah snapshots the thread roots and prepares concurrent marking. The pause is short because it scans thread stacks, not the heap.</li>
+            <li><strong>Concurrent marking.</strong> GC threads trace live young objects while both threads keep serving. The write barrier (SATB) records references that application code overwrites, so an object that was reachable at the start of marking is not lost.</li>
+            <li><strong>Pause Final Mark (0.100 ms).</strong> Marking drains. Seven young regions with the most garbage (five to seven unreachable dots each) become the collection set. Two regions whose requests have all finished, R28 and R33, are reclaimed without copying. Two aged regions, R03 and R21, are promoted in place: their role changes from young to old and nothing is copied.</li>
+            <li><strong>Concurrent cleanup.</strong> R28 and R33 go straight back to the free list: 16 toy objects, no copying, no pause.</li>
+            <li><strong>Concurrent evacuation.</strong> GC threads copy the six live objects out of the six request regions into R08 and leave forwarding pointers (dashed teal rings) in the old copies. Thread A loads <code>order.customer</code>, which still names R01: its Load Reference Barrier follows the ticket to R08 and rewrites the field. Thread B loads a cached route in R09 that the evacuators deliberately had not reached; its barrier copies the object into R08 as well, and a compare-and-swap decides which copy wins. Requests allocate 24 MiB during this step while the old copies still occupy space, which is why a concurrent cycle needs headroom.</li>
+            <li><strong>Pause Init Update Refs (0.013 ms) and concurrent update references.</strong> A short handover, then GC threads walk the heap and rewrite every stored reference that still names an old address. Requests keep running.</li>
+            <li><strong>Pause Final Update Refs (0.036 ms).</strong> Roots are fixed up and the seven collection-set regions become free: 49 more toy objects are reclaimed, 65 in total. Heap used falls from 1,576 MiB to 1,152 MiB even though requests allocated throughout. Stop-the-world time for the whole cycle: 0.173 ms across four pauses. The next cycle finds every young region either empty or all garbage, so it recycles six regions without copying anything: most objects die young.</li>
+          </ol>
+        </details>
+        <p class="callout"><strong>What the model leaves out.</strong> Real young cycles pick their collection set with adaptive heuristics, pace allocating threads so they do not outpace the collector, and interleave old-generation marking in the background. Old regions are compacted in place (<em>coalescing and filling</em>) in separate, rarer cycles; see the log section. Pause values come from the real GC(1) on this page; the dot counts and the 8 MiB per dot are teaching aids.</p>
+      </div>
+    </section>
+
+    <section class="wrap band" id="compare" aria-labelledby="compare-title">
+      <h2 id="compare-title">G1 vs. Shenandoah vs. ZGC</h2>
+      <p class="intro">Three collectors, three answers to the same question: <strong>when do request threads stop while live objects move?</strong> Toggle a collector to highlight its column. Pause figures are real: the same <code>ShenandoahOrderBurst</code> workload from this page, 128 MiB heap, four processors, three fresh JVMs per collector on Temurin 25.0.4.</p>
+      <div class="compare-tools">
+        <div class="segmented" role="group" aria-label="Highlight a collector">
+          <button type="button" data-collector="g1" aria-pressed="true">G1</button>
+          <button type="button" data-collector="shenandoah" aria-pressed="false">Shenandoah</button>
+          <button type="button" data-collector="zgc" aria-pressed="false">ZGC</button>
+        </div>
+        <p id="compare-hint">Highlighting G1.</p>
+      </div>
+      <div class="compare" id="compare-grid" data-focus="g1">
+        <article class="collector is-focus" data-collector="g1" aria-labelledby="collector-g1">
+          <header>
+            <h3 id="collector-g1">G1</h3>
+            <code>-XX:+UseG1GC</code>
+            <p class="tagline">The default on server-class JVMs since JDK 9. Balances throughput and latency with a soft pause goal (<code>-XX:MaxGCPauseMillis=200</code>).</p>
+          </header>
+          <div class="meter">
+            <span class="meter-label">Pauses measured here · log scale, min to max</span>
+            <div class="meter-track" style="--min: 78.9%; --mid: 85.6%; --max: 100%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
+            <p class="meter-values">0.233 / 0.370 / 2.706 ms<small>min / median / max · 78 pauses · one pause per collection</small></p>
+          </div>
+          <dl class="facts-dl">
+            <div><dt>Moves objects</dt><dd>During stop-the-world evacuation pauses, after marking most of the heap concurrently.</dd></div>
+            <div><dt>Pauses scale with</dt><dd>Live data to copy in the chosen regions plus root scanning. The soft goal is not a cap.</dd></div>
+            <div><dt>Heap overhead</dt><dd>Free regions to copy into during the pause. Adaptive young sizing keeps the reserve modest.</dd></div>
+            <div><dt>CPU</dt><dd>Most GC work happens in bursts during pauses, so between pauses more CPU is left to requests.</dd></div>
+            <div><dt>Ships in</dt><dd>Every JDK: Oracle JDK and all OpenJDK builds.</dd></div>
+            <div><dt>Log banner</dt><dd><code>Using G1</code></dd></div>
+            <div><dt>Watch for</dt><dd><code>Pause Full (G1 Compaction Pause)</code> and evacuation pauses that keep missing the goal.</dd></div>
+          </dl>
+        </article>
+        <article class="collector" data-collector="shenandoah" aria-labelledby="collector-shenandoah">
+          <header>
+            <h3 id="collector-shenandoah">Shenandoah</h3>
+            <code>-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational</code>
+            <p class="tagline">Region-based like G1, but evacuation and reference updates run concurrently, guarded by the Load Reference Barrier.</p>
+          </header>
+          <div class="meter">
+            <span class="meter-label">Pauses measured here · log scale, min to max</span>
+            <div class="meter-track" style="--min: 20.1%; --mid: 46.6%; --max: 79.2%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
+            <p class="meter-values">0.004 / 0.025 / 0.237 ms<small>min / median / max · 270 pauses · about four pauses per cycle</small></p>
+          </div>
+          <dl class="facts-dl">
+            <div><dt>Moves objects</dt><dd>Concurrently. Each cycle has four short pauses for roots and phase changes; copying and reference updates happen while requests run.</dd></div>
+            <div><dt>Pauses scale with</dt><dd>Thread roots and the work queued at each phase boundary, not heap size. Four small pauses per cycle instead of one.</dd></div>
+            <div><dt>Heap overhead</dt><dd>No extra word per object since JDK 13. Needs a collector reserve for copies plus headroom for allocations during the cycle; pacing slows allocating threads before it fails.</dd></div>
+            <div><dt>CPU</dt><dd>Concurrent workers (by default half the parallel GC threads) plus a barrier fast path on every reference load.</dd></div>
+            <div><dt>Ships in</dt><dd>Red Hat builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu, SapMachine 17+, Debian. <strong>Not in Oracle JDK.</strong></dd></div>
+            <div><dt>Log banner</dt><dd><code>Using Shenandoah</code> and <code>Mode: Generational</code></dd></div>
+            <div><dt>Watch for</dt><dd><code>Pause Degenerated GC</code> and <code>Pause Full</code> after <code>Cancelling GC: Allocation Failure</code>.</dd></div>
+          </dl>
+        </article>
+        <article class="collector" data-collector="zgc" aria-labelledby="collector-zgc">
+          <header>
+            <h3 id="collector-zgc">ZGC</h3>
+            <code>-XX:+UseZGC</code>
+            <p class="tagline">Generational-only since JDK 24. Relocates objects concurrently using colored pointers and a load barrier; aims for sub-millisecond pauses at any heap size.</p>
+          </header>
+          <div class="meter">
+            <span class="meter-label">Pauses measured here · log scale, min to max</span>
+            <div class="meter-track" style="--min: 0%; --mid: 15.9%; --max: 38.2%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
+            <p class="meter-values">0.001 / 0.003 / 0.014 ms<small>min / median / max · 105 pauses · three pauses per cycle</small></p>
+          </div>
+          <dl class="facts-dl">
+            <div><dt>Moves objects</dt><dd>Concurrently. A load barrier checks colored pointers and can heal a stale reference on the next read; thread stacks are processed concurrently too.</dd></div>
+            <div><dt>Pauses scale with</dt><dd>Very little. Pauses coordinate phase changes; most root work is concurrent.</dd></div>
+            <div><dt>Heap overhead</dt><dd>Needs room for relocation and for allocations during concurrent cycles. Too little free space shows up as <code>Allocation Stall</code> lines, not as longer pauses.</dd></div>
+            <div><dt>CPU</dt><dd>Concurrent GC threads and a load barrier. Measure throughput at your CPU limit.</dd></div>
+            <div><dt>Ships in</dt><dd>Oracle JDK and mainline OpenJDK builds on common 64-bit platforms.</dd></div>
+            <div><dt>Log banner</dt><dd><code>Using The Z Garbage Collector</code></dd></div>
+            <div><dt>Watch for</dt><dd><code>Allocation Stall</code> on request threads and CPU throttling during bursts.</dd></div>
+          </dl>
+        </article>
+      </div>
+      <div class="experience" id="experience" aria-live="polite">
+        <h3 id="experience-title">What a request thread experiences during evacuation · G1</h3>
+        <p id="experience-text">G1 stops the thread for the whole evacuation pause. The thread resumes after every live object has been copied and every reference to it rewritten, so one pause per collection carries all the latency.</p>
+      </div>
+      <details>
+        <summary>Reproduce the pause measurements</summary>
+        <p>Save the workload from the <a href="#reproduce">log section</a> as <code>ShenandoahOrderBurst.java</code>, compile once, and run three fresh JVMs per collector. Replace the collector flags for each run.</p>
+        <pre tabindex="0" aria-label="Commands to run and extract the pause measurements"><code>javac ShenandoahOrderBurst.java
+java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational '-Xlog:gc*=info' ShenandoahOrderBurst &gt; gc.log 2&gt;&amp;1
+grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</code></pre>
+        <p>The pattern matches completed stop-the-world events only. Shenandoah logs about four pauses per young cycle (Init Mark, Final Mark, Init Update Refs, Final Update Refs), so its pause count is higher while each pause is short. Single-generation Shenandoah (<code>-XX:ShenandoahGCMode=satb</code>, the JDK 25 default) measured 0.005 / 0.044 / 1.591 ms over 159 pauses on the same workload. Timings vary between runs and machines; a 128 MiB heap is a small toy next to a 4–32 GB service.</p>
+      </details>
+    </section>
+
+    <section class="wrap band" id="logs" aria-labelledby="logs-title">
+      <h2 id="logs-title">Read a JDK 25 Shenandoah log</h2>
+      <p class="intro">Start a test instance of the service with the collector and unified logging. On JDK 25 the generational mode is a product feature, so no experimental unlock is needed. Quote <code>'-Xlog:gc*'</code> if your shell expands globs.</p>
+      <pre class="command full" tabindex="0" aria-label="Service launch command"><code><span class="flag">java -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational -Xlog:gc* -jar service.jar</span></code></pre>
+      <div class="logs" style="margin-top:1rem">
+        <pre class="dark full" tabindex="0" aria-label="Startup lines confirming Shenandoah in generational mode"><code>[0.003s][info][gc     ] <a href="#log-banner">Using Shenandoah</a>
+[0.005s][info][gc,init] <a href="#log-mode">Mode: Generational</a>
+[0.005s][info][gc,init] Heap Region Size: 256K</code></pre>
+        <p class="full log-caption">Startup lines from the run below (Temurin 25.0.4+7, 128 MiB heap). The region size follows the same ergonomics as G1. Select an underlined phrase in the cycle to decode it.</p>
+        <figure>
+          <pre class="dark log" tabindex="0" aria-label="Selected lines from a real JDK 25 Generational Shenandoah young cycle"><code>[0.040s][info][gc          ] GC(1) <a href="#log-init">Pause Init Mark (Young) 0.024ms</a>
+[0.040s][info][gc          ] GC(1) <a href="#log-mark">Concurrent marking (Young) 1.551ms</a>
+[0.042s][info][gc          ] GC(1) <a href="#log-final">Pause Final Mark (Young) 0.100ms</a>
+[0.042s][info][gc,ergo     ] GC(1) <a href="#log-plan">Collectable Garbage: 20466K (97%), Immediate: 14733K (70%), 61 regions, CSet: 5732K (27%), 26 regions</a>
+[0.042s][info][gc          ] GC(1) <a href="#log-cleanup">Concurrent cleanup (Young) 43M-&gt;29M(128M) 0.009ms</a>
+[0.042s][info][gc          ] GC(1) <a href="#log-evac">Concurrent evacuation 0.456ms</a>
+[0.043s][info][gc          ] GC(1) <a href="#log-initu">Pause Init Update Refs 0.013ms</a>
+[0.043s][info][gc          ] GC(1) <a href="#log-update">Concurrent update references 0.490ms</a>
+[0.043s][info][gc          ] GC(1) <a href="#log-finalu">Pause Final Update Refs 0.036ms</a>
+[0.043s][info][gc          ] GC(1) <a href="#log-recycled">Concurrent cleanup (Young) 38M-&gt;32M(128M) 0.013ms</a></code></pre>
+          <figcaption class="log-caption">The second young cycle of the <code>ShenandoahOrderBurst</code> run, with its 128 MiB heap cap. The first cycle, GC(0), had nothing to evacuate.</figcaption>
+        </figure>
+        <div class="log-annotations" role="group" aria-label="GC log annotations">
+          <details id="log-banner">
+            <summary>Startup and logging tags</summary>
+            <p><code>Using Shenandoah</code> confirms the collector. <code>[0.003s]</code> is JVM uptime, <code>[info]</code> the log level, and <code>gc</code> or <code>gc,ergo</code> the tag. A G1 JVM prints <code>Using G1</code> here; a ZGC JVM prints <code>Using The Z Garbage Collector</code>.</p>
+          </details>
+          <details id="log-mode">
+            <summary>Which Shenandoah mode is running</summary>
+            <p><code>Mode: Generational</code> means the heap is split into young and old generations. Without <code>-XX:ShenandoahGCMode=generational</code> this line reads <code>Mode: Snapshot-At-The-Beginning (SATB)</code>: the single-generation collector, which is the JDK 25 default. JEP 535 makes generational the default in JDK 28 and deprecates <code>satb</code>.</p>
+          </details>
+          <details id="log-init">
+            <summary>Pause 1 of 4 · start marking</summary>
+            <p>Java threads stop so Shenandoah can snapshot thread roots and switch on concurrent marking. <strong>0.024 ms</strong>. The work is proportional to the number of thread stacks, not to the heap.</p>
+          </details>
+          <details id="log-mark">
+            <summary>Concurrent phase · elapsed time, not a pause</summary>
+            <p>GC threads traced live <em>young</em> objects for 1.551 ms while requests kept running. The write barrier recorded references that application code overwrote during the trace. A line without <code>Pause</code> never stopped your threads.</p>
+          </details>
+          <details id="log-final">
+            <summary>Pause 2 of 4 · finish marking and plan</summary>
+            <p>Marks are drained and roots re-scanned (<strong>0.100 ms</strong>), then Shenandoah picks the collection set and decides which aged regions to promote in place. <code>Pause Final Mark</code> is usually the longest of the four pauses.</p>
+          </details>
+          <details id="log-plan">
+            <summary>The plan in one line</summary>
+            <p>Marking found 20,466 KiB of garbage in the young generation (97% of it). <strong>Immediate</strong>: 14,733 KiB in 61 regions with no live objects at all, recycled without copying. <strong>CSet</strong>: 5,732 KiB in 26 regions that need evacuation because some objects survive there.</p>
+          </details>
+          <details id="log-cleanup">
+            <summary>Immediate garbage reclaimed</summary>
+            <p>The 61 empty regions go back to the free list: used heap fell from 43 MiB to 29 MiB of the 128 MiB committed, in 0.009 ms, without a pause. Most of a young cycle's space often comes back here.</p>
+          </details>
+          <details id="log-evac">
+            <summary>Concurrent phase · the signature step</summary>
+            <p>For 0.456 ms GC threads copied the live objects out of the 26 collection-set regions and left forwarding pointers. Request threads that loaded one of those references went through the Load Reference Barrier. This is the phase G1 does inside a pause.</p>
+          </details>
+          <details id="log-initu">
+            <summary>Pause 3 of 4 · handover</summary>
+            <p>A 0.013 ms stop to make sure every thread has finished evacuating before reference updating begins. Usually the shortest pause of the cycle.</p>
+          </details>
+          <details id="log-update">
+            <summary>Concurrent phase · rewrite the notes</summary>
+            <p>GC threads walk the heap linearly and rewrite stored references that still name old addresses (0.490 ms here). Barriers could fix each one lazily; doing it now lets the old regions be recycled.</p>
+          </details>
+          <details id="log-finalu">
+            <summary>Pause 4 of 4 · fix roots, recycle</summary>
+            <p>Thread roots are updated (<strong>0.036 ms</strong>). With no remaining references into the collection set, its regions can be reused. Four pauses, 0.174 ms of stop-the-world for the whole cycle.</p>
+          </details>
+          <details id="log-recycled">
+            <summary>Collection-set regions recycled</summary>
+            <p>The second cleanup releases the 26 evacuated regions: 38 MiB to 32 MiB used. The total cycle took about 3 ms of wall time, of which 0.174 ms stopped requests.</p>
+          </details>
+        </div>
+      </div>
+      <div class="production">
+        <h3>The lines to look for when p99 rises</h3>
+        <p>Pauses stay short until requests allocate faster than the concurrent cycle frees memory. In a tighter run with a churning session cache on a 384 MiB heap, the log showed the degradation ladder:</p>
+        <pre tabindex="0" aria-label="Real allocation failure, degenerated and full GC lines"><code>[1.529s][info][gc,thread   ] Cancelling GC: Allocation Failure
+[1.529s][info][gc          ] Failed to allocate Shared, 4112B
+[1.536s][info][gc          ] GC(88) Pause Degenerated GC (Young) (Outside of Cycle) 382M-&gt;374M(384M) 7.303ms
+[1.590s][info][gc          ] GC(92) Pause Full 382M-&gt;157M(384M) 30.745ms</code></pre>
+        <p>A <strong>Degenerated GC</strong> finishes the cycle with every thread stopped: 7.3 ms here, about 40 times the stop-the-world time of a whole healthy cycle. If it does not free enough, a <strong>Full GC</strong> compacts the entire heap under stop-the-world, 30.7 ms here. Both are preceded by <code>Cancelling GC: Allocation Failure</code>. Alert on those strings, and treat them as a headroom or allocation-rate problem, not as a tuning-knob problem.</p>
+      </div>
+      <details>
+        <summary>What an old-generation cycle looks like</summary>
+        <p>Old marking runs in the background between young cycles, in increments that a young collection can interrupt. The old cycle has a single marking pause, and old regions are compacted in place rather than evacuated. From a 640 MiB run with a 150 MiB churning session cache:</p>
+        <pre tabindex="0" aria-label="Real Generational Shenandoah old-generation lines"><code>[2.007s][info][gc          ] Trigger (Old): Old has overgrown, live at end of previous OLD marking: 40960K, current usage: 62271K, percent growth: 52.0%
+[2.034s][info][gc          ] GC(68) Concurrent marking (Old) 3.069ms
+[2.034s][info][gc,ergo     ] GC(68) Old-Gen Collectable Garbage: 18430K consolidated with free: 160K, over 139 regions
+[2.034s][info][gc          ] GC(68) Pause Final Mark (Old) 0.179ms
+[2.035s][info][gc          ] GC(68) Concurrent cleanup (Old) 424M-&gt;424M(640M) 0.019ms
+[2.066s][info][gc          ] GC(70) Coalescing and filling (Old) 1.202ms</code></pre>
+        <p><code>Trigger (Old)</code> says why the cycle started: the old generation had outgrown its expectation. <code>Coalescing and filling (Old)</code> compacts fragmented old regions concurrently by sliding live data together and filling the holes. A young cycle that runs while old marking is active takes priority; the old work resumes afterwards.</p>
+      </details>
+      <details id="reproduce">
+        <summary>Reproduce the log with a small Java workload</summary>
+        <p>Save this as <code>ShenandoahOrderBurst.java</code>. Short-lived 16 KiB bodies stand in for request payloads, a bounded array stands in for a route cache, and three overlapping 256 KiB buffers stand in for in-flight exports.</p>
+        <pre tabindex="0" aria-label="Synthetic Java allocation workload"><code>import java.util.ArrayDeque;
+
+class ShenandoahOrderBurst {
+    record Order(long id, byte[] body) {}
+
+    static final byte[][] routeCache = new byte[600][];
+    static final ArrayDeque&lt;Order&gt; inFlight = new ArrayDeque&lt;&gt;();
+    static volatile Order latest;
+
+    public static void main(String[] args) {
+        for (int request = 0; request &lt; 120_000; request++) {
+            Order order = new Order(request, new byte[16 * 1024]);
+            latest = order;
+            if (request &lt; routeCache.length || request % 25 == 0) {
+                routeCache[(int) (order.id() % routeCache.length)] = order.body();
+            }
+            if (request % 3_000 == 0) {
+                inFlight.addLast(new Order(request, new byte[256 * 1024]));
+                if (inFlight.size() &gt; 2) inFlight.removeFirst();
+            }
+            if (request % 40_000 == 0) Thread.yield();
+        }
+        System.out.println("Processed 120,000 simulated orders");
+    }
+}</code></pre>
+        <pre tabindex="0" aria-label="Commands to reproduce the GC logs"><code>javac ShenandoahOrderBurst.java
+java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational '-Xlog:gc*' ShenandoahOrderBurst</code></pre>
+        <p>Expect <code>Using Shenandoah</code>, <code>Mode: Generational</code>, about 24 young cycles and <code>Processed 120,000 simulated orders</code>. Cycle IDs and timings vary. The degenerated and full GC lines above came from the same program with a 40,000-entry churning session cache on a 384 MiB heap; the old-generation lines from the same cache on a 640 MiB heap. <code>-XX:ActiveProcessorCount=4</code> fixes the processor count HotSpot uses for ergonomics; a container CPU quota is a separate control.</p>
+      </details>
+    </section>
+
+    <section class="wrap band" id="flags" aria-labelledby="flags-title">
+      <h2 id="flags-title">Flag hygiene for JDK 25</h2>
+      <p class="intro">Shenandoah's flags changed between JDK 24 and 25 and change again in JDK 28. Check the <code>Mode:</code> startup line rather than trusting memory.</p>
+      <div class="flags">
+        <div class="flag ok"><strong>JDK 25 · generational mode</strong><code>-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational</code>. Product feature since JEP 521. No <code>-XX:+UnlockExperimentalVMOptions</code> needed.</div>
+        <div class="flag ok"><strong>JDK 24 · generational mode</strong><code>-XX:+UnlockExperimentalVMOptions -XX:ShenandoahGCMode=generational</code>. The unlock flag is harmless on JDK 25 but no longer required.</div>
+        <div class="flag"><strong>JDK 25 default · single generation</strong>Plain <code>-XX:+UseShenandoahGC</code> runs <code>satb</code> mode: one generation, every cycle marks the whole heap. JEP 535 makes generational the default in JDK 28 and deprecates <code>satb</code>.</div>
+        <div class="flag bad"><strong>Ignored with a warning</strong><code>-XX:ShenandoahGCHeuristics=...</code> in generational mode prints <code>Ignoring -XX:ShenandoahGCHeuristics input ... generational shenandoah only supports adaptive heuristics</code>. Leave it out.</div>
+        <div class="flag bad"><strong>Removed · never use</strong><code>-XX:+PrintGCDetails</code>, <code>-XX:+UseConcMarkSweepGC</code> (CMS was removed in JDK 14), and the non-generational ZGC flags removed in JDK 24. Use <code>-Xlog:gc*</code>.</div>
+        <div class="flag"><strong>Useful companions</strong><code>-Xlog:gc*:file=/var/log/gc.log:time,uptime,level,tags</code> for wall-clock timestamps; <code>-XX:ActiveProcessorCount</code> or container-aware defaults for GC thread counts; <code>-XX:MaxRAMPercentage</code> to size the heap from the container limit.</div>
+      </div>
+    </section>
+
+    <section class="wrap band" id="decide" aria-labelledby="decide-title">
+      <h2 id="decide-title">Decide between G1, Shenandoah and ZGC in a cloud container</h2>
+      <p class="intro">Pick with evidence from your own pod, under representative traffic including bursts. The order below keeps the cheapest option first.</p>
+      <ol class="checklist">
+        <li><strong>Confirm which collector your image really runs.</strong> Run <code>java -XX:+UseShenandoahGC -version</code> in the image. An <em>Unrecognized VM option</em> error means the build lacks Shenandoah (Oracle JDK, some slim images). Otherwise start the service with logging and look for <code>Using Shenandoah</code> and <code>Mode: Generational</code>. On JDK 25, plain <code>-XX:+UseShenandoahGC</code> is still single-generation.</li>
+        <li><strong>Keep G1 if it already meets p99 with margin.</strong> It is the default, needs no flags, and spends its CPU inside short bursts. Compare its pauses with request timestamps in the same window before changing anything.</li>
+        <li><strong>Try Shenandoah when pauses coincide with tail-latency spikes</strong> on a 4–32 GB heap, your JDK ships it, and the pod has spare CPU for concurrent workers. Keep the same heap and load, and compare p99, throughput, CPU and <code>Pause Degenerated GC</code> counts. Expect roughly four short pauses per cycle instead of one longer one.</li>
+        <li><strong>Try ZGC under the same conditions</strong> if you need the strictest pause bound at any heap size, or if your vendor only offers Oracle JDK. Watch for <code>Allocation Stall</code> lines and for throughput lost to concurrent work at your CPU limit.</li>
+        <li><strong>Budget memory for more than the heap.</strong> Set <code>-Xmx</code> from measured live data plus headroom for allocation during concurrent cycles, and leave room below the container limit for metaspace, thread stacks and direct buffers. Shenandoah's degradation ladder starts when that headroom runs out.</li>
+        <li><strong>Budget CPU for the collector.</strong> Concurrent workers default to half the parallel GC threads. A tight CPU limit that throttles the pod mid-cycle slows the collector, not the pause times, and can end in a degenerated GC. Set requests and limits so GC threads get real CPU during bursts, and ship GC logs to where you can alert on <code>Allocation Failure</code>.</li>
+      </ol>
+      <div class="picks">
+        <article class="pick">
+          <h3>Pick G1 when…</h3>
+          <p><strong>It meets the latency target today</strong>, the pod is small or CPU-constrained, or you want the simplest defaults. The <a href="./03-g1-gc.html">G1 lesson</a> shows how to read its mixed pauses.</p>
+          <p class="avoid"><strong>It hurts when</strong> live data copied per pause grows with the heap, exports force humongous allocations, or a Full GC lands during traffic.</p>
+        </article>
+        <article class="pick">
+          <h3>Pick Shenandoah when…</h3>
+          <p><strong>You want G1's region model with concurrent compaction</strong>, your JDK is Temurin, Corretto, Red Hat, Zulu or SapMachine, and the heap is in the single-digit to low tens of gigabytes. Generational mode on JDK 25 collects young objects cheaply and old ones rarely.</p>
+          <p class="avoid"><strong>It hurts when</strong> there is no heap headroom for allocations during a cycle (degenerated and full GCs), no spare CPU for concurrent workers, or the deployment standard is Oracle JDK.</p>
+        </article>
+        <article class="pick">
+          <h3>Pick ZGC when…</h3>
+          <p><strong>Sub-millisecond pauses are a hard requirement at any heap size</strong>, or Oracle JDK is the only approved build. The <a href="./04-zgc.html">ZGC lesson</a> covers allocation stalls and major cycles.</p>
+          <p class="avoid"><strong>It hurts when</strong> free space is too tight for relocation and allocation (allocation stalls on request threads) or the CPU budget cannot absorb the concurrent threads.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap band" id="quiz" aria-labelledby="quiz-title">
+      <h2 id="quiz-title">Check your understanding</h2>
+      <p class="intro">Choose one answer per scenario.</p>
+      <form class="quiz" id="quiz-form">
+        <fieldset>
+          <legend>A JDK 25 pod starts with <code>-XX:+UseShenandoahGC</code> and nothing else. Which collector is running?</legend>
+          <label class="choice"><input type="radio" name="mode" value="a"><span>Generational Shenandoah, because it is the default in JDK 25.</span></label>
+          <label class="choice"><input type="radio" name="mode" value="b"><span>Single-generation (SATB) Shenandoah; generational mode needs <code>-XX:ShenandoahGCMode=generational</code>.</span></label>
+          <label class="choice"><input type="radio" name="mode" value="c"><span>G1, because Shenandoah still needs an experimental unlock.</span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>On JDK 25 the default <code>ShenandoahGCMode</code> is <code>satb</code>. The startup line reads <code>Mode: Snapshot-At-The-Beginning (SATB)</code>. JEP 535 flips the default in JDK 28.</p></details>
+        </fieldset>
+        <fieldset>
+          <legend>An HTTP thread loads <code>order.customer</code> right after Shenandoah copied that object. What happens?</legend>
+          <label class="choice"><input type="radio" name="barrier" value="a"><span>The Load Reference Barrier follows the forwarding pointer, returns the new address, and can rewrite the stored reference.</span></label>
+          <label class="choice"><input type="radio" name="barrier" value="b"><span>All request threads stop until GC has rewritten every reference to the moved object.</span></label>
+          <label class="choice"><input type="radio" name="barrier" value="c"><span>The thread reads the old copy, which stays valid until the end of the cycle.</span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>The barrier resolves the move on that load and heals the field so later loads take the fast path. The old copy is never read again; it only holds the ticket.</p></details>
+        </fieldset>
+        <fieldset>
+          <legend>Every <code>Pause</code> line is under 0.3 ms, yet p99 spikes when a burst hits a 2 GiB pod. Which log lines point at GC headroom?</legend>
+          <label class="choice"><input type="radio" name="headroom" value="a"><span><code>Concurrent marking (Young) 1.551ms</code></span></label>
+          <label class="choice"><input type="radio" name="headroom" value="b"><span><code>Pause Init Update Refs 0.013ms</code></span></label>
+          <label class="choice"><input type="radio" name="headroom" value="c"><span><code>Cancelling GC: Allocation Failure</code> followed by <code>Pause Degenerated GC ... 7.303ms</code></span></label>
+          <p class="feedback" role="status"></p>
+          <details><summary>Show answer</summary><p>An allocation failure cancels the concurrent cycle and finishes it under a stop-the-world degenerated GC, which can upgrade to a Full GC. Give the heap more headroom or lower the allocation rate.</p></details>
+        </fieldset>
+      </form>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <h2>References</h2>
+    <ul>
+      <li><a href="https://openjdk.org/jeps/521">JEP 521 · Generational Shenandoah</a>, <a href="https://openjdk.org/jeps/535">JEP 535 · Shenandoah GC: Generational Mode by Default</a>, and <a href="https://openjdk.org/jeps/404">JEP 404 · Generational Shenandoah (Experimental)</a></li>
+      <li><a href="https://wiki.openjdk.org/display/shenandoah/Main">OpenJDK Shenandoah wiki</a> · modes, heuristics, cycle phases, failure modes and vendor availability</li>
+      <li>Roman Kennke, Red Hat Developer: <a href="https://developers.redhat.com/blog/2019/06/27/shenandoah-gc-in-jdk-13-part-1-load-reference-barriers">Shenandoah GC in JDK 13, Part 1: Load reference barriers</a> and <a href="https://developers.redhat.com/blog/2019/06/28/shenandoah-gc-in-jdk-13-part-2-eliminating-the-forward-pointer-word">Part 2: Eliminating the forward pointer word</a></li>
+      <li><a href="https://docs.redhat.com/en/documentation/red_hat_build_of_openjdk/25/html/getting_started_with_eclipse_temurin/temurin-overview_openjdk">Red Hat · Eclipse Temurin overview</a> (Temurin includes Shenandoah from version 11 onward) and <a href="https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html">Oracle JDK 25 · Available collectors</a></li>
+      <li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes · Resource requests and limits</a></li>
+    </ul>
+    <nav aria-label="Course navigation">
+      <a href="../">Learning directory</a>
+      <a href="./">Java Garbage Collection</a>
+      <a href="./03-g1-gc.html">G1 Garbage Collection</a>
+      <a href="./04-zgc.html">Generational ZGC</a>
+    </nav>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+      const get = (id) => document.getElementById(id);
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const NS = 'http://www.w3.org/2000/svg';
+      const regionCount = 48;
+      const columns = 8;
+      const slots = 8;
+      const mibPerSlot = 8;
+      const totalMib = regionCount * slots * mibPerSlot;
+      const svg = (tag, attributes = {}) => {
+        const element = document.createElementNS(NS, tag);
+        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+        return element;
+      };
+      const name = (index) => 'R' + String(index + 1).padStart(2, '0');
+      const tilePosition = (index) => [2 + (index % columns) * 80, 2 + Math.floor(index / columns) * 80];
+      const slotPosition = (slot) => [13 + (slot % 4) * 16, 46 + Math.floor(slot / 4) * 15];
+      const mib = (slotCount) => (slotCount * mibPerSlot).toLocaleString('en-US');
+
+      const phases = [
+        { key: 'run', name: 'Application running', kind: 'run' },
+        { key: 'init', name: 'Pause Init Mark (Young)', kind: 'pause', pause: 0.024 },
+        { key: 'mark', name: 'Concurrent marking (Young)', kind: 'concurrent', action: 'mark' },
+        { key: 'final', name: 'Pause Final Mark (Young)', kind: 'pause', pause: 0.100, action: 'select' },
+        { key: 'cleanup', name: 'Concurrent cleanup (Young)', kind: 'concurrent', action: 'cleanup' },
+        { key: 'evac', name: 'Concurrent evacuation', kind: 'concurrent', action: 'evacuate' },
+        { key: 'initu', name: 'Pause Init Update Refs', kind: 'pause', pause: 0.013 },
+        { key: 'update', name: 'Concurrent update references', kind: 'concurrent', action: 'update' },
+        { key: 'finalu', name: 'Pause Final Update Refs', kind: 'pause', pause: 0.036, action: 'recycle' },
+        { key: 'done', name: 'Cycle complete', kind: 'run', action: 'summary' }
+      ];
+      const phaseIndex = (key) => phases.findIndex((phase) => phase.key === key);
+      const degeneratedPause = 7.303;
+
+      const newSlot = (state) => ({ state, fwd: null });
+      const region = (role, live, garbage, age = 0) => ({
+        role, age,
+        slots: [...Array(live).fill(newSlot('live')), ...Array(garbage).fill(newSlot('garbage')), ...Array(slots - live - garbage).fill(null)]
+      });
+      const freeRegion = () => ({ role: 'free', age: 0, slots: Array(slots).fill(null) });
+      const usedIn = (r) => r.slots.filter(Boolean).length;
+      const freeRegions = (regions) => regions.filter((r) => r.role === 'free').length;
+
+      function freshRegions() {
+        const regions = Array.from({ length: regionCount }, freeRegion);
+        for (const n of [2, 6, 11, 15, 17, 24, 30, 34, 39, 45]) regions[n - 1] = region('old', 7, 1);
+        for (const n of [1, 5, 10, 13, 18, 23]) regions[n - 1] = region('young', 1, 7);
+        for (const n of [28, 33]) regions[n - 1] = region('young', 0, 8);
+        for (const n of [7, 20, 25, 38]) regions[n - 1] = region('young', 5, 3);
+        for (const n of [3, 21]) regions[n - 1] = region('young', 7, 1, 2);
+        regions[8] = region('young', 2, 0);
+        return regions;
+      }
+
+      function newCycleState() {
+        return { cset: [], immediate: [], promoted: [], destinations: [], destRegion: null, moved: [], marked: false, selected: false, stwTotal: 0, pauses: 0, degenerated: 0, usedBefore: null,
+          objectA: null, objectB: null, refA: null, healedA: false, copiedB: false, healedThisStep: false, summary: '', cleanupNote: '', recycleNote: '' };
+      }
+      function newRun() {
+        const regions = freshRegions();
+        const inFlight = regions[8].slots.map((s, slot) => (s ? { region: 8, slot } : null)).filter(Boolean);
+        return { regions, allocRegion: 8, inFlight, phase: 0, cycle: 0, recycled: 0, lastPause: null, lrbFixes: 0, burst: false, inspected: null,
+          ...newCycleState() };
+      }
+      // A fresh heap plus one beat of traffic, so the first screen shows requests in flight.
+      function resetRun() {
+        state = newRun();
+        allocate(3);
+        state.usedBefore = usedSlots();
+      }
+
+      // Build the grid.
+      const map = get('region-grid');
+      const motionLayer = svg('g', { class: 'heap-motion', 'aria-hidden': 'true' });
+      const tiles = Array.from({ length: regionCount }, (_, index) => {
+        const group = svg('g', { class: 'region free', transform: 'translate(' + tilePosition(index).join(' ') + ')' });
+        const tooltip = svg('title');
+        const rect = svg('rect', { width: 72, height: 72, rx: 6, class: 'tile' });
+        const scan = svg('rect', { x: 2, y: 2, width: 68, height: 68, rx: 5, class: 'scan-tile' });
+        scan.style.setProperty('--scan-delay', (index % columns) * 95 + Math.floor(index / columns) * 28 + 'ms');
+        const label = svg('text', { x: 6, y: 19, class: 'region-id' });
+        label.textContent = name(index);
+        const type = svg('text', { x: 65, y: 20, class: 'region-type' });
+        const note = svg('text', { x: 6, y: 36, class: 'region-note' });
+        const dots = Array.from({ length: slots }, (_, slot) => {
+          const [cx, cy] = slotPosition(slot);
+          return svg('circle', { cx, cy, r: 5, class: 'slot' });
+        });
+        group.append(tooltip, rect, scan, label, type, note, ...dots);
+        group.setAttribute('tabindex', '0');
+        group.setAttribute('role', 'button');
+        const inspect = () => { state.inspected = index; render(); };
+        group.addEventListener('click', inspect);
+        group.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inspect(); }
+        });
+        map.append(group);
+        return { group, tooltip, type, note, dots };
+      });
+      map.append(motionLayer);
+
+      const rail = phases.map((phase) => {
+        const segment = document.createElement('li');
+        segment.dataset.kind = phase.kind;
+        segment.title = phase.name;
+        const text = document.createElement('span');
+        text.className = 'sr-only';
+        text.textContent = phase.name;
+        segment.append(text);
+        get('cycle-rail').append(segment);
+        return segment;
+      });
+
+      const rows = [
+        { key: 'A', title: 'HTTP thread A · checkout · order.customer', live: 'order.customer' },
+        { key: 'B', title: 'HTTP thread B · route lookup · line.item', live: 'line.item' }
+      ].map((sample) => {
+        const row = get('reference-row').content.firstElementChild.cloneNode(true);
+        row.querySelector('h4').textContent = sample.title;
+        get('lab-panel').querySelector('.barrier-panel').append(row);
+        return {
+          ...sample,
+          lane: row.querySelector('.lane-text'),
+          badge: row.querySelector('.pointer'),
+          barrier: row.querySelector('.barrier'),
+          barrierLabel: row.querySelector('.barrier .reference-result span'),
+          barrierCode: row.querySelector('.barrier code'),
+          read: row.querySelector('strong.reference-result')
+        };
+      });
+      const [rowA, rowB] = rows;
+
+      let state = newRun();
+      let timer = null;
+      let animations = [];
+
+      function stopPlayback() {
+        window.clearInterval(timer);
+        timer = null;
+        get('play').textContent = 'Play';
+      }
+      function clearMotion() {
+        for (const animation of animations) animation.cancel();
+        animations = [];
+        motionLayer.replaceChildren();
+      }
+
+      function usedSlots() {
+        return state.regions.reduce((sum, r) => sum + usedIn(r), 0);
+      }
+      function finishRequests() {
+        for (const { region: ri, slot: si } of state.inFlight) {
+          const s = state.regions[ri].slots[si];
+          if (s && !s.pinned) s.state = 'garbage';
+        }
+        state.inFlight = [];
+      }
+      // Request data that survived the previous cycle has finished by the time the next cycle starts.
+      function expireYoung() {
+        for (const r of state.regions) {
+          if (r.role !== 'young') continue;
+          for (const s of r.slots) if (s && s.state === 'live' && !s.pinned) s.state = 'garbage';
+        }
+      }
+      function allocate(count) {
+        finishRequests();
+        let placed = 0;
+        while (placed < count) {
+          let r = state.regions[state.allocRegion];
+          if (!r || r.role === 'free' || usedIn(r) === slots) {
+            let next = state.regions.findIndex((x, i) => x.role === 'young' && usedIn(x) < slots && !state.cset.includes(i));
+            if (next < 0) next = state.regions.findIndex((x) => x.role === 'free');
+            if (next < 0) break;
+            state.allocRegion = next;
+            r = state.regions[next];
+            r.role = 'young';
+            r.age = 0;
+          }
+          const index = r.slots.indexOf(null);
+          r.slots[index] = newSlot('live');
+          state.inFlight.push({ region: state.allocRegion, slot: index });
+          placed += 1;
+        }
+        return placed;
+      }
+      function applyBurst() {
+        // A burst fills every free region with requests that are still in flight (all live), so the next
+        // allocation during a concurrent phase finds no free region: an allocation failure.
+        finishRequests();
+        while (freeRegions(state.regions) > 0) {
+          const next = state.regions.findIndex((x) => x.role === 'free');
+          state.regions[next] = region('young', 8, 0);
+          for (let s = 0; s < 8; s++) state.inFlight.push({ region: next, slot: s });
+        }
+      }
+
+      function select() {
+        const young = state.regions.map((r, i) => ({ r, i })).filter(({ r }) => r.role === 'young');
+        for (const { r, i } of young) {
+          const live = r.slots.filter((s) => s && s.state === 'live').length;
+          const garbage = r.slots.filter((s) => s && s.state === 'garbage').length;
+          if (garbage > 0 && live === 0) state.immediate.push(i);
+          else if (garbage >= 5) state.cset.push({ i, garbage });
+          else if (r.age >= 2 && live >= 6) { r.role = 'old'; state.promoted.push(i); }
+        }
+        state.cset = state.cset.sort((a, b) => b.garbage - a.garbage || a.i - b.i).slice(0, 9).map((entry) => entry.i);
+        const liveSlots = (i) => state.regions[i].slots.map((s, slot) => (s && s.state === 'live' ? slot : -1)).filter((slot) => slot >= 0);
+        const first = state.cset[0];
+        const last = state.cset[state.cset.length - 1];
+        state.objectA = first === undefined ? null : { fromRegion: first, fromSlot: liveSlots(first)[0], toRegion: null, toSlot: null };
+        state.objectB = last === undefined || last === first ? null : { fromRegion: last, fromSlot: liveSlots(last)[0], toRegion: null, toSlot: null };
+        // Thread B's object is a cached route: it stays live even after the request that created it finishes.
+        if (state.objectB) state.regions[state.objectB.fromRegion].slots[state.objectB.fromSlot].pinned = true;
+        state.refA = state.objectA ? name(state.objectA.fromRegion) : null;
+        state.selected = true;
+      }
+      function cleanup() {
+        let freed = 0;
+        for (const i of state.immediate) {
+          const r = state.regions[i];
+          freed += r.slots.filter((s) => s && s.state === 'garbage').length;
+          state.regions[i] = freeRegion();
+        }
+        state.recycled += freed;
+        state.cleanupNote = state.immediate.length + ' region' + (state.immediate.length === 1 ? ' goes' : 's go') + ' straight back to the free list: ' + freed + ' toy objects, no copying, no pause.';
+        state.immediate = [];
+      }
+      function copySlot(fromRegion, fromSlot, byBarrier) {
+        // Fill the current target region before opening the next one, as a real evacuator does.
+        let target = state.destRegion;
+        if (target === null || target < 0 || state.regions[target].slots.indexOf(null) < 0) {
+          target = state.regions.findIndex((r) => r.role === 'free');
+          state.destRegion = target;
+        }
+        if (target < 0) return null;
+        state.regions[target].role = 'young';
+        const toSlot = state.regions[target].slots.indexOf(null);
+        state.regions[target].slots[toSlot] = newSlot('live');
+        const source = state.regions[fromRegion].slots[fromSlot];
+        source.fwd = name(target);
+        if (!state.destinations.includes(target)) state.destinations.push(target);
+        state.moved.push({ fromRegion, fromSlot, toRegion: target, toSlot, delay: byBarrier ? 520 : 0 });
+        return { toRegion: target, toSlot };
+      }
+      function evacuate() {
+        if (!state.cset.length) return;
+        for (const i of state.cset) {
+          const r = state.regions[i];
+          r.slots.forEach((s, slot) => {
+            if (!s || s.state !== 'live' || s.fwd) return;
+            if (state.objectB && i === state.objectB.fromRegion && slot === state.objectB.fromSlot) return; // Thread B's barrier copies this one.
+            const moved = copySlot(i, slot, false);
+            if (state.objectA && i === state.objectA.fromRegion && slot === state.objectA.fromSlot) Object.assign(state.objectA, moved);
+          });
+        }
+        if (state.objectB && !state.copiedB) {
+          const moved = copySlot(state.objectB.fromRegion, state.objectB.fromSlot, true);
+          Object.assign(state.objectB, moved || {});
+          state.copiedB = true;
+          state.lrbFixes += 1;
+        }
+      }
+      function recycle() {
+        let freed = 0;
+        for (const i of state.cset) {
+          const r = state.regions[i];
+          freed += r.slots.filter((s) => s && s.state === 'garbage' && !s.fwd).length;
+          state.regions[i] = freeRegion();
+        }
+        state.recycled += freed;
+        state.recycleNote = state.cset.length === 0
+          ? 'Roots are fixed in 0.036 ms. No regions were evacuated this cycle, so there is nothing to recycle. Requests resume.'
+          : 'Roots are fixed in 0.036 ms and the ' + state.cset.length + ' collection-set regions become free: ' + freed + ' more toy objects reclaimed, ' + state.recycled + ' in total. Requests resume.';
+        state.cset = [];
+      }
+      function healA() {
+        if (!state.objectA || state.objectA.toRegion === null) return;
+        state.refA = name(state.objectA.toRegion);
+        state.healedA = true;
+        state.healedThisStep = true;
+        state.lrbFixes += 1;
+      }
+
+      function animateMoves(moves) {
+        if (reducedMotion.matches || typeof motionLayer.animate !== 'function') return;
+        for (const move of moves) {
+          const [tx, ty] = tilePosition(move.fromRegion);
+          const [sx, sy] = slotPosition(move.fromSlot);
+          const [dx, dy] = tilePosition(move.toRegion);
+          const [ex, ey] = slotPosition(move.toSlot);
+          const dot = svg('circle', { cx: tx + sx, cy: ty + sy, r: 5, class: 'mover' });
+          motionLayer.append(dot);
+          const animation = dot.animate(
+            [{ transform: 'translate(0px, 0px)' }, { transform: `translate(${dx + ex - tx - sx}px, ${dy + ey - ty - sy}px)` }],
+            { duration: 680, delay: move.delay || 0, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }
+          );
+          animation.onfinish = () => dot.remove();
+          animations.push(animation);
+        }
+      }
+
+      function describeRegion(index) {
+        const r = state.regions[index];
+        const live = r.slots.filter((s) => s && s.state === 'live' && !s.fwd).length;
+        const forwarded = r.slots.filter((s) => s && s.fwd).length;
+        const garbage = r.slots.filter((s) => s && s.state === 'garbage' && !s.fwd).length;
+        const parts = [];
+        if (state.cset.includes(index)) parts.push('collection set #' + (state.cset.indexOf(index) + 1));
+        if (state.promoted.includes(index)) parts.push('promoted in place');
+        if (state.destinations.includes(index)) parts.push('evacuation target');
+        parts.push(r.role + ' region');
+        const counts = [];
+        if (live) counts.push(live + ' live');
+        if (forwarded) counts.push(forwarded + ' forwarded');
+        if (garbage) counts.push(garbage + ' unreachable');
+        return name(index) + ': ' + parts.join(', ') + (counts.length ? ' · ' + counts.join(', ') : ' · empty');
+      }
+
+      function renderGrid() {
+        state.regions.forEach((r, index) => {
+          const tile = tiles[index];
+          const classes = ['region', r.role];
+          if (state.cset.includes(index)) classes.push('cset');
+          if (state.immediate.includes(index)) classes.push('immediate');
+          if (state.destinations.includes(index)) classes.push('destination');
+          if (state.promoted.includes(index)) classes.push('promoting');
+          if (r.slots.some((s) => s && s.fwd)) classes.push('forwarded');
+          if (state.inspected === index) classes.push('inspected');
+          tile.group.setAttribute('class', classes.join(' '));
+          tile.type.textContent = r.role === 'young' ? 'Y' : r.role === 'old' ? 'O' : '·';
+          let note = '';
+          const rank = state.cset.indexOf(index);
+          const forwarded = r.slots.find((s) => s && s.fwd);
+          if (forwarded) note = '→ ' + forwarded.fwd;
+          else if (rank >= 0) note = 'CSet #' + (rank + 1);
+          else if (state.immediate.includes(index)) note = 'Immediate';
+          else if (state.destinations.includes(index)) note = 'To-space';
+          else if (state.promoted.includes(index)) note = 'Promoted';
+          tile.note.textContent = note;
+          tile.dots.forEach((dot, slot) => {
+            const s = r.slots[slot];
+            dot.dataset.state = !s ? 'empty' : s.fwd ? 'forwarded' : s.state === 'live' ? (state.marked ? 'marked' : 'live') : 'garbage';
+          });
+          tile.tooltip.textContent = describeRegion(index);
+          tile.group.setAttribute('aria-label', describeRegion(index) + '. Activate to inspect.');
+        });
+      }
+
+      function renderRows(phase) {
+        const paused = phase.kind === 'pause';
+        const a = state.objectA;
+        const movedA = Boolean(a) && a.toRegion !== null;
+        const staleA = movedA && state.refA === name(a.fromRegion);
+        rowA.badge.dataset.state = state.healedThisStep ? 'healed' : staleA ? 'stale' : 'current';
+        rowA.badge.firstElementChild.textContent = state.healedThisStep ? 'Rewritten' : staleA ? 'Stale / peach' : 'Current / teal';
+        rowA.badge.lastElementChild.textContent = ' · ' + (state.refA || '—');
+        rowA.barrier.dataset.state = state.healedThisStep ? 'resolving' : staleA ? 'waiting' : 'ready';
+        rowA.barrierLabel.textContent = state.healedThisStep ? 'Followed ticket' : staleA ? 'Ticket available' : a ? 'Fast path: address current' : 'Fast path: nothing moving';
+        rowA.barrierCode.textContent = state.healedThisStep || staleA ? name(a.fromRegion) + ' → ' + name(a.toRegion) : '';
+        rowA.read.textContent = paused ? 'Paused at the safepoint'
+          : state.healedThisStep ? 'Read at ' + name(a.toRegion) + ' · field rewritten'
+            : staleA ? 'Next read checks ' + name(a.fromRegion)
+              : state.refA ? 'Can read at ' + state.refA : 'Ready';
+
+        const b = state.objectB;
+        const copiedB = state.copiedB && Boolean(b) && b.toRegion !== null;
+        const resolvingB = copiedB && phase.key === 'evac';
+        rowB.badge.dataset.state = resolvingB ? 'healed' : 'current';
+        rowB.badge.firstElementChild.textContent = resolvingB ? 'Rewritten' : 'Current / teal';
+        rowB.badge.lastElementChild.textContent = ' · ' + (b ? name(copiedB ? b.toRegion : b.fromRegion) : '—');
+        rowB.barrier.dataset.state = resolvingB ? 'resolving' : 'ready';
+        rowB.barrierLabel.textContent = resolvingB ? 'Copied it now (CAS)' : 'Fast path: nothing moving';
+        rowB.barrierCode.textContent = resolvingB ? name(b.fromRegion) + ' → ' + name(b.toRegion) : '';
+        rowB.read.textContent = paused ? 'Paused at the safepoint'
+          : resolvingB ? 'Read at ' + name(b.toRegion) + ' · field rewritten'
+            : b ? 'Can read at ' + name(copiedB ? b.toRegion : b.fromRegion) : 'Ready';
+      }
+
+      function laneTexts(phase) {
+        const a = state.objectA;
+        const b = state.objectB;
+        const servingA = 'Checkout ' + (state.cycle + 41) + ' reads order.customer and allocates a response buffer.';
+        const servingB = 'Route lookup ' + (state.cycle + 12) + ' reads a cached session route and increments its hit counter.';
+        const texts = {
+          run: [servingA, servingB],
+          init: ['Stopped at the safepoint: thread stacks snapshotted in 0.024 ms.', 'Stopped at the safepoint with thread A.'],
+          mark: ['Serving while GC threads trace live young objects. The SATB write barrier logs a reference it overwrites.', servingB],
+          final: ['Stopped for 0.100 ms while marking drains and the collection set is chosen.', 'Stopped with thread A.'],
+          cleanup: ['Serving. Regions with no live objects are being recycled without copying.', servingB],
+          evac: [
+            a && a.toRegion !== null ? 'Loads order.customer: the field still says ' + name(a.fromRegion) + '. Its Load Reference Barrier follows the ticket to ' + name(a.toRegion) + ' and rewrites the field.' : 'Serving while GC threads copy live objects out of the collection set.',
+            b && state.copiedB && b.toRegion !== null ? 'Loads an object in ' + name(b.fromRegion) + ' that the evacuators had not reached. Its barrier copies the object to ' + name(b.toRegion) + ' now; a compare-and-swap keeps one copy.' : 'Serving while GC threads copy live objects.'
+          ],
+          initu: ['Stopped for 0.013 ms: evacuation is complete on every thread.', 'Stopped with thread A.'],
+          update: ['Serving. GC threads walk the heap and rewrite references that still name old addresses.', servingB],
+          finalu: ['Stopped for 0.036 ms while roots are fixed and the collection-set regions are recycled.', 'Stopped with thread A.'],
+          done: [servingA, servingB]
+        };
+        return texts[phase.key] || [servingA, servingB];
+      }
+
+      function eventFor(phase) {
+        const a = state.objectA;
+        const csetCount = state.cset.length;
+        const events = {
+          run: ['Ready · young generation filling', 'Requests allocate into young regions. Step to start a young cycle when the adaptive heuristic calls for one.'],
+          init: ['Pause Init Mark · STW', 'Both request threads stop. Shenandoah snapshots thread roots and prepares concurrent marking. 0.024 ms in the real log.'],
+          mark: ['Concurrent marking', 'GC threads trace live young objects while requests keep running. Marked dots are known live. Heap occupancy keeps rising because threads keep allocating.'],
+          final: ['Pause Final Mark · STW', csetCount === 0
+            ? 'Marking drains in 0.100 ms. No young region holds enough garbage to be worth evacuating this cycle. ' + state.immediate.length + ' region' + (state.immediate.length === 1 ? ' is' : 's are') + ' tagged for immediate recycling because nothing in them is live.'
+            : 'Marking drains in 0.100 ms. Shenandoah picks ' + csetCount + ' young regions with the most garbage for the collection set, tags ' + state.immediate.length + ' region' + (state.immediate.length === 1 ? '' : 's') + ' with no live objects for immediate recycling, and promotes ' + state.promoted.length + ' aged region' + (state.promoted.length === 1 ? '' : 's') + ' in place.'],
+          cleanup: ['Concurrent cleanup', state.cleanupNote],
+          evac: ['Concurrent evacuation', csetCount === 0
+            ? 'Nothing needs evacuation this cycle: every young region either holds too little garbage to be worth copying or has no live objects at all. Threads keep serving.'
+            : 'GC threads copy live objects out of the ' + csetCount + ' collection-set regions into free regions and leave forwarding pointers in the old copies. Both threads keep serving; each one that loads a moved reference goes through its Load Reference Barrier.' + (a && a.toRegion !== null ? ' Thread A\'s field now names ' + name(a.toRegion) + '.' : '')],
+          initu: ['Pause Init Update Refs · STW', 'A 0.013 ms handover so every thread has finished evacuating before reference updating starts.'],
+          update: ['Concurrent update references', 'GC threads walk the heap linearly and rewrite stored references that still name old copies, so the old regions can be recycled. Threads keep serving.'],
+          finalu: ['Pause Final Update Refs · STW', state.recycleNote],
+          done: ['Cycle complete', state.summary]
+        };
+        return events[phase.key] || events.run;
+      }
+
+      const phaseDetails = {
+        run: 'Requests allocate into young regions. Shenandoah starts a young cycle when its adaptive heuristic decides the young generation has used its budget.',
+        init: 'Stop-the-world. Snapshot thread roots and switch on concurrent marking. The pause scales with the number of thread stacks, not with the heap.',
+        mark: 'Concurrent. GC threads trace live young objects while request threads keep running. The SATB write barrier records references that application code overwrites, so nothing reachable at the start of marking is lost.',
+        final: 'Stop-the-world. Drain marking queues, re-scan roots, choose the collection set (young regions with the most garbage) and promote aged regions in place.',
+        cleanup: 'Concurrent. Regions with no live objects are recycled immediately, without copying anything.',
+        evac: 'Concurrent. Copy live objects out of the collection set into free regions and install forwarding pointers in the old copies. The Load Reference Barrier keeps request threads on the new copies.',
+        initu: 'Stop-the-world. Make sure every thread has finished evacuating before reference updating starts. Usually the shortest pause of the cycle.',
+        update: 'Concurrent. Walk the heap linearly and rewrite stored references that still name old copies, so the old regions can be recycled.',
+        finalu: 'Stop-the-world. Update roots and recycle the collection-set regions.',
+        done: 'Step again to start another young cycle on the same heap, or Simulate Traffic Spike to see what happens when the heap runs out of room during a cycle.'
+      };
+
+      function render() {
+        const phase = phases[state.phase];
+        const used = usedSlots();
+        const paused = phase.kind === 'pause';
+        get('heap-used').textContent = mib(used) + ' / ' + mib(totalSlots()) + ' MiB';
+        get('recycled').textContent = state.recycled;
+        get('pause-readout').textContent = state.lastPause === null ? '—' : state.lastPause.toFixed(3) + ' ms';
+        get('pause-total').textContent = state.stwTotal === 0 ? '—' : state.stwTotal.toFixed(3) + ' ms / ' + state.pauses + ' pause' + (state.pauses === 1 ? '' : 's') + (state.degenerated ? ' + degen' : '');
+        get('cycle-position').textContent = 'Cycle ' + (state.cycle + 1) + ' · step ' + (state.phase + 1) + ' of ' + phases.length;
+        rail.forEach((segment, index) => {
+          segment.toggleAttribute('data-past', index < state.phase);
+          if (index === state.phase) segment.setAttribute('aria-current', 'step');
+          else segment.removeAttribute('aria-current');
+        });
+        get('phase-name').textContent = phase.name;
+        get('phase-detail').textContent = phaseDetails[phase.key];
+        const degeneratedStep = state.degenerated === 1 && phase.key === 'done';
+        const mode = paused ? 'STW Pause' : degeneratedStep ? 'Degenerated GC this cycle' : phase.kind === 'concurrent' ? 'Concurrent · HTTP threads running' : 'Application · serving requests';
+        const lamp = get('phase-mode');
+        lamp.textContent = mode;
+        lamp.dataset.tone = paused ? 'pause' : degeneratedStep ? 'degenerated' : 'run';
+        const [title, text] = eventFor(phase);
+        const event = get('event');
+        event.dataset.kind = paused ? 'pause' : degeneratedStep ? 'degenerated' : 'run';
+        get('event-title').textContent = title;
+        get('event-text').textContent = text;
+        const strip = get('thread-strip');
+        strip.dataset.state = paused ? 'pause' : degeneratedStep ? 'degenerated' : 'serving';
+        get('thread-message').textContent = paused ? 'Threads stopped · ' + phase.name : degeneratedStep ? 'Degenerated GC · 7.303 ms with every thread stopped' : 'Serving GET /orders';
+        const lanes = laneTexts(phase);
+        rowA.lane.textContent = lanes[0];
+        rowB.lane.textContent = lanes[1];
+        renderRows(phase);
+        renderGrid();
+        const inspected = state.inspected === null ? 'Click a tile to read its role and contents.' : describeRegion(state.inspected);
+        get('inspect-region').textContent = inspected;
+        const spike = get('spike');
+        spike.toggleAttribute('data-queued', state.burst);
+        spike.textContent = state.burst ? 'Burst queued' : 'Simulate Traffic Spike';
+        get('play').textContent = timer === null ? 'Play' : 'Pause';
+        map.classList.toggle('marking', phase.key === 'mark');
+      }
+      function totalSlots() { return regionCount * slots; }
+
+      function completeExperiment(id, message) {
+        const experiment = get('experiment-' + id);
+        if (experiment.hasAttribute('data-done')) return '';
+        experiment.setAttribute('data-done', '');
+        experiment.querySelector('.experiment-check').textContent = '✓';
+        experiment.querySelector('.sr-only').textContent = 'Completed. ';
+        return ' Experiment complete. ' + message;
+      }
+
+      function advance(manual, lead = '') {
+        state.healedThisStep = false;
+        if (phases[state.phase].key === 'done') {
+          // The next step lands on "Application running" of a new cycle on the same heap.
+          state.cycle += 1;
+          Object.assign(state, newCycleState());
+          state.lastPause = null;
+          state.phase = -1;
+        }
+        if (state.burst) {
+          state.burst = false;
+          applyBurst();
+          lead += 'Traffic burst landed: every free region is now in flight. ';
+        }
+        state.phase = Math.min(state.phase + 1, phases.length - 1);
+        const phase = phases[state.phase];
+        let degeneratedNow = false;
+        if (phase.kind === 'pause') {
+          state.lastPause = phase.pause;
+          state.stwTotal += phase.pause;
+          state.pauses += 1;
+          if (phase.action === 'select') select();
+          if (phase.action === 'recycle') recycle();
+        } else if (phase.kind === 'concurrent') {
+          if (phase.action === 'mark') state.marked = true;
+          if (phase.action === 'cleanup') cleanup();
+          if (phase.action === 'evacuate') { evacuate(); healA(); animateMoves(state.moved); }
+          allocate(3);
+          if (freeRegions(state.regions) < 4) {
+            degeneratedNow = true;
+            state.lastPause = degeneratedPause;
+            state.stwTotal += degeneratedPause;
+            state.pauses += 1;
+            state.degenerated = 1;
+            if (!state.selected) select();
+            state.marked = true;
+            cleanup(); evacuate(); recycle();
+            if (state.objectA && state.objectA.toRegion !== null) state.refA = name(state.objectA.toRegion);
+            state.phase = phaseIndex('done');
+            state.summary = 'Allocation failure: a traffic burst filled the heap while GC worked concurrently. Shenandoah cancelled the cycle and finished it under a ' + degeneratedPause + ' ms Degenerated GC with every thread stopped, about 40 times the stop-the-world time of a healthy cycle. Heap used fell to ' + mib(usedSlots()) + ' MiB. Add headroom or lower the allocation rate to avoid this.';
+          }
+        } else if (phase.key === 'done') {
+          state.summary = state.pauses + ' pauses, ' + state.stwTotal.toFixed(3) + ' ms of stop-the-world in total. Heap used went from ' + mib(state.usedBefore) + ' MiB to ' + mib(usedSlots()) + ' MiB although requests allocated throughout. ' + state.recycled + ' toy objects recycled so far. Step to run the next cycle on this heap.';
+        } else if (phase.key === 'run') {
+          // Requests that outlived the previous cycle have finished; most objects die young.
+          expireYoung();
+          allocate(3);
+          state.usedBefore = usedSlots();
+        }
+        render();
+        let progress = '';
+        if (state.healedThisStep) progress += completeExperiment('ticket', 'Thread A\'s Load Reference Barrier followed the ticket from ' + name(state.objectA.fromRegion) + ' to ' + name(state.objectA.toRegion) + ' and rewrote the field.');
+        if (state.copiedB && phases[state.phase].key === 'evac') progress += completeExperiment('race', 'Thread B\'s barrier copied an object before the evacuators reached it.');
+        if (degeneratedNow) progress += completeExperiment('room', 'The Degenerated GC stopped every request thread.');
+        if (manual || progress) {
+          get('lab-announcement').textContent = lead + phases[state.phase].name + '. ' + get('event-text').textContent + progress;
+        }
+      }
+
+      get('play').addEventListener('click', () => {
+        if (timer !== null) { stopPlayback(); render(); return; }
+        get('play').textContent = 'Pause';
+        advance(false);
+        timer = window.setInterval(() => advance(false), 1700);
+      });
+      get('step').addEventListener('click', () => { stopPlayback(); advance(true); });
+      get('reset').addEventListener('click', () => {
+        stopPlayback(); clearMotion(); resetRun(); render();
+        get('lab-announcement').textContent = 'Visualizer reset. Completed experiments stay checked.';
+      });
+      get('spike').addEventListener('click', () => {
+        state.burst = true;
+        const queued = 'Traffic burst queued. It lands on the next step and fills every free region with requests that are still in flight. ';
+        if (phases[state.phase].key === 'run') { stopPlayback(); advance(true, queued); return; }
+        render();
+        get('lab-announcement').textContent = queued;
+      });
+
+      // Comparison toggle.
+      const experiences = {
+        g1: ['G1', 'G1 stops the thread for the whole evacuation pause. It resumes after every live object has been copied and every reference to it rewritten, so one pause per collection carries all the latency, and that pause grows with the live data in the chosen regions.'],
+        shenandoah: ['Shenandoah', 'Shenandoah keeps the thread running through the copy. Each reference it loads from the heap passes the Load Reference Barrier: a thread-local flag makes the common case a single check, and only a load that names an object in the collection set follows a ticket and rewrites the field. The thread stops only for the four short phase-boundary pauses.'],
+        zgc: ['ZGC', 'ZGC also keeps the thread running. Its load barrier checks pointer metadata (colors) on each reference load and can heal a stale reference on the next read. Thread stacks are processed concurrently too, so even the phase-boundary pauses stay very short.']
+      };
+      const compare = get('compare-grid');
+      compare.classList.add('js');
+      for (const button of document.querySelectorAll('.segmented button')) {
+        button.addEventListener('click', () => {
+          for (const other of document.querySelectorAll('.segmented button')) other.setAttribute('aria-pressed', String(other === button));
+          const key = button.dataset.collector;
+          compare.dataset.focus = key;
+          for (const card of compare.querySelectorAll('.collector')) card.classList.toggle('is-focus', card.dataset.collector === key);
+          get('compare-hint').textContent = 'Highlighting ' + experiences[key][0] + '.';
+          get('experience-title').textContent = 'What a request thread experiences during evacuation · ' + experiences[key][0];
+          get('experience-text').textContent = experiences[key][1];
+        });
+      }
+
+      // Log annotations.
+      let highlighted = null;
+      let highlightTimer = null;
+      for (const link of document.querySelectorAll('#logs .log a[href^="#log-"], #logs pre a[href^="#log-"]')) {
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          const annotation = get(link.hash.slice(1));
+          annotation.open = true;
+          window.clearTimeout(highlightTimer);
+          highlighted?.classList.remove('is-highlighted');
+          annotation.classList.add('is-highlighted');
+          highlighted = annotation;
+          highlightTimer = window.setTimeout(() => annotation.classList.remove('is-highlighted'), 1400);
+          annotation.querySelector('summary').focus({ preventScroll: true });
+          const bounds = annotation.getBoundingClientRect();
+          if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+            annotation.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      // Quiz.
+      const quiz = get('quiz-form');
+      const answers = {
+        mode: { choice: 'b', hints: { a: 'Check the startup line without the mode flag. Which JEP changes the default, and in which release?', c: 'JEP 521 made generational mode a product feature in JDK 25. The question is which mode a bare flag selects.' } },
+        barrier: { choice: 'a', hints: { b: 'Think about the garage: do all guests stop when one car moves? Which threads pause, and when?', c: 'The old copy only holds the ticket. The to-space invariant guarantees reads and writes go to the new copy.' } },
+        headroom: { choice: 'c', hints: { a: 'A line without Pause never stopped a thread. Look for the line that says the cycle was cancelled.', b: 'This is the shortest of the four pauses. What happens when allocation outpaces the concurrent cycle?' } }
+      };
+      for (const answer of quiz.querySelectorAll('details')) answer.hidden = true;
+      quiz.addEventListener('change', (event) => {
+        const choice = event.target;
+        const answer = answers[choice.name];
+        if (!answer) return;
+        const fieldset = choice.closest('fieldset');
+        const feedback = fieldset.querySelector('.feedback');
+        if (choice.value === answer.choice) {
+          feedback.dataset.result = 'correct';
+          feedback.textContent = 'Correct. ' + fieldset.querySelector('details p').textContent;
+        } else {
+          feedback.dataset.result = 'retry';
+          feedback.textContent = 'Try again. ' + answer.hints[choice.value];
+        }
+      });
+
+      resetRun();
+      render();
+      get('lab-panel').hidden = false;
+      get('experiments').hidden = false;
+    })();
+  </script>
+</body>
+</html>
