@@ -1,0 +1,1563 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#10171f">
+  <meta name="description" content="Replay Linux latency spikes, follow a 64-byte market tick into a Java ByteBuffer, and place a trading workload on a dual-socket NUMA server.">
+  <title>Linux OS Tuning, Thread Pinning &amp; Kernel-Bypass Networking</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10171f;
+      --deep: #0d141c;
+      --panel: #151f29;
+      --lift: #1d2a36;
+      --line: #354553;
+      --faint: #263542;
+      --text: #f1f5f7;
+      --muted: #b0bec9;
+      --mint: #84e3cb;
+      --amber: #ffc78d;
+      --coral: #ff8f7a;
+      --pink: #f1a6b8;
+      --blue: #9ecdfa;
+      --purple: #cab9fc;
+      --yellow: #e6dd87;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
+    h1, h2, h3, h4, p, figure, fieldset, dl, dd { margin: 0; }
+    h1, h2, h3, h4 { line-height: 1.14; text-wrap: balance; }
+    p + p { margin-top: .65rem; }
+    h2 { font-size: clamp(1.85rem, 3.8vw, 2.95rem); letter-spacing: -.05em; }
+    h3 { font-size: 1.12rem; }
+    h4 { font-size: 1rem; }
+    a { color: var(--mint); text-underline-offset: .24em; }
+    a:hover { color: var(--text); }
+    code, pre { font-family: var(--mono); }
+    code { color: var(--blue); overflow-wrap: anywhere; }
+    button { cursor: pointer; min-height: 2.55rem; padding: .46rem .82rem; color: var(--text); background: var(--lift); border: 1px solid #4c6173; border-radius: .37rem; font: 650 .86rem/1.25 system-ui, sans-serif; }
+    button:enabled:hover { border-color: var(--mint); }
+    button:disabled { cursor: default; opacity: .52; }
+    button.primary { background: var(--mint); color: #112520; border-color: var(--mint); }
+    button.primary:enabled:hover { background: #a8f0dd; }
+    button[aria-pressed="true"] { background: #183a36; border-color: var(--mint); color: var(--mint); }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .skip { position: absolute; z-index: 2; top: .5rem; left: .5rem; padding: .65rem; background: var(--deep); }
+    .skip:not(:focus), .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .wrap { width: min(75rem, calc(100% - 3rem)); margin-inline: auto; }
+
+    /* Top bar & Hero */
+    .top { background: var(--deep); border-bottom: 1px solid var(--faint); }
+    .top .wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .35rem 1.25rem; min-height: 3.5rem; padding-block: .5rem; }
+    .breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; min-width: 0; color: var(--muted); font-size: .875rem; line-height: 1.5; }
+    .breadcrumb a { color: var(--text); font-weight: 620; text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { color: var(--mint); text-decoration: underline; }
+    .breadcrumb [aria-current="page"] { color: var(--muted); }
+    .section-nav { display: flex; gap: .4rem 1.15rem; flex-wrap: wrap; }
+    .section-nav a { color: var(--muted); font-size: .875rem; font-weight: 650; text-decoration: none; }
+    .section-nav a:hover { color: var(--mint); }
+    .hero { background: radial-gradient(ellipse at 87% 45%, #173137 0, transparent 63%), var(--deep); border-bottom: 1px solid var(--line); }
+    .hero-inner { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(16.5rem, 1fr); align-items: center; gap: 2rem; padding-block: clamp(2rem, 5vw, 4rem); }
+    .eyebrow, .label { color: var(--muted); font: 650 .78rem/1.4 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
+    .eyebrow { color: var(--mint); }
+    h1 { margin: .55rem 0 .9rem; font-size: clamp(2.4rem, 4.9vw, 4.35rem); letter-spacing: -.065em; }
+    h1 span { display: block; margin-top: .16em; color: var(--mint); font-size: .68em; letter-spacing: -.045em; }
+    .lead { max-width: 58ch; font-size: clamp(1rem, 1.45vw, 1.12rem); }
+    .subtle { color: var(--muted); }
+    .hero .subtle { font-size: .9rem; margin-top: .75rem; }
+    .hero-figure { padding: 1rem; background: #112129; border: 1px solid #416060; border-radius: .65rem; }
+    .hero-figure figcaption { margin-bottom: .65rem; color: var(--mint); }
+    .signal { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: .33rem; }
+    .signal span:not(.link) { display: grid; align-content: center; gap: .18rem; height: 4.6rem; padding: .35rem; background: #192d36; border: 1px solid #456467; border-radius: .32rem; text-align: center; font-size: .84rem; line-height: 1.2; }
+    .signal small { color: var(--muted); font: .72rem var(--mono); }
+    .signal .link { color: var(--mint); }
+    .hero-figure p { margin-top: .65rem; color: var(--muted); font-size: .86rem; }
+    .bridge-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1.2rem; }
+    .bridge-card { padding: .8rem .95rem; border: 1px solid var(--faint); border-radius: .45rem; background: var(--deep); font-size: .89rem; }
+    .bridge-card strong { display: block; margin-bottom: .22rem; color: var(--text); font-size: .9rem; }
+    .bridge-card.trading { border-color: #365c59; background: #102026; }
+    .bridge-card.trading strong { color: var(--mint); }
+    .bridge-card p { color: var(--muted); }
+
+    /* Shared layout */
+    section { padding-block: clamp(2.5rem, 5.5vw, 4.3rem); border-bottom: 1px solid var(--faint); scroll-margin-top: .75rem; }
+    .section-head { display: grid; gap: .55rem; margin-bottom: 1.2rem; }
+    .section-head p:last-child { color: var(--muted); max-width: 78ch; }
+    .panel { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1.1rem; padding: .9rem 1.15rem; border-bottom: 1px solid var(--line); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
+    .status { color: var(--mint); font: 650 .8rem/1.4 var(--mono); }
+    .note { margin-top: .85rem; padding: .75rem .95rem; border-left: 3px solid var(--mint); background: var(--panel); color: var(--muted); font-size: .92rem; }
+    .note strong { color: var(--text); }
+    details { margin-top: .7rem; padding: .72rem .95rem; border: 1px solid var(--faint); border-radius: .4rem; background: var(--deep); }
+    summary { cursor: pointer; color: var(--text); font-weight: 680; }
+    details p, details ul, details pre { margin-top: .6rem; color: var(--muted); }
+    details ul { padding-left: 1.28rem; }
+    details li + li { margin-top: .48rem; }
+    details pre { overflow: auto; padding: .75rem; border: 1px solid var(--faint); border-radius: .35rem; background: var(--bg); font: .81rem/1.55 var(--mono); color: var(--text); }
+    details pre code { overflow-wrap: normal; }
+
+    /* Section 1: Jitter Dashboard */
+    .preset-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; padding: .65rem 1.15rem; border-bottom: 1px solid var(--faint); background: var(--deep); }
+    .preset-bar .label { margin-right: .25rem; }
+    .preset-btn { min-height: 2.15rem; padding: .3rem .68rem; font-size: .81rem; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 1fr); }
+    .chart-panel { min-width: 0; padding: clamp(.85rem, 2.2vw, 1.2rem); }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+    .metric { min-width: 0; padding: .6rem .75rem; background: var(--deep); border: 1px solid var(--faint); border-radius: .34rem; }
+    .metric dt { line-height: 1.2; font-size: .8rem; color: var(--muted); }
+    .metric dd { margin-top: .24rem; font: 700 clamp(1.02rem, 2.1vw, 1.44rem)/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .metric .median { color: var(--mint); }
+    .metric .tail { color: var(--amber); }
+    .metric .tail.clean { color: var(--mint); }
+    .metric .spikes { color: var(--text); }
+    .metric .spikes.clean { color: var(--mint); }
+    .chart-legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .35rem .9rem; margin-block: .85rem .45rem; color: var(--muted); font-size: .81rem; }
+    .legend-lines { display: flex; flex-wrap: wrap; gap: .3rem .85rem; }
+    .legend-lines span { display: inline-flex; align-items: center; gap: .35rem; }
+    .line-key { width: 1.1rem; border-top: 2px solid var(--key); }
+    .line-key.baseline { border-top-style: dashed; }
+    .plot { position: relative; padding: .35rem; border: 1px solid var(--faint); border-radius: .35rem; background: var(--deep); }
+    .plot canvas { display: block; width: 100%; height: clamp(14rem, 28vw, 19.5rem); cursor: crosshair; }
+    .inspect-strip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem .8rem; margin-top: .6rem; padding: .48rem .68rem; border: 1px solid var(--faint); border-radius: .34rem; background: var(--deep); font: .8rem/1.4 var(--mono); color: var(--muted); }
+    .inspect-strip strong { color: var(--text); }
+    .mentor-box { margin-top: .72rem; padding: .72rem .88rem; border: 1px solid #35545b; border-left: 3px solid var(--mint); border-radius: .36rem; background: #102027; font-size: .88rem; line-height: 1.48; }
+    .mentor-box .mentor-tag { display: inline-block; margin-bottom: .22rem; color: var(--mint); font: 700 .73rem/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+    .mentor-box p { color: var(--text); }
+    .mentor-box .tradeoff { margin-top: .35rem; color: var(--muted); font-size: .83rem; }
+    .tuning { min-inline-size: 0; margin: 0; border: 0; border-left: 1px solid var(--line); padding: .85rem 1rem 1rem; }
+    .tuning-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .3rem; padding-bottom: .42rem; }
+    .knob { display: grid; grid-template-columns: 1.15rem minmax(0, 1fr) auto; gap: .16rem .45rem; align-items: start; padding-block: .56rem; border-top: 1px solid var(--faint); }
+    .knob .key { display: grid; place-items: center; height: 1.25rem; color: var(--key); font-size: .88rem; line-height: 1; }
+    .knob label { color: var(--text); cursor: pointer; font-size: .89rem; line-height: 1.3; font-weight: 720; }
+    .knob p { grid-column: 2 / -1; color: var(--muted); font-size: .83rem; line-height: 1.42; }
+    .cause-state { display: inline-block; margin-top: .16rem; color: var(--key); font: 650 .75rem/1.35 var(--mono); }
+    .knob:has(input:checked) .cause-state { color: var(--mint); }
+    .switch { appearance: none; position: relative; cursor: pointer; width: 2.3rem; height: 1.3rem; margin: 0; border: 1px solid #647888; border-radius: 1rem; background: var(--deep); }
+    .switch::before { content: ""; position: absolute; width: .82rem; height: .82rem; top: .16rem; left: .18rem; background: var(--muted); border-radius: 50%; transition: transform .16s ease; }
+    .switch:checked { background: #1d4a43; border-color: var(--mint); }
+    .switch:checked::before { transform: translateX(1rem); background: var(--mint); }
+
+    /* Section 2: Packet Journey Animator */
+    .journey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 2vw, 1.05rem); padding: clamp(.6rem, 2vw, 1.05rem); }
+    .lane { min-width: 0; padding: clamp(.65rem, 2vw, 1rem); border: 1px solid var(--faint); border-radius: .45rem; background: var(--deep); display: flex; flex-direction: column; }
+    .lane.kernel { --route: var(--amber); }
+    .lane.bypass { --route: var(--mint); }
+    .lane-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .35rem .6rem; }
+    .lane h3 { color: var(--route); }
+    .lane-badge { padding: .16rem .46rem; border: 1px solid var(--line); border-radius: .28rem; font: 650 .73rem/1.35 var(--mono); color: var(--muted); background: var(--panel); white-space: nowrap; }
+    .lane-badge.done { border-color: var(--mint); color: var(--mint); background: #132d2b; }
+    .lane .subtle { margin-top: .3rem; font-size: .85rem; line-height: 1.38; }
+    .lane ol { --row: 3.4rem; position: relative; list-style: none; margin: .78rem 0; padding: 0; }
+    .lane ol::before { content: ""; position: absolute; top: calc(var(--row) / 2); bottom: calc(var(--row) / 2); left: .68rem; border-left: 1px solid #4c606f; }
+    .lane li { position: relative; height: var(--row); display: flex; align-items: center; }
+    .step-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; height: calc(var(--row) - .22rem); min-height: 0; padding: .24rem .55rem .24rem 2.25rem; text-align: left; background: transparent; border: 1px solid transparent; border-radius: .35rem; font-weight: 400; }
+    .step-btn:enabled:hover { background: #14202b; border-color: #3e5566; }
+    .step-btn::before { position: absolute; left: .43rem; width: .5rem; height: .5rem; border-radius: 50%; border: 1px solid var(--route); background: var(--deep); content: ""; }
+    .lane li[aria-current] .step-btn { border-color: var(--route); background: var(--panel); color: var(--route); }
+    .lane li strong { display: block; font-size: .9rem; line-height: 1.18; color: var(--text); }
+    .lane li[aria-current] strong { color: var(--route); }
+    .lane li small { display: block; margin-top: .14rem; color: var(--muted); font-size: .77rem; line-height: 1.15; }
+    .ring-tag { flex-shrink: 0; padding: .12rem .36rem; border-radius: .24rem; font: 650 .68rem/1.3 var(--mono); letter-spacing: .03em; border: 1px solid var(--faint); background: var(--bg); color: var(--muted); }
+    .ring-tag.ring0 { color: var(--amber); border-color: #5a4630; background: #211a14; }
+    .ring-tag.ring3 { color: var(--mint); border-color: #2f5a51; background: #112523; }
+    .ring-tag.hw { color: var(--blue); border-color: #36506b; background: #121e2b; }
+    .packet { z-index: 1; position: absolute; top: calc(var(--row) / 2 - .59rem); left: -.01rem; display: grid; place-items: center; width: 1.42rem; height: 1.18rem; border-radius: .24rem; background: var(--route); color: var(--deep); font: 800 .73rem/1 var(--mono); pointer-events: none; transform: translateY(calc(var(--step, 0) * var(--row))); transition: transform .38s ease; }
+    .bypass-advantage { margin: .35rem 0 .7rem; padding: .55rem .72rem; border: 1px dashed #3b635b; border-radius: .34rem; background: #102424; color: var(--mint); font-size: .82rem; line-height: 1.4; }
+    .lane-readout { margin-top: auto; min-height: 5.5rem; padding-top: .68rem; border-top: 1px solid var(--faint); color: var(--muted); font-size: .875rem; line-height: 1.46; }
+    .lane-readout strong { color: var(--route); }
+    .card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .9rem; }
+    .text-card { padding: .9rem 1rem; }
+    .text-card p { margin-top: .5rem; color: var(--muted); font-size: .91rem; }
+
+    /* Section 3: NUMA Map */
+    .numa-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+    .placement-options { display: flex; flex-wrap: wrap; gap: .42rem; }
+    .placement-options label { display: inline-flex; align-items: center; min-height: 2.45rem; padding: .34rem .62rem; border-radius: .35rem; border: 1px solid #4c6173; background: var(--deep); font-size: .85rem; font-weight: 650; cursor: pointer; }
+    .placement-options input { accent-color: var(--mint); margin: 0 .4rem 0 0; }
+    .placement-options label:has(:checked) { color: var(--mint); border-color: var(--mint); background: #142a2a; }
+    .mode-toggle { display: inline-flex; align-items: center; gap: .5rem; font-size: .84rem; font-weight: 650; color: var(--muted); cursor: pointer; }
+    .topology { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.5rem, .38fr) minmax(0, 1fr); align-items: center; gap: .55rem; padding: 1rem; }
+    .socket { display: grid; gap: .4rem; padding: .8rem; background: var(--deep); border: 1px solid var(--line); border-radius: .45rem; }
+    .socket h3 { color: var(--mint); }
+    .socket > p { font: .76rem/1.35 var(--mono); color: var(--muted); }
+    .chip { min-width: 0; padding: .46rem .62rem; border: 1px dashed #415264; border-radius: .32rem; color: var(--muted); font-size: .84rem; line-height: 1.3; }
+    .chip strong { display: block; color: inherit; line-height: 1.25; }
+    .chip.active { color: var(--text); background: #173138; border: 1px solid #567e7d; }
+    .chip.active span { color: var(--mint); }
+    .chip.remote-alert { color: var(--text); background: #2b2117; border: 1px solid #8a643b; }
+    .chip.remote-alert span { color: var(--amber); }
+    .chip.bypassed { opacity: .68; }
+    .fabric { text-align: center; color: var(--mint); font: 650 .76rem/1.4 var(--mono); overflow-wrap: anywhere; }
+    .fabric-track { display: block; margin: .5rem 0; border-top: 2px dashed #49756d; }
+    .fabric-sub { display: block; margin-top: .2rem; font-size: .7rem; color: var(--muted); font-weight: 500; }
+    .topology:not([data-crossings="0"]) .fabric { color: var(--amber); }
+    .topology:not([data-crossings="0"]) .fabric-track { border-color: var(--amber); }
+    .route-report { padding: .85rem 1rem; border-top: 1px solid var(--line); }
+    .route-report p { margin-bottom: .5rem; }
+    .route-report ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0; margin: 0; list-style: none; }
+    .route-report li { padding: .5rem .65rem; background: var(--deep); border: 1px solid var(--faint); border-radius: .32rem; font-size: .83rem; }
+    .route-report li span { display: block; font: 650 .76rem/1.4 var(--mono); color: var(--mint); }
+    .route-report li[data-remote="true"] { border-color: #5c452d; }
+    .route-report li[data-remote="true"] span { color: var(--amber); }
+    .route-report li small { display: block; margin-top: .16rem; color: var(--muted); font-size: .75rem; }
+
+    /* Section 4: Command Reference */
+    .cmd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .command { padding: .92rem 1rem; display: flex; flex-direction: column; }
+    .command p { margin-top: .48rem; color: var(--muted); font-size: .88rem; }
+    .command pre { max-width: 100%; overflow: auto; padding: .75rem; margin: .6rem 0 0; border: 1px solid var(--faint); border-radius: .35rem; background: var(--deep); font: .81rem/1.55 var(--mono); tab-size: 2; }
+    .command pre code { overflow-wrap: normal; }
+    .copy-status { color: var(--mint); min-height: 1.5rem; margin-top: .5rem; font-size: .875rem; }
+    .command-head { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .4rem; }
+
+    /* Section 5: Intuition Checks */
+    .quiz-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+    .quiz-card { padding: .95rem 1rem; display: flex; flex-direction: column; gap: .65rem; }
+    .quiz-card p.prompt { color: var(--muted); font-size: .89rem; line-height: 1.48; }
+    .quiz-choices { display: grid; gap: .4rem; }
+    .quiz-choice { text-align: left; font-weight: 600; font-size: .83rem; padding: .48rem .65rem; min-height: 2.35rem; }
+    .quiz-choice[data-state="correct"] { background: #14332d; border-color: var(--mint); color: var(--mint); }
+    .quiz-choice[data-state="wrong"] { background: #2f1f22; border-color: var(--coral); color: var(--coral); }
+    .quiz-feedback { margin-top: auto; padding: .6rem .72rem; border-radius: .34rem; border: 1px solid var(--faint); background: var(--deep); color: var(--muted); font-size: .83rem; line-height: 1.44; }
+    .quiz-feedback strong { color: var(--text); }
+    .quiz-feedback[data-tone="good"] { border-color: #356358; }
+    .quiz-feedback[data-tone="good"] strong { color: var(--mint); }
+    .quiz-feedback[data-tone="hint"] { border-color: #6b4c32; }
+    .quiz-feedback[data-tone="hint"] strong { color: var(--amber); }
+
+    /* Footer */
+    .sources { padding: 1.85rem 0 2.4rem; }
+    .sources h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+    .sources ul { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; padding: 0; margin: .7rem 0 1rem; list-style: none; font-size: .87rem; }
+    .back-links { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; padding-top: .85rem; border-top: 1px solid var(--faint); font-size: .88rem; }
+
+    @media (max-width: 60rem) {
+      .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+      .tuning { border-left: 0; border-top: 1px solid var(--line); }
+      .knob { padding-block: .62rem; }
+      .quiz-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 46rem) {
+      .wrap { width: calc(100% - 1.35rem); }
+      .hero-inner, .cmd-grid, .card-grid, .bridge-strip { grid-template-columns: minmax(0, 1fr); }
+      .hero-inner { gap: 1.15rem; }
+      .hero-figure { padding: .78rem; }
+      .metric { padding: .52rem .48rem; }
+      .metric dt { font-size: .74rem; }
+      .journey-grid { grid-template-columns: minmax(0, 1fr); }
+      .lane ol { --row: 3.45rem; }
+      .topology { grid-template-columns: minmax(0, 1fr) minmax(4.2rem, .4fr) minmax(0, 1fr); padding: .65rem; gap: .32rem; }
+      .socket { padding: .48rem; }
+      .chip { padding: .38rem .45rem; font-size: .8rem; }
+      .fabric { font-size: .7rem; }
+      .route-report ol { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to lesson</a>
+  <header class="top">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <a href="../">Low-Latency Java Roadmap</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Linux OS Tuning &amp; Kernel Bypass</span>
+      </nav>
+      <nav class="section-nav" aria-label="Lesson sections">
+        <a href="#jitter">Jitter</a>
+        <a href="#packets">Packet journey</a>
+        <a href="#numa">NUMA</a>
+        <a href="#commands">Commands</a>
+        <a href="#check">Check</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap hero-inner">
+        <div>
+          <p class="eyebrow">Weeks 18–20 · Low-latency Java</p>
+          <h1>Linux OS Tuning, Thread Pinning <span>&amp; Kernel-Bypass Networking</span></h1>
+          <p class="lead">Your Java decoder is already zero-allocation and runs in under a microsecond. Why do one in a thousand market ticks still arrive 150 µs late? Because Linux’s defaults optimize for throughput and power savings—not deterministic tail latency.</p>
+          <p class="subtle">Assumes basic Java threads and TCP sockets. For background, see <a href="../tail-latency/">Tail Latency</a> and <a href="../wire-protocols/">Binary Wire Protocols</a>.</p>
+        </div>
+        <figure class="hero-figure">
+          <figcaption class="label">One 64-byte market tick</figcaption>
+          <div class="signal">
+            <span><strong>TCP sender</strong><small>Small write</small></span><span class="link" aria-hidden="true">→</span>
+            <span><strong>Server NIC</strong><small>RX queue</small></span><span class="link" aria-hidden="true">→</span>
+            <span><strong>Java worker</strong><small>ByteBuffer</small></span>
+          </div>
+          <p>The NIC is the network interface card. RX means receive. The 64 bytes are the application payload.</p>
+        </figure>
+      </div>
+      <div class="wrap" style="padding-bottom: clamp(1.5rem, 3.5vw, 2.3rem);">
+        <div class="bridge-strip">
+          <div class="bridge-card">
+            <strong>What a Java web developer expects (Spring / Tomcat)</strong>
+            <p>Let Linux load-balance 200 threads across any core, sleep idle CPUs to save watts, batch small TCP writes, and wake sleeping readers with kernel interrupts. A 150 µs OS pause disappears inside a 20 ms HTTP request.</p>
+          </div>
+          <div class="bridge-card trading">
+            <strong>What a trading matching engine needs</strong>
+            <p>Dedicate one isolated core to the hot Java thread, keep it awake in C0 on the NIC’s own NUMA socket, flush small writes immediately, and optionally poll the NIC ring from user space to bypass kernel wakeups entirely.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="jitter" aria-labelledby="jitter-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow">1 · Interactive latency simulator</p>
+          <h2 id="jitter-title">Jitter Dashboard</h2>
+          <p>Jitter is the spread between typical work (p50, the median) and rare slow outliers (p99.9, where only 1 in 1,000 ticks takes longer). Toggle the five hardware and Linux switches one by one: each removes a specific family of spikes and tells you why.</p>
+        </header>
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Java matching thread latency trace</h3>
+              <span class="status" id="dash-status">SIMULATED TRACE · 2,000 TICKS / WINDOW</span>
+            </div>
+            <div class="controls" data-js hidden>
+              <button type="button" id="dash-play">Pause trace</button>
+              <button type="button" id="dash-step">Step window</button>
+              <button type="button" id="dash-reset">Reset</button>
+            </div>
+          </div>
+          <div class="preset-bar" data-js hidden>
+            <div class="controls" role="group" aria-label="Tuning presets">
+              <span class="label">Presets</span>
+              <button type="button" class="preset-btn" data-preset="untuned" aria-pressed="true">Untuned defaults (0/5)</button>
+              <button type="button" class="preset-btn" data-preset="kernel" aria-pressed="false">OS-tuned kernel (4/5)</button>
+              <button type="button" class="preset-btn" data-preset="bypass" aria-pressed="false">Full kernel bypass (5/5)</button>
+            </div>
+            <span class="subtle" style="font-size: .8rem;">Hover or click any point on the chart to inspect that window</span>
+          </div>
+          <div class="dashboard-grid">
+            <figure class="chart-panel">
+              <dl class="metrics" aria-label="Visible 36-window trace summary">
+                <div class="metric"><dt>p50 (typical)</dt><dd class="median" id="median-value">8.4 µs</dd></div>
+                <div class="metric"><dt>Peak p99.9 (in view)</dt><dd class="tail" id="tail-value">174.1 µs</dd></div>
+                <div class="metric"><dt>Spike windows (in view)</dt><dd class="spikes" id="spikes-value">12 / 36</dd></div>
+              </dl>
+              <div class="chart-legend" data-js hidden>
+                <div class="legend-lines">
+                  <span><i class="line-key" style="--key: var(--mint)"></i> p50</span>
+                  <span><i class="line-key" style="--key: var(--amber)"></i> p99.9</span>
+                  <span><i class="line-key baseline" style="--key: #9bafbf"></i> Untuned p99.9</span>
+                </div>
+                <span id="latest-readout" class="subtle">Latest window: —</span>
+              </div>
+              <div class="plot" data-js hidden>
+                <canvas id="trace" role="img" aria-label="Scrolling p50, p99.9 and untuned p99.9 traces over 36 windows. Use the switches to suppress spike categories and read the mentor explanation below.">The adjacent values and spike summaries describe the trace.</canvas>
+              </div>
+              <div class="inspect-strip" id="inspect-strip" data-js hidden>
+                <span id="inspect-window"><strong>Window 36</strong> · Linux kernel socket</span>
+                <span id="inspect-values">p50 — · p99.9 — · Untuned —</span>
+              </div>
+              <div class="mentor-box" id="mentor-box" aria-live="polite">
+                <span class="mentor-tag" id="mentor-tag">Mentor note · Untuned baseline</span>
+                <p id="mentor-text">All five OS jitter sources are active. Notice how p50 stays calm near 8.4 µs while rare bursts throw p99.9 past 160 µs. Flip any switch on the right—or try the presets above—to see which spikes vanish and why.</p>
+                <p class="tradeoff" id="mentor-tradeoff">Start by enabling TCP_NODELAY to remove the tallest purple triangles (▲), then work down to kernel bypass.</p>
+              </div>
+              <p class="sr-only" role="status" id="dash-announcement"></p>
+              <noscript><p class="note">Worked window (no JavaScript): Of 2,000 ticks, 1,997 finish in 8 µs. Three small TCP writes wait behind unacknowledged data and finish in 160 µs. The median (p50) is 8 µs while p99.9 (the 1,998th sorted tick) jumps to 160 µs. Removing sender-side Nagle batching collapses both back to ~8 µs; switching to OpenOnload busy-polling cuts the baseline roughly in half to ~4 µs.</p></noscript>
+            </figure>
+
+            <fieldset class="tuning" aria-labelledby="tuning-title">
+              <legend class="sr-only">Five hardware and OS latency tuning switches</legend>
+              <div class="tuning-head"><h3 id="tuning-title">5 Hardware / OS switches</h3><span class="label" id="switch-count" data-js hidden>0 of 5 on</span></div>
+
+              <div class="knob" style="--key: var(--pink)">
+                <span class="key" aria-hidden="true">●</span>
+                <label for="pin">Pin thread to isolated core (<code>isolcpus</code>)</label>
+                <input class="switch" type="checkbox" role="switch" id="pin" aria-describedby="pin-effect" data-js hidden>
+                <p id="pin-effect">Keeps the matching thread on one dedicated CPU away from cron, GC, and OS daemons. <span class="cause-state">● Scheduler contention</span></p>
+              </div>
+
+              <div class="knob" style="--key: var(--yellow)">
+                <span class="key" aria-hidden="true">◆</span>
+                <label for="idle">Disable CPU C-states</label>
+                <input class="switch" type="checkbox" role="switch" id="idle" aria-describedby="idle-effect" data-js hidden>
+                <p id="idle-effect">Prevents the core from dropping into deep power-saving sleep during quiet gaps. <span class="cause-state">◆ Idle exit</span></p>
+              </div>
+
+              <div class="knob" style="--key: var(--blue)">
+                <span class="key" aria-hidden="true">■</span>
+                <label for="memory">Pin memory to local NUMA node</label>
+                <input class="switch" type="checkbox" role="switch" id="memory" aria-describedby="memory-effect" data-js hidden>
+                <p id="memory-effect">Allocates order-book and receive buffers in Socket 0 RAM instead of crossing the interconnect. <span class="cause-state">■ Remote memory</span></p>
+              </div>
+
+              <div class="knob" style="--key: var(--purple)">
+                <span class="key" aria-hidden="true">▲</span>
+                <label for="nodelay">Enable <code>TCP_NODELAY</code></label>
+                <input class="switch" type="checkbox" role="switch" id="nodelay" aria-describedby="nodelay-effect" data-js hidden>
+                <p id="nodelay-effect">Disables Nagle’s algorithm on the sender so 64-byte ticks flush immediately. <span class="cause-state">▲ Sender batching</span></p>
+              </div>
+
+              <div class="knob" style="--key: var(--coral)">
+                <span class="key" aria-hidden="true">✦</span>
+                <label for="bypass">Switch to Solarflare OpenOnload</label>
+                <input class="switch" type="checkbox" role="switch" id="bypass" aria-describedby="bypass-effect" data-js hidden>
+                <p id="bypass-effect">Moves TCP/IP to a user-space spinning stack, bypassing kernel IRQ and wakeup paths. <span class="cause-state">✦ Kernel RX wakeup</span></p>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <details>
+          <summary>How this simulator models p50, p99.9, and real-world limits</summary>
+          <p>Each chart point summarizes 2,000 synthetic ticks measured from the sender’s TCP write to the complete 64-byte tick inside Java’s receive buffer. On a repeatable 30-window cycle, each enabled jitter source injects a 3-tick burst into two windows. The simulator sorts all 2,000 samples per window, reads sample #1,000 for p50 and #1,998 for p99.9, and replays the full 36-window history identically whenever you flip a switch so the dashed untuned baseline stays apples-to-apples.</p>
+          <p><strong>Where the toy model simplifies reality:</strong> Real spikes can overlap and create queueing cascades. A real Nagle + Linux delayed-ACK stall can hit <strong>40 ms</strong> (40,000 µs)—far taller than the ~160 µs teaching scale shown here. Also, enabling OpenOnload’s busy-spin keeps the polling core in C0 automatically, which already masks C-state wakeups on that core even if C-states remain enabled system-wide.</p>
+        </details>
+        <details>
+          <summary>What each of the five switches does on a real Linux box</summary>
+          <ul>
+            <li><strong>Core isolation (<code>isolcpus</code> / cpusets).</strong> Affinity tells Linux where a thread <em>may</em> run; isolation tells Linux to keep other runnable work <em>off</em> that CPU. Booting with <code>isolcpus=domain,4</code> removes CPU 4 from normal scheduler load balancing (modern kernels prefer cgroup v2 <code>cpuset.cpus.partition=isolated</code> for runtime control). Always check and silence the SMT hyperthread sibling (<code>thread_siblings_list</code>) too.</li>
+            <li><strong>CPU C-states.</strong> Deep idle states (C3/C6) gate clocks and power; exiting them takes tens of microseconds. Benchmark with realistic quiet gaps between bursts. Compare limiting idle depth (e.g., <code>intel_idle.max_cstate=1</code> or <code>cpupower idle-set -D 10</code>) against disabling deep sleep completely, because disabling C-states increases heat and can reduce single-core Turbo headroom on adjacent cores.</li>
+            <li><strong>Local NUMA memory.</strong> CPU pinning and memory placement are separate policies. Linux backs new anonymous memory on <em>first touch</em> according to the touching thread’s policy. Launching with <code>numactl --membind=0</code> and touching pre-allocated buffers on Socket 0 keeps hot cache fills off the inter-socket link.</li>
+            <li><strong><code>TCP_NODELAY</code>.</strong> Nagle buffers a small outgoing write when earlier bytes are still unacknowledged. In Java NIO, call <code>channel.setOption(StandardSocketOptions.TCP_NODELAY, true)</code> on the <strong>sending</strong> socket (and on the matching engine’s outbound order-reply socket). Expect higher packet-per-second rates in exchange for removing batching stalls.</li>
+            <li><strong>Solarflare OpenOnload.</strong> An <code>LD_PRELOAD</code>-style user-space TCP/UDP stack for supported AMD Solarflare NICs. Supported sockets run in user space without changing Java’s socket API; unsupported sockets fall back silently to Linux unless monitored with <code>onload_stackdump</code>. Busy-spinning consumes 100% of a logical CPU while active and falls back to interrupts if spin timeouts expire.</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+
+    <section id="packets" aria-labelledby="packet-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow">2 · Toy example — receive path</p>
+          <h2 id="packet-title">Packet Journey Animator</h2>
+          <p>Watch the same 64-byte market tick race from the NIC wire into your Java <code>ByteBuffer</code>. Compare the standard Linux kernel interrupt path (crossing Hardware → Ring 0 Kernel → Ring 3 User) against an OpenOnload user-space poll loop.</p>
+        </header>
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>64-byte tick: Kernel socket vs. Kernel bypass</h3>
+              <span class="status" id="packet-status">At the wire (step 0 of 6)</span>
+            </div>
+            <div class="controls" data-js hidden>
+              <button class="primary" type="button" id="packet-play">Play race</button>
+              <button type="button" id="packet-step">Step forward</button>
+              <button type="button" id="packet-reset">Reset</button>
+            </div>
+          </div>
+          <div class="journey-grid">
+            <article class="lane kernel">
+              <div class="lane-top">
+                <h3>Linux kernel socket</h3>
+                <span class="lane-badge" id="kernel-badge">Stage 1 / 7 · HW</span>
+              </div>
+              <p class="subtle">Interrupt-driven · crosses Ring 0 kernel &amp; wakes a blocked thread</p>
+              <ol id="kernel-path">
+                <li aria-current="step" data-ring="HW" data-detail="A 64-byte TCP payload arrives inside an Ethernet frame on the server NIC.">
+                  <button type="button" class="step-btn" data-step="0"><div><strong>NIC wire</strong><small>Frame arrives</small></div><span class="ring-tag hw">HW</span></button>
+                </li>
+                <li data-ring="HW" data-detail="Direct Memory Access (DMA) writes the frame straight into a kernel driver RX ring buffer in RAM without the CPU copying bytes.">
+                  <button type="button" class="step-btn" data-step="1"><div><strong>DMA to RX ring</strong><small>Driver ring buffer</small></div><span class="ring-tag hw">HW</span></button>
+                </li>
+                <li data-ring="Ring 0" data-detail="The NIC fires a Hardware IRQ (MSI-X) to interrupt a CPU core. The top-half handler acknowledges it and schedules NAPI polling.">
+                  <button type="button" class="step-btn" data-step="2"><div><strong>Hardware IRQ</strong><small>Interrupts CPU</small></div><span class="ring-tag ring0">Ring 0</span></button>
+                </li>
+                <li data-ring="Ring 0" data-detail="A SoftIRQ (NET_RX) runs the NAPI poll loop inside the kernel, draining received frames in batches from the NIC ring.">
+                  <button type="button" class="step-btn" data-step="3"><div><strong>SoftIRQ / NAPI</strong><small>Kernel drains RX</small></div><span class="ring-tag ring0">Ring 0</span></button>
+                </li>
+                <li data-ring="Ring 0" data-detail="Linux wraps the packet in an sk_buff metadata struct, validates Ethernet/IP/TCP headers, and appends ordered bytes to the socket receive queue.">
+                  <button type="button" class="step-btn" data-step="4"><div><strong>Kernel sk_buff</strong><small>TCP/IP &amp; socket queue</small></div><span class="ring-tag ring0">Ring 0</span></button>
+                </li>
+                <li data-ring="Ring 0→3" data-detail="The kernel wakes your sleeping Java thread (blocked in epoll_wait/read). The scheduler performs a context switch, warming caches back up.">
+                  <button type="button" class="step-btn" data-step="5"><div><strong>Context switch</strong><small>Wake Java thread</small></div><span class="ring-tag ring0">Ring 0→3</span></button>
+                </li>
+                <li data-ring="Ring 3" data-detail="The read() syscall copies payload bytes from the kernel socket buffer into Java’s ByteBuffer. Your decoder can finally run.">
+                  <button type="button" class="step-btn" data-step="6"><div><strong>Java ByteBuffer</strong><small>Copy to user space</small></div><span class="ring-tag ring3">Ring 3</span></button>
+                </li>
+              </ol>
+              <p class="lane-readout" id="kernel-readout"><strong>NIC wire.</strong> A 64-byte TCP payload arrives inside an Ethernet frame on the server NIC.</p>
+            </article>
+
+            <article class="lane bypass">
+              <div class="lane-top">
+                <h3>OpenOnload kernel bypass</h3>
+                <span class="lane-badge" id="bypass-badge">Stage 1 / 4 · HW</span>
+              </div>
+              <p class="subtle">User-space poll loop · zero Ring 0 interrupts on the hot path</p>
+              <ol id="bypass-path">
+                <li aria-current="step" data-ring="HW" data-detail="The same frame arrives on a supported Solarflare NIC. Hardware filters steer the TCP flow directly into an accelerated user-space RX queue.">
+                  <button type="button" class="step-btn" data-step="0"><div><strong>NIC wire</strong><small>Hardware flow steer</small></div><span class="ring-tag hw">HW</span></button>
+                </li>
+                <li data-ring="HW" data-detail="The NIC uses DMA to write the frame straight into memory pages mapped directly into the Java process’s user-space address space.">
+                  <button type="button" class="step-btn" data-step="1"><div><strong>DMA to user ring</strong><small>Mapped RX buffer</small></div><span class="ring-tag hw">HW</span></button>
+                </li>
+                <li data-ring="Ring 3" data-detail="Your already-running Java thread spins inside Onload’s user-space poll loop. It spots the new descriptor immediately and runs TCP processing right in Ring 3—no IRQ, no SoftIRQ, no context switch.">
+                  <button type="button" class="step-btn" data-step="2"><div><strong>User-space poll loop</strong><small>Onload runs TCP in Ring 3</small></div><span class="ring-tag ring3">Ring 3</span></button>
+                </li>
+                <li data-ring="Ring 3" data-detail="Onload hands the 64-byte payload directly into Java’s ByteBuffer inside user space. Your decoder runs while the standard Linux path is still inside SoftIRQ.">
+                  <button type="button" class="step-btn" data-step="3"><div><strong>Java ByteBuffer</strong><small>Delivered in Ring 3</small></div><span class="ring-tag ring3">Ring 3</span></button>
+                </li>
+              </ol>
+              <div class="bypass-advantage" id="bypass-advantage" hidden></div>
+              <p class="lane-readout" id="bypass-readout"><strong>NIC wire.</strong> The same frame arrives on a supported Solarflare NIC. Hardware filters steer the TCP flow directly into an accelerated user-space RX queue.</p>
+            </article>
+          </div>
+        </div>
+
+        <p class="note"><strong>Click any stage to jump directly to it.</strong> The lanes compare sequence stages, not a fixed clock scale. On Linux, <code>SO_BUSY_POLL</code> or threaded NAPI can reduce wakeup jitter without specialized NICs, and TCP is a byte stream so one <code>read()</code> may return a partial tick or multiple coalesced ticks.</p>
+
+        <div class="card-grid">
+          <article class="panel text-card">
+            <h3>OpenOnload keeps Java’s socket API</h3>
+            <p>OpenOnload intercepts standard POSIX socket calls (which Java’s <code>SocketChannel</code> invokes under the hood) and runs TCP/UDP in user space on supported AMD Solarflare NICs. You keep your Java code unchanged and launch with <code>onload --profile=latency java ...</code>.</p>
+          </article>
+          <article class="panel text-card">
+            <h3>DPDK gives raw packet queues</h3>
+            <p>Data Plane Development Kit (DPDK) poll-mode drivers hand raw L2 Ethernet frames straight to native user space with no built-in TCP stack. In Java, using DPDK means bridging via JNI / Foreign Function &amp; Memory (FFM) or running a separate C/C++ feed handler over shared memory (e.g., Aeron IPC).</p>
+          </article>
+        </div>
+
+        <details>
+          <summary>What changes in your Java code? (SocketChannel vs. OpenOnload)</summary>
+          <p>For OpenOnload, <strong>zero Java source changes</strong> are required—just reuse a direct <code>ByteBuffer</code> and set <code>TCP_NODELAY</code> on the sending socket:</p>
+          <pre tabindex="0"><code>// Same Java NIO code works on both Linux kernel sockets and OpenOnload:
+SocketChannel channel = SocketChannel.open(exchangeAddress);
+channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
+channel.configureBlocking(false); // non-blocking poll loop
+
+ByteBuffer tickBuf = ByteBuffer.allocateDirect(64);
+while (running) {
+  tickBuf.clear();
+  if (channel.read(tickBuf) &gt; 0) {
+    tickBuf.flip();
+    decodeAndMatch(tickBuf); // zero-allocation flyweight read
+  }
+  Thread.onSpinWait(); // PAUSE hint while spinning
+}</code></pre>
+          <p>Launch normally for the kernel path, or wrap with <code>onload --profile=latency taskset -c 4 java ...</code> on a Solarflare host to move <code>channel.read()</code> into the user-space poll loop.</p>
+        </details>
+
+        <details>
+          <summary>Predict: which stages do BOTH paths still have to pay for?</summary>
+          <p>Both paths still pay for wire serialization, NIC hardware receive, PCIe DMA into RAM, TCP ordering/checksum work, and delivering complete bytes to your Java <code>ByteBuffer</code>. What disappears during OpenOnload’s busy-spin is the <strong>kernel control-plane overhead</strong>: Hardware IRQ, SoftIRQ/NAPI scheduling, <code>sk_buff</code> kernel queue traversal, and waking a sleeping thread across a privilege boundary.</p>
+        </details>
+        <noscript><p class="note">Read each lane top to bottom: the Linux kernel path crosses into Ring 0 (Hardware IRQ → SoftIRQ → sk_buff → Context switch) before delivering to Java’s ByteBuffer. OpenOnload stays in Ring 3 via a user-space poll loop over DMA-mapped buffers.</p></noscript>
+      </div>
+    </section>
+
+    <section id="numa" aria-labelledby="numa-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow">3 · Real-world trading server</p>
+          <h2 id="numa-title">Dual-Socket NUMA Server Map</h2>
+          <p>A production trading host usually has two physical CPU sockets wired together over an interconnect (Intel UPI or AMD Infinity Fabric). Each socket has its own local RAM and directly attached PCIe slots. Because the exchange feed NIC plugs into Socket 0, every hop across to Socket 1 pays a cross-socket penalty.</p>
+        </header>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Pin the NIC, IRQ, Java thread &amp; RAM to Socket 0</h3>
+              <span class="status" id="numa-mode-status">LINUX KERNEL RX PATH</span>
+            </div>
+            <label class="mode-toggle" data-js hidden>
+              <input class="switch" type="checkbox" role="switch" id="numa-bypass">
+              <span>OpenOnload bypass view</span>
+            </label>
+          </div>
+
+          <div class="numa-toolbar" data-js hidden>
+            <div class="placement-options" role="radiogroup" aria-label="NUMA placement scenario">
+              <label><input type="radio" name="placement" value="worker" checked> Worker on Socket 1</label>
+              <label><input type="radio" name="placement" value="irq"> IRQ on Socket 1</label>
+              <label><input type="radio" name="placement" value="ram"> Remote RAM on Socket 1</label>
+              <label><input type="radio" name="placement" value="local"> All local (Socket 0)</label>
+            </div>
+          </div>
+
+          <div class="topology" id="topology" data-crossings="2">
+            <article class="socket" aria-labelledby="socket-0">
+              <h3 id="socket-0">Socket 0</h3>
+              <p>NUMA node 0 · Direct PCIe to Feed NIC</p>
+              <div class="chip active" id="nic-0"><strong>PCIe x16 Slot</strong><span>Feed NIC (10/25 GbE)</span></div>
+              <div class="chip active" id="irq-0"><strong>CPU 2 (isolated IRQ)</strong><span>RX IRQ / SoftIRQ</span></div>
+              <div class="chip" id="worker-0"><strong>CPU 4 (isolcpus)</strong><span>Available</span></div>
+              <div class="chip active" id="ram-0"><strong>Local RAM (Node 0)</strong><span>Hot order book &amp; RX rings</span></div>
+            </article>
+
+            <div class="fabric">
+              <span id="fabric-name">UPI / Infinity Fabric</span>
+              <span class="fabric-track" aria-hidden="true"></span>
+              <span id="crossing-count">2 crossings</span>
+              <span class="fabric-sub" id="fabric-cost">+interconnect hops</span>
+            </div>
+
+            <article class="socket" aria-labelledby="socket-1">
+              <h3 id="socket-1">Socket 1</h3>
+              <p>NUMA node 1 · Remote from Feed NIC</p>
+              <div class="chip"><strong>PCIe Slots</strong><span>Housekeeping / storage</span></div>
+              <div class="chip" id="irq-1"><strong>CPU 16</strong><span>Available</span></div>
+              <div class="chip remote-alert" id="worker-1"><strong>CPU 18</strong><span>Java matching thread</span></div>
+              <div class="chip" id="ram-1"><strong>Local RAM (Node 1)</strong><span>Background services</span></div>
+            </article>
+          </div>
+
+          <div class="route-report">
+            <p id="route-explanation" role="status">CPU 18 on Socket 1 receives the RX handoff across the interconnect from Socket 0, then crosses the interconnect a second time to read and update hot order-book pages in Node 0 RAM.</p>
+            <ol aria-label="Modeled hops in the receive and matching route">
+              <li id="nic-leg"><strong id="nic-leg-title">1. NIC → RX processing</strong><span>Local · 0 → 0</span><small id="nic-leg-note">Same PCIe root complex</small></li>
+              <li id="handoff-leg" data-remote="true"><strong id="handoff-leg-title">2. RX → Java thread</strong><span>Cross-socket · 0 → 1</span><small id="handoff-leg-note">Cache-line bounce over interconnect</small></li>
+              <li id="memory-leg" data-remote="true"><strong id="memory-leg-title">3. Java → Order book RAM</strong><span>Cross-socket · 1 → 0</span><small id="memory-leg-note">Remote DRAM access (~1.6–2× local latency)</small></li>
+            </ol>
+          </div>
+        </div>
+
+        <p class="note"><strong>Why "pinning the thread" isn’t enough by itself:</strong> Try <em>Remote RAM on Socket 1</em> above. Even when the NIC, IRQ, and Java thread all sit cleanly on Socket 0, if your order book was first-touched on Socket 1 (or allocated without <code>numactl --membind=0</code>), every LLC cache miss still traverses the inter-socket fabric.</p>
+        <p class="subtle" style="margin-top: .55rem; font-size: .87rem;">AMD’s Solarflare tuning guide places RX IRQs and the application thread on separate physical cores inside the NIC’s socket, and keeps the polling core and buffers local to the NIC under OpenOnload. <a href="https://www.amd.com/content/dam/amd/en/support/downloads/solarflare/onload/enterprise-onload/SF-104474-CD-34_Onload_User_Guide.pdf#page=21">AMD low-latency quickstart</a></p>
+        <noscript><p class="note">Local placement: keep the Feed NIC, RX IRQ (CPU 2), Java matching thread (CPU 4), and order-book RAM all on Socket 0 (NUMA node 0) so all three legs stay local with 0 interconnect crossings.</p></noscript>
+      </div>
+    </section>
+
+    <section id="commands" aria-labelledby="commands-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow">4 · Copy-pasteable Linux command reference</p>
+          <h2 id="commands-title">Measure, place, measure again</h2>
+          <p>Every snippet below is safe to copy-paste as a block—edit the top variables to match your server’s CPU, NIC, and PID values (<code>CPU 2</code>, <code>CPU 4</code>, and <code>Node 0</code> match the map above). Always change one variable per run and compare warmed-up runs.</p>
+        </header>
+
+        <div class="cmd-grid">
+          <article class="panel command">
+            <div class="command-head"><h3>1. Discover NIC NUMA node &amp; SMT siblings</h3><button type="button" data-copy="cmd-discover" aria-label="Copy topology discovery commands" hidden>Copy</button></div>
+            <p>Map physical cores, sockets, NUMA nodes, and hyperthread siblings before choosing isolated CPUs. A NIC node of <code>-1</code> means firmware did not report locality.</p>
+            <pre tabindex="0"><code id="cmd-discover">IFACE=enp65s0f0  # replace with your feed NIC
+lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
+numactl --hardware
+cat "/sys/class/net/$IFACE/device/numa_node"
+grep -F "$IFACE" /proc/interrupts
+cat /sys/devices/system/cpu/cpu4/topology/thread_siblings_list</code></pre>
+            <p>If <code>$IFACE</code> is missing from <code>/proc/interrupts</code>, inspect <code>/sys/class/net/$IFACE/device/msi_irqs/</code> to find its queue IRQ numbers.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>2. Verify <code>isolcpus</code> &amp; CPU C-states</h3><button type="button" data-copy="cmd-cstate" aria-label="Copy isolation and C-state commands" hidden>Copy</button></div>
+            <p>Check whether boot isolation is active and inspect which idle states (C1, C1E, C6) the core is allowed to enter.</p>
+            <pre tabindex="0"><code id="cmd-cstate">cat /proc/cmdline
+cat /sys/devices/system/cpu/isolated
+cpupower -c 4 idle-info
+# Test disabling deep sleep states (&gt;10 µs exit latency) on CPU 4:
+sudo cpupower -c 4 idle-set -D 10</code></pre>
+            <p>For persistent boot configuration, add <code>isolcpus=domain,4 nohz_full=4 rcu_nocbs=4</code> (or use cgroup v2 isolated cpusets) and measure thermal impact.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>3. Launch JVM with local NUMA memory</h3><button type="button" data-copy="cmd-launch" aria-label="Copy numactl JVM launch commands" hidden>Copy</button></div>
+            <p>Place JVM housekeeping threads (GC, JIT) on non-isolated Socket 0 cores while binding all new allocations to NUMA Node 0.</p>
+            <pre tabindex="0"><code id="cmd-launch">numactl --physcpubind=0-1,3,5-7 --membind=0 \
+  java -Xms4g -Xmx4g -XX:+AlwaysPreTouch \
+  -jar matching-engine.jar
+# In another terminal, confirm zero Node 1 allocations:
+numastat -p "$(pgrep -f matching-engine.jar)"</code></pre>
+            <p><code>-XX:+AlwaysPreTouch</code> faults heap pages at startup on Node 0 so page faults don’t stall live market ticks.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>4. Pin the Java matching thread by TID</h3><button type="button" data-copy="cmd-pin" aria-label="Copy taskset thread pinning commands" hidden>Copy</button></div>
+            <p>Find your named Java worker’s hex native ID (<code>nid=0x...</code>) in a thread dump, convert it to decimal OS TID, and pin only that thread to CPU 4.</p>
+            <pre tabindex="0"><code id="cmd-pin">PID=$(pgrep -f matching-engine.jar)
+jcmd "$PID" Thread.print | grep -E 'matching-worker|nid='
+NID_HEX=1a2b  # replace with hex digits after nid=0x
+TID=$((16#$NID_HEX))
+taskset -pc 4 "$TID"
+taskset -pc "$TID"</code></pre>
+            <p>Pinning by <code>TID</code> isolates the matching worker on CPU 4 while GC and compiler threads stay on their launch cores.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>5. Pin the NIC RX IRQ to Socket 0</h3><button type="button" data-copy="cmd-irq" aria-label="Copy IRQ affinity commands" hidden>Copy</button></div>
+            <p>Bind the feed NIC’s RX queue interrupt to CPU 2 (same socket, different physical core from Java on CPU 4). Save the prior value to restore later.</p>
+            <pre tabindex="0"><code id="cmd-irq">IRQ=42  # replace with confirmed RX queue IRQ
+AFFINITY="/proc/irq/$IRQ/smp_affinity_list"
+PREVIOUS=$(cat "$AFFINITY")
+printf '%s\n' 2 | sudo tee "$AFFINITY"
+cat "/proc/irq/$IRQ/effective_affinity_list"
+# Restore after test:
+# printf '%s\n' "$PREVIOUS" | sudo tee "$AFFINITY"</code></pre>
+            <p>Stop or configure <code>irqbalance</code> to ignore your feed NIC IRQs, otherwise it may move the IRQ back across sockets.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>6. Count switches &amp; migrations (<code>perf stat</code>)</h3><button type="button" data-copy="cmd-stat" aria-label="Copy perf stat command" hidden>Copy</button></div>
+            <p>Measure scheduler context switches, CPU migrations, and minor page faults on the matching thread during a 10-second replay.</p>
+            <pre tabindex="0"><code id="cmd-stat">TID=6699  # replace with matching worker OS TID
+perf stat -t "$TID" \
+  -e task-clock,context-switches,cpu-migrations,page-faults \
+  -- sleep 10</code></pre>
+            <p>Target <code>0</code> CPU migrations and near-zero involuntary context switches when spinning on an isolated core.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>7. Measure wakeup delays (<code>perf sched</code>)</h3><button type="button" data-copy="cmd-sched" aria-label="Copy perf sched tracing commands" hidden>Copy</button></div>
+            <p>Capture kernel scheduler tracepoints to see the exact <code>sch delay</code> (runnable-to-running wait) for every wakeup of your worker.</p>
+            <pre tabindex="0"><code id="cmd-sched">TID=6699  # replace with matching worker OS TID
+sudo perf sched record -a -o matching-sched.data -- sleep 10
+sudo perf sched timehist -i matching-sched.data -t "$TID" | head -n 40</code></pre>
+            <p>Tracing adds overhead—never use a <code>perf sched</code> run as your clean latency benchmark; run it specifically to diagnose spikes.</p>
+          </article>
+
+          <article class="panel command">
+            <div class="command-head"><h3>8. Run unchanged Java under OpenOnload</h3><button type="button" data-copy="cmd-onload" aria-label="Copy OpenOnload launch commands" hidden>Copy</button></div>
+            <p>On a Solarflare host, wrap the JVM with <code>onload</code> using the low-latency profile and verify that your sockets are accelerated.</p>
+            <pre tabindex="0"><code id="cmd-onload">EF_POLL_USEC=100000 onload --profile=latency \
+  numactl --physcpubind=0-1,3,5-7 --membind=0 \
+  java -Xms4g -Xmx4g -XX:+AlwaysPreTouch \
+  -jar matching-engine.jar
+# Verify accelerated sockets in another terminal:
+onload_stackdump lots | head -n 40</code></pre>
+            <p><code>EF_POLL_USEC</code> sets how long Onload busy-spins in user space before falling back to interrupts. Pin the spinning worker thread to CPU 4 as in step 4.</p>
+          </article>
+        </div>
+
+        <p class="copy-status" id="copy-status" role="status" data-js hidden></p>
+        <details>
+          <summary>Benchmark hygiene checklist (what to record with every run)</summary>
+          <p>Log the RX queue IRQ counters (<code>/proc/interrupts</code> before and after), effective IRQ affinity, worker TID affinity, <code>numastat -p "$PID"</code>, CPU utilization, and message rate. Change one toggle per run, warm up the JIT first, collect enough ticks for p99.9 (at least 100,000+ samples for stable tails), and measure across identical timestamp boundaries (single-host round trip or PTP-synced NIC hardware timestamps).</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="check" aria-labelledby="check-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow">5 · Quick intuition checks</p>
+          <h2 id="check-title">Diagnose the production spike</h2>
+          <p>Three classic traps that catch Java developers tuning Linux for the first time. Pick your diagnosis to check your mental model.</p>
+        </header>
+
+        <div class="quiz-grid">
+          <article class="panel quiz-card" data-quiz="q1">
+            <h3>1. The quiet-market spike</h3>
+            <p class="prompt">Your Java matching thread is pinned to isolated CPU 4 with zero context switches. During busy bursts p99.9 is 9 µs—but after every 5-second quiet lull, the first incoming tick takes 68 µs. What is the likeliest culprit?</p>
+            <div class="quiz-choices" role="group" aria-label="Question 1 choices">
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Nagle stalls happen when consecutive small writes collide with unacknowledged data—not after a 5-second idle gap where everything is already ACKed.">Nagle’s algorithm (missing TCP_NODELAY)</button>
+              <button type="button" class="quiz-choice" data-answer="correct" data-msg="Spot on. During the 5-second lull, the kernel dropped CPU 4 into a deep C-state (C3/C6). Exiting deep sleep to handle the first tick costs ~50–80 µs. Limiting C-states or busy-polling keeps the core in C0.">Deep CPU C-state wakeup</button>
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Remote NUMA adds a steady cache-miss penalty on hot traffic too—it wouldn't disappear during bursts and only strike after quiet gaps.">Cross-socket NUMA memory</button>
+            </div>
+            <div class="quiz-feedback" aria-live="polite"><strong>Pick an answer</strong> to check your intuition.</div>
+          </article>
+
+          <article class="panel quiz-card" data-quiz="q2">
+            <h3>2. The TCP_NODELAY mystery</h3>
+            <p class="prompt">You enable <code>StandardSocketOptions.TCP_NODELAY</code> on your receiving Java matching engine’s market-data socket, yet 150+ µs sender-batching bursts from the feed publisher don’t budge. Why?</p>
+            <div class="quiz-choices" role="group" aria-label="Question 2 choices">
+              <button type="button" class="quiz-choice" data-answer="correct" data-msg="Right. TCP_NODELAY disables Nagle’s algorithm on outgoing writes of the socket where it is set. Enabling it on the receiver only affects bytes the receiver sends back—the feed publisher must set TCP_NODELAY on its sending socket.">TCP_NODELAY only controls outgoing writes on that socket</button>
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Java’s StandardSocketOptions.TCP_NODELAY maps directly to the kernel’s TCP_NODELAY setsockopt() flag—no JVM restart or extra flag is needed.">Java ignores TCP_NODELAY on SocketChannel</button>
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="OpenOnload accelerates sockets, but Nagle’s algorithm is a standard TCP option that works on regular Linux sockets too.">TCP_NODELAY only works with OpenOnload</button>
+            </div>
+            <div class="quiz-feedback" aria-live="polite"><strong>Pick an answer</strong> to check your intuition.</div>
+          </article>
+
+          <article class="panel quiz-card" data-quiz="q3">
+            <h3>3. Pinned thread, remote RAM</h3>
+            <p class="prompt">You launched your JVM normally, then ran <code>taskset -pc 4 "$TID"</code> to move the matching worker to Socket 0. Hours later, <code>numastat -p "$PID"</code> still shows 3.5 GB of heap on Node 1. Why?</p>
+            <div class="quiz-choices" role="group" aria-label="Question 3 choices">
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="taskset changes CPU scheduling affinity immediately for that TID, so the thread really is executing on Socket 0.">taskset doesn’t take effect until a GC pause</button>
+              <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Solarflare NICs DMA into buffers on whatever node those pages live on—the NIC doesn’t force JVM heap onto Node 1.">The NIC pushed the JVM heap to Node 1</button>
+              <button type="button" class="quiz-choice" data-answer="correct" data-msg="Exactly right. Linux allocates physical RAM on first touch, and later CPU pinning does not migrate already-backed pages. Launch with numactl --membind=0 and -XX:+AlwaysPreTouch so hot pages land on Node 0 from the start.">Linux already backed those pages on Node 1 at first touch</button>
+            </div>
+            <div class="quiz-feedback" aria-live="polite"><strong>Pick an answer</strong> to check your intuition.</div>
+          </article>
+        </div>
+
+        <noscript>
+          <p class="note"><strong>Answers (no JavaScript):</strong> (1) Deep CPU C-state wakeup after the quiet lull. (2) <code>TCP_NODELAY</code> only disables Nagle on <em>outgoing</em> writes from the socket where it is set, so the sender must enable it. (3) Linux backs pages on first touch, and <code>taskset</code> does not migrate existing pages—launch with <code>numactl --membind=0</code> and <code>-XX:+AlwaysPreTouch</code>.</p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <footer class="sources wrap">
+    <h2>Primary References</h2>
+    <ul>
+      <li><a href="https://docs.kernel.org/admin-guide/cpu-isolation.html">Linux CPU isolation</a></li>
+      <li><a href="https://docs.kernel.org/admin-guide/pm/cpuidle.html">Linux CPUIdle</a></li>
+      <li><a href="https://docs.kernel.org/core-api/irq/irq-affinity.html">IRQ affinity</a></li>
+      <li><a href="https://docs.kernel.org/networking/napi.html">Linux NAPI</a></li>
+      <li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7) socket options</a></li>
+      <li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/net/StandardSocketOptions.html#TCP_NODELAY">Java TCP_NODELAY</a></li>
+      <li><a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Onload-Transparency">AMD Onload sockets</a></li>
+      <li><a href="https://docs.amd.com/r/en-US/ug1586-onload-user/Spinning-busy-wait">AMD Onload spinning</a></li>
+      <li><a href="https://doc.dpdk.org/guides/prog_guide/ethdev/ethdev.html">DPDK poll-mode drivers</a></li>
+      <li><a href="https://man7.org/linux/man-pages/man1/taskset.1.html">taskset(1)</a></li>
+      <li><a href="https://man7.org/linux/man-pages/man8/numactl.8.html">numactl(8)</a></li>
+      <li><a href="https://man7.org/linux/man-pages/man1/perf-stat.1.html">perf-stat(1)</a></li>
+      <li><a href="https://man7.org/linux/man-pages/man1/perf-sched.1.html">perf-sched(1)</a></li>
+    </ul>
+    <div class="back-links">
+      <a href="../">← Back to Low-Latency Java Roadmap</a>
+      <a href="../../">← Back to Interactive Learning Directory</a>
+    </div>
+  </footer>
+
+  <script>
+    "use strict";
+
+    const byId = id => document.getElementById(id);
+    const write = (id, value) => { byId(id).textContent = value; };
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+    /* ===========================
+       1. JITTER DASHBOARD
+       =========================== */
+    const causes = [
+      {
+        id: "pin",
+        label: "Scheduler contention",
+        symbol: "●",
+        shape: "circle",
+        color: "#f1a6b8",
+        phases: [2, 17],
+        delay: 108,
+        onTitle: "Core isolated (isolcpus) · Scheduler contention removed",
+        onBody: "Linux’s scheduler can no longer drop cron jobs, logging daemons, or JVM GC threads onto CPU 4. Those 100+ µs pink-circle (●) preemption stalls vanish because your Java matching thread owns the core.",
+        onTradeoff: "Trade-off: One physical core (and ideally its SMT sibling) is reserved exclusively for this thread and cannot absorb bursty background work.",
+        offTitle: "Core shared · Scheduler contention returned",
+        offBody: "Without core isolation, Linux load-balances other runnable threads onto the same CPU. Each time your Java thread gets preempted, ticks sit unread in the socket buffer for 100+ µs.",
+        offTradeoff: "Check with perf stat: watch cpu-migrations and context-switches jump whenever the core is shared."
+      },
+      {
+        id: "idle",
+        label: "Idle exit",
+        symbol: "◆",
+        shape: "diamond",
+        color: "#e6dd87",
+        phases: [5, 21],
+        delay: 66,
+        onTitle: "Deep C-states disabled · Idle-exit spikes removed",
+        onBody: "During quiet milliseconds between market bursts, the core stays in active/shallow state instead of entering C3/C6 sleep. Yellow-diamond (◆) 65–80 µs wakeup spikes disappear.",
+        onTradeoff: "Trade-off: Higher idle power draw and heat, which can slightly limit Turbo Boost headroom on neighboring cores. (Note: OpenOnload busy-spinning already keeps a core in C0.)",
+        offTitle: "Deep C-states active · Idle-exit spikes returned",
+        offBody: "After brief quiet intervals, Linux parks the core in deep sleep to save watts. Re-energizing the core and clocks when the next tick arrives adds ~65 µs to p99.9.",
+        offTradeoff: "Measure with realistic quiet gaps—a nonstop flood benchmark hides C-state wakeups completely."
+      },
+      {
+        id: "memory",
+        label: "Remote memory",
+        symbol: "■",
+        shape: "square",
+        color: "#9ecdfa",
+        phases: [9, 24],
+        delay: 42,
+        onTitle: "Local NUMA memory · Interconnect penalties removed",
+        onBody: "Hot order-book structures and RX buffers now live in Socket 0 RAM right next to your matching core. Blue-square (■) remote-memory tail spikes vanish and baseline p50 also drops slightly.",
+        onTradeoff: "Trade-off: Strict --membind=0 fails (OOM) if Node 0 runs out of RAM—size your JVM heap and off-heap buffers to fit inside one socket’s RAM.",
+        offTitle: "Remote NUMA pages · Interconnect penalties returned",
+        offBody: "Pages allocated on Socket 1 force every L3 cache miss across UPI/Infinity Fabric (~1.6–2× local DRAM latency), raising both typical p50 and burst p99.9.",
+        offTradeoff: "Remember: taskset pins CPUs, not RAM. Always pair with numactl --membind=0 and -XX:+AlwaysPreTouch."
+      },
+      {
+        id: "nodelay",
+        label: "Sender batching",
+        symbol: "▲",
+        shape: "triangle",
+        color: "#cab9fc",
+        phases: [12, 26],
+        delay: 152,
+        onTitle: "TCP_NODELAY enabled · Nagle batching stalls removed",
+        onBody: "Small 64-byte ticks now flush immediately onto the wire instead of waiting for an ACK of earlier bytes. The tallest purple-triangle (▲) spikes disappear.",
+        onTradeoff: "Real-world note: On Linux, Nagle + delayed ACK can stall small writes for up to 40 ms (40,000 µs)! Trade-off: more small packets per second on the wire.",
+        offTitle: "Nagle active · Sender batching stalls returned",
+        offBody: "When a small write arrives while prior TCP data is unacknowledged, Nagle holds the 64-byte tick hoping to coalesce more bytes—fine for HTTP pages, catastrophic for market ticks.",
+        offTradeoff: "Must be enabled on the SENDING socket via channel.setOption(StandardSocketOptions.TCP_NODELAY, true)."
+      },
+      {
+        id: "bypass",
+        label: "Kernel RX wakeup",
+        symbol: "✦",
+        shape: "star",
+        color: "#ff8f7a",
+        phases: [15, 28],
+        delay: 86,
+        onTitle: "Solarflare OpenOnload active · Kernel RX path bypassed",
+        onBody: "TCP/IP now runs in user space with a busy-spinning receiver polling DMA-mapped NIC queues directly. Coral-star (✦) kernel wakeup bursts vanish AND baseline p50 drops roughly in half (~8 µs → ~4 µs).",
+        onTradeoff: "Trade-off: Requires supported AMD Solarflare NICs and burns 100% of one dedicated CPU core while spinning.",
+        offTitle: "Linux kernel socket · Interrupt RX path restored",
+        offBody: "Every burst now traverses Hardware IRQ → SoftIRQ/NAPI → kernel sk_buff → waking your blocked Java thread, bringing back ~8 µs p50 and ~95 µs kernel RX wakeup bursts.",
+        offTradeoff: "Tip: Even without bypass hardware, Linux SO_BUSY_POLL can shave wakeup latency at the cost of extra CPU."
+      }
+    ];
+
+    const ticksPerWindow = 2000;
+    const chartWindows = 36;
+    const chartCeiling = 200;
+    const canvas = byId("trace");
+    const chart = canvas.getContext("2d");
+    const msPerWindow = 750;
+    let chartLastWindow = chartWindows - 1;
+    let chartPlaying = !reducedMotion.matches;
+    let chartTimer;
+    let chartRows = [];
+    let hoveredIndex = null;
+
+    function modelWindow(index, accelerated, localNuma, removeSpike, cause) {
+      const baseFloor = accelerated ? 3.2 : 7.0;
+      const numaPenalty = localNuma ? 0 : 0.6;
+      const floor = baseFloor + numaPenalty;
+      const drift = Math.sin(index * 0.42) * 0.55;
+      const samples = Array.from({ length: ticksPerWindow }, (_, tick) => {
+        const variation = ((tick * 37 + index * 43) % 101) / 100 * 1.9;
+        const spike = cause && !removeSpike && tick < 3
+          ? cause.delay + ((index * 13) % 19) - tick * 3
+          : 0;
+        return floor + drift + variation + spike;
+      }).sort((a, b) => a - b);
+      return {
+        p50: samples[Math.ceil(0.50 * ticksPerWindow) - 1],
+        p999: samples[Math.ceil(0.999 * ticksPerWindow) - 1]
+      };
+    }
+
+    function drawMarker(ctx, shape, cx, cy, r, fill) {
+      ctx.save();
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = "#0d141c";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (shape === "circle") {
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      } else if (shape === "diamond") {
+        ctx.moveTo(cx, cy - r * 1.25);
+        ctx.lineTo(cx + r * 1.2, cy);
+        ctx.lineTo(cx, cy + r * 1.25);
+        ctx.lineTo(cx - r * 1.2, cy);
+        ctx.closePath();
+      } else if (shape === "square") {
+        ctx.rect(cx - r * 0.92, cy - r * 0.92, r * 1.84, r * 1.84);
+      } else if (shape === "triangle") {
+        ctx.moveTo(cx, cy - r * 1.3);
+        ctx.lineTo(cx + r * 1.25, cy + r * 1.0);
+        ctx.lineTo(cx - r * 1.25, cy + r * 1.0);
+        ctx.closePath();
+      } else {
+        // 4-point star for OpenOnload / kernel RX wakeup
+        const outer = r * 1.45;
+        const inner = r * 0.52;
+        for (let i = 0; i < 8; i++) {
+          const rad = i % 2 === 0 ? outer : inner;
+          const angle = (i * Math.PI) / 4 - Math.PI / 2;
+          const px = cx + Math.cos(angle) * rad;
+          const py = cy + Math.sin(angle) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function getChartMetrics() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const left = 44;
+      const right = width - 14;
+      const top = 24;
+      const bottom = height - 29;
+      return {
+        width, height, left, right, top, bottom,
+        x: idx => left + idx * (right - left) / (chartWindows - 1),
+        y: lat => bottom - Math.min(lat, chartCeiling) * (bottom - top) / chartCeiling
+      };
+    }
+
+    function renderInspectStrip() {
+      if (!chartRows.length) return;
+      const idx = hoveredIndex !== null ? hoveredIndex : chartRows.length - 1;
+      const row = chartRows[idx];
+      const mode = byId("bypass").checked ? "OpenOnload" : "Linux kernel";
+      const causeText = row.cause
+        ? `${row.cause.symbol} ${row.cause.label}`
+        : (row.origCause ? `Suppressed: ${row.origCause.label}` : "No spike burst");
+      const labelPrefix = hoveredIndex !== null ? `Inspecting window ${row.winNum}` : `Latest window ${row.winNum}`;
+      byId("inspect-window").innerHTML = `<strong>${labelPrefix}</strong> · ${mode} · ${causeText}`;
+      write(
+        "inspect-values",
+        `p50 ${row.p50.toFixed(1)} µs · p99.9 ${row.p999.toFixed(1)} µs · Untuned ${row.baseline.toFixed(1)} µs`
+      );
+    }
+
+    function renderChart() {
+      if (!chart || !chartRows.length) return;
+      const m = getChartMetrics();
+      if (!m.width || !m.height) return;
+
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = Math.round(m.width * scale);
+      canvas.height = Math.round(m.height * scale);
+      chart.setTransform(scale, 0, 0, scale, 0, 0);
+
+      chart.font = "11px ui-monospace, Consolas, monospace";
+      chart.textBaseline = "middle";
+      for (const value of [0, 50, 100, 150, 200]) {
+        chart.strokeStyle = "#263644";
+        chart.beginPath();
+        chart.moveTo(m.left, m.y(value));
+        chart.lineTo(m.right, m.y(value));
+        chart.stroke();
+        chart.fillStyle = "#b0bec9";
+        chart.textAlign = "right";
+        chart.fillText(String(value), m.left - 8, m.y(value));
+      }
+      for (let i = 0; i < chartWindows; i += 5) {
+        chart.strokeStyle = "#1f2e3b";
+        chart.beginPath();
+        chart.moveTo(m.x(i), m.top);
+        chart.lineTo(m.x(i), m.bottom);
+        chart.stroke();
+      }
+      chart.fillStyle = "#b0bec9";
+      chart.textAlign = "left";
+      chart.fillText("µs", m.left, 10);
+      chart.fillText("Older", m.left, m.height - 11);
+      chart.textAlign = "right";
+      chart.fillText("Latest window", m.right, m.height - 11);
+
+      if (hoveredIndex !== null && chartRows[hoveredIndex]) {
+        const hx = m.x(hoveredIndex);
+        chart.strokeStyle = "rgba(132, 227, 203, 0.45)";
+        chart.lineWidth = 1;
+        chart.setLineDash([3, 3]);
+        chart.beginPath();
+        chart.moveTo(hx, m.top);
+        chart.lineTo(hx, m.bottom);
+        chart.stroke();
+        chart.setLineDash([]);
+      }
+
+      for (const line of [
+        { key: "baseline", color: "#8ca2b3", dash: [5, 5], width: 1.4 },
+        { key: "p999", color: "#ffc78d", dash: [], width: 2.1 },
+        { key: "p50", color: "#84e3cb", dash: [], width: 2.1 }
+      ]) {
+        chart.strokeStyle = line.color;
+        chart.lineWidth = line.width;
+        chart.setLineDash(line.dash);
+        chart.beginPath();
+        chartRows.forEach((row, index) => {
+          if (index === 0) chart.moveTo(m.x(index), m.y(row[line.key]));
+          else chart.lineTo(m.x(index), m.y(row[line.key]));
+        });
+        chart.stroke();
+      }
+      chart.setLineDash([]);
+
+      const radius = m.width < 380 ? 3.8 : 4.8;
+      chartRows.forEach((row, index) => {
+        if (!row.cause) return;
+        drawMarker(chart, row.cause.shape, m.x(index), m.y(row.p999), radius, row.cause.color);
+      });
+
+      if (hoveredIndex !== null && chartRows[hoveredIndex]) {
+        const row = chartRows[hoveredIndex];
+        chart.strokeStyle = "#f1f5f7";
+        chart.lineWidth = 1.6;
+        chart.beginPath();
+        chart.arc(m.x(hoveredIndex), m.y(row.p999), radius + 3.2, 0, Math.PI * 2);
+        chart.stroke();
+      }
+      renderInspectStrip();
+    }
+
+    function updateMentorBox(tag, text, tradeoff) {
+      write("mentor-tag", tag);
+      write("mentor-text", text);
+      write("mentor-tradeoff", tradeoff);
+    }
+
+    function syncPresetButtons(enabled) {
+      const n = enabled.size;
+      const isKernel = n === 4 && !enabled.has("bypass");
+      document.querySelectorAll("[data-preset]").forEach(btn => {
+        const p = btn.dataset.preset;
+        const active = (p === "untuned" && n === 0) ||
+          (p === "kernel" && isKernel) ||
+          (p === "bypass" && n === 5);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+    }
+
+    function renderDashboard(announce = false, setting = "") {
+      const enabled = new Set(causes.filter(c => byId(c.id).checked).map(c => c.id));
+      const accelerated = enabled.has("bypass");
+      const localNuma = enabled.has("memory");
+      const burstCounts = new Map(causes.map(c => [c.id, 0]));
+      const first = chartLastWindow - chartWindows + 1;
+
+      chartRows = Array.from({ length: chartWindows }, (_, pos) => {
+        const index = first + pos;
+        const cause = causes.find(c => c.phases.includes(index % 30)) || null;
+        const removed = Boolean(cause && enabled.has(cause.id));
+        const baseline = modelWindow(index, false, false, false, cause);
+        const current = (accelerated || localNuma || removed)
+          ? modelWindow(index, accelerated, localNuma, removed, cause)
+          : baseline;
+        if (cause) burstCounts.set(cause.id, burstCounts.get(cause.id) + 1);
+        return {
+          winNum: index + 1,
+          ...current,
+          baseline: baseline.p999,
+          cause: removed ? null : cause,
+          origCause: cause
+        };
+      });
+
+      const medianAvg = chartRows.reduce((s, r) => s + r.p50, 0) / chartRows.length;
+      const peakP999 = Math.max(...chartRows.map(r => r.p999));
+      const activeSpikes = chartRows.filter(r => r.cause).length;
+      const latest = chartRows.at(-1);
+
+      write("median-value", medianAvg.toFixed(1) + " µs");
+      write("tail-value", peakP999.toFixed(1) + " µs");
+      write("spikes-value", activeSpikes + " / " + chartWindows);
+      byId("tail-value").classList.toggle("clean", activeSpikes === 0);
+      byId("spikes-value").classList.toggle("clean", activeSpikes === 0);
+      write("switch-count", enabled.size + " of 5 on");
+      write("latest-readout", `Latest p99.9: ${latest.p999.toFixed(1)} µs`);
+
+      for (const cause of causes) {
+        const suppressed = enabled.has(cause.id);
+        const cCount = burstCounts.get(cause.id);
+        byId(cause.id + "-effect").querySelector(".cause-state").textContent =
+          `${cause.symbol} ${cause.label} · ${cCount} ${cCount === 1 ? "burst" : "bursts"} ${suppressed ? "suppressed" : "visible"}`;
+      }
+
+      syncPresetButtons(enabled);
+      if (announce) {
+        write(
+          "dash-announcement",
+          `${setting} Typical p50 ${medianAvg.toFixed(1)} microseconds. Peak p99.9 in view ${peakP999.toFixed(1)} microseconds. ${activeSpikes} of ${chartWindows} spike windows active.`
+        );
+      }
+      renderChart();
+    }
+
+    function setChartPlaying(playing) {
+      chartPlaying = playing;
+      clearInterval(chartTimer);
+      write("dash-status", (playing ? "LIVE" : "PAUSED") + " · 2,000 TICKS / WINDOW");
+      write("dash-play", playing ? "Pause trace" : "Resume trace");
+      byId("dash-step").disabled = playing;
+      if (playing) {
+        chartTimer = setInterval(() => {
+          if (document.hidden) return;
+          chartLastWindow += 1;
+          renderDashboard();
+        }, msPerWindow);
+      }
+    }
+
+    canvas.addEventListener("pointermove", event => {
+      const rect = canvas.getBoundingClientRect();
+      const m = getChartMetrics();
+      const relX = event.clientX - rect.left;
+      const ratio = (relX - m.left) / (m.right - m.left);
+      const idx = Math.max(0, Math.min(chartWindows - 1, Math.round(ratio * (chartWindows - 1))));
+      if (hoveredIndex !== idx) {
+        hoveredIndex = idx;
+        renderChart();
+      }
+    });
+    canvas.addEventListener("pointerleave", () => {
+      hoveredIndex = null;
+      renderChart();
+    });
+    canvas.addEventListener("click", event => {
+      const rect = canvas.getBoundingClientRect();
+      const m = getChartMetrics();
+      const ratio = (event.clientX - rect.left - m.left) / (m.right - m.left);
+      const idx = Math.max(0, Math.min(chartWindows - 1, Math.round(ratio * (chartWindows - 1))));
+      const row = chartRows[idx];
+      if (!row) return;
+      if (row.cause) {
+        updateMentorBox(
+          `Window ${row.winNum} · ${row.cause.symbol} ${row.cause.label}`,
+          row.cause.offBody,
+          `Fix: toggle "${byId(row.cause.id).previousElementSibling.textContent}" on the right. ${row.cause.offTradeoff}`
+        );
+      } else if (row.origCause) {
+        updateMentorBox(
+          `Window ${row.winNum} · Spike suppressed (${row.origCause.label})`,
+          `In the untuned trace this window spiked to ${row.baseline.toFixed(1)} µs, but your switch brought p99.9 down to ${row.p999.toFixed(1)} µs.`,
+          row.origCause.onTradeoff
+        );
+      }
+    });
+
+    /* ===========================
+       2. PACKET JOURNEY ANIMATOR
+       =========================== */
+    const lanes = [
+      { list: byId("kernel-path"), readout: byId("kernel-readout"), badge: byId("kernel-badge") },
+      { list: byId("bypass-path"), readout: byId("bypass-readout"), badge: byId("bypass-badge") }
+    ];
+    for (const lane of lanes) {
+      lane.steps = [...lane.list.children];
+      const token = document.createElement("span");
+      token.className = "packet";
+      token.textContent = "64";
+      token.setAttribute("aria-hidden", "true");
+      lane.steps[0].append(token);
+    }
+    const finalStep = lanes[0].steps.length - 1; // 6
+    const bypassFinalStep = lanes[1].steps.length - 1; // 3
+    let packetStep = 0;
+    let packetTimer;
+
+    function renderPacket() {
+      lanes.forEach((lane, laneIdx) => {
+        const active = Math.min(packetStep, lane.steps.length - 1);
+        const step = lane.steps[active];
+        const done = active === lane.steps.length - 1;
+        lane.list.style.setProperty("--step", active);
+        lane.steps.forEach((item, index) => {
+          if (index === active) item.setAttribute("aria-current", "step");
+          else item.removeAttribute("aria-current");
+        });
+        const title = document.createElement("strong");
+        title.textContent = step.querySelector("strong").textContent + ". ";
+        lane.readout.replaceChildren(title, step.dataset.detail);
+
+        lane.badge.classList.toggle("done", done);
+        lane.badge.textContent = done
+          ? `Stage ${lane.steps.length}/${lane.steps.length} · Delivered`
+          : `Stage ${active + 1}/${lane.steps.length} · ${step.dataset.ring}`;
+      });
+
+      const adv = byId("bypass-advantage");
+      if (packetStep >= bypassFinalStep && packetStep < finalStep) {
+        const remaining = finalStep - packetStep;
+        const kStage = lanes[0].steps[packetStep].querySelector("strong").textContent;
+        adv.hidden = false;
+        adv.textContent = `OpenOnload already delivered the 64-byte tick! The Linux kernel path is still at "${kStage}" (${remaining} ${remaining === 1 ? "stage" : "stages"} left).`;
+      } else if (packetStep === finalStep) {
+        adv.hidden = false;
+        adv.textContent = "Finished: OpenOnload delivered in 4 stages (zero Ring 0 switches) vs. 7 stages on the standard Linux kernel path.";
+      } else {
+        adv.hidden = true;
+      }
+
+      if (packetStep === 0) {
+        write("packet-status", "At the wire (step 0 of 6)");
+      } else if (packetStep === bypassFinalStep) {
+        write("packet-status", "OpenOnload delivered! · Kernel at SoftIRQ / NAPI (step 3 of 6)");
+      } else if (packetStep === finalStep) {
+        write("packet-status", "Both payloads delivered (step 6 of 6)");
+      } else {
+        const kName = lanes[0].steps[packetStep].querySelector("strong").textContent;
+        write("packet-status", `Step ${packetStep} of ${finalStep} · Kernel at ${kName}`);
+      }
+
+      byId("packet-step").disabled = packetStep === finalStep || Boolean(packetTimer);
+      write("packet-play", packetTimer ? "Pause race" : packetStep === finalStep ? "Replay race" : "Play race");
+    }
+
+    function stopPacket() {
+      clearInterval(packetTimer);
+      packetTimer = undefined;
+    }
+
+    function advancePacket() {
+      packetStep += 1;
+      if (packetStep >= finalStep) {
+        packetStep = finalStep;
+        stopPacket();
+      }
+      renderPacket();
+    }
+
+    document.querySelectorAll(".step-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPacket();
+        packetStep = Number(btn.dataset.step);
+        renderPacket();
+      });
+    });
+
+    /* ===========================
+       3. DUAL-SOCKET NUMA MAP
+       =========================== */
+    function renderPlacement() {
+      const placement = document.querySelector("[name=placement]:checked").value;
+      const bypass = byId("numa-bypass").checked;
+
+      const irqNode = placement === "irq" ? 1 : 0;
+      const workerNode = placement === "worker" ? 1 : 0;
+      const ramNode = placement === "ram" ? 1 : 0;
+
+      write("numa-mode-status", bypass ? "OPENONLOAD BYPASS PATH" : "LINUX KERNEL RX PATH");
+
+      // Update IRQ chips
+      for (const s of [0, 1]) {
+        const el = byId("irq-" + s);
+        const isIrqHere = !bypass && s === irqNode;
+        el.className = "chip" + (bypass ? " bypassed" : (isIrqHere ? (s === 1 ? " remote-alert" : " active") : ""));
+        el.querySelector("span").textContent = bypass
+          ? "Bypassed (no hot-path IRQ)"
+          : (isIrqHere ? "RX IRQ / SoftIRQ" : "Available");
+      }
+
+      // Update Java worker chips
+      for (const s of [0, 1]) {
+        const el = byId("worker-" + s);
+        const isHere = s === workerNode;
+        el.className = "chip" + (isHere ? (s === 1 ? " remote-alert" : " active") : "");
+        el.querySelector("span").textContent = isHere
+          ? (bypass ? "Java spinning poll thread" : "Java matching thread")
+          : "Available";
+      }
+
+      // Update RAM chips
+      for (const s of [0, 1]) {
+        const el = byId("ram-" + s);
+        const isHotHere = s === ramNode;
+        el.className = "chip" + (isHotHere ? (s === 1 ? " remote-alert" : " active") : "");
+        el.querySelector("span").textContent = isHotHere
+          ? "Hot order book & RX rings"
+          : "Background services";
+      }
+
+      const legs = bypass
+        ? [
+            {
+              id: "nic-leg",
+              title: "1. NIC → User-space DMA",
+              from: 0,
+              to: ramNode,
+              localNote: "Direct PCIe write into Node 0 mapped ring",
+              remoteNote: "PCIe DMA crosses interconnect to Node 1 RAM"
+            },
+            {
+              id: "handoff-leg",
+              title: "2. NIC / Ring → Spinning Java",
+              from: 0,
+              to: workerNode,
+              localNote: "CPU 4 polls local Socket 0 ring directly",
+              remoteNote: "Socket 1 core polls Socket 0 NIC across fabric"
+            },
+            {
+              id: "memory-leg",
+              title: "3. Java → Order book RAM",
+              from: workerNode,
+              to: ramNode,
+              localNote: "Local DRAM & L3 cache on same socket",
+              remoteNote: "Remote DRAM access (~1.6–2× local latency)"
+            }
+          ]
+        : [
+            {
+              id: "nic-leg",
+              title: "1. NIC → RX IRQ / SoftIRQ",
+              from: 0,
+              to: irqNode,
+              localNote: "Same PCIe root complex on Socket 0",
+              remoteNote: "MSI-X interrupt & DMA cross to Socket 1"
+            },
+            {
+              id: "handoff-leg",
+              title: "2. RX SoftIRQ → Java thread",
+              from: irqNode,
+              to: workerNode,
+              localNote: "Shared Socket 0 L3 cache handoff",
+              remoteNote: "Cache-line bounce across UPI / Infinity Fabric"
+            },
+            {
+              id: "memory-leg",
+              title: "3. Java → Order book RAM",
+              from: workerNode,
+              to: ramNode,
+              localNote: "Local DRAM access on same socket",
+              remoteNote: "Remote DRAM access (~1.6–2× local latency)"
+            }
+          ];
+
+      let crossings = 0;
+      for (const leg of legs) {
+        const el = byId(leg.id);
+        const remote = leg.from !== leg.to;
+        crossings += Number(remote);
+        el.dataset.remote = String(remote);
+        write(leg.id + "-title", leg.title);
+        el.querySelector("span").textContent = `${remote ? "Cross-socket" : "Local"} · Node ${leg.from} → Node ${leg.to}`;
+        write(leg.id + "-note", remote ? leg.remoteNote : leg.localNote);
+      }
+
+      byId("topology").dataset.crossings = String(crossings);
+      write("crossing-count", `${crossings} ${crossings === 1 ? "crossing" : "crossings"}`);
+      write("fabric-cost", crossings === 0 ? "Quiet · 0 hops" : `+${crossings} interconnect ${crossings === 1 ? "hop" : "hops"}`);
+
+      const explanations = bypass
+        ? {
+            worker: "Even with OpenOnload bypassing IRQs, putting the spinning Java core on Socket 1 forces every NIC poll and order-book fetch across the socket interconnect.",
+            irq: "With OpenOnload busy-spinning, the hot path skips Socket 1’s RX IRQ completely—as long as the polling Java thread (CPU 4) and mapped buffers stay on Socket 0, hot ticks avoid the interconnect.",
+            ram: "The NIC and spinning Java core both sit on Socket 0, yet remote Node 1 memory forces DMA writes and order-book LLC misses across the interconnect.",
+            local: "Optimal bypass layout: Feed NIC, spinning Java thread on isolated CPU 4, and mapped RX/order-book RAM all sit on Socket 0. Zero interconnect crossings."
+          }
+        : {
+            worker: "CPU 18 on Socket 1 receives the kernel RX handoff across the interconnect from Socket 0, then crosses back a second time to read hot order-book pages in Node 0 RAM.",
+            irq: "The Feed NIC on Socket 0 interrupts CPU 16 on Socket 1; SoftIRQ then hands the socket data back across the interconnect to Java on CPU 4.",
+            ram: "The NIC, RX IRQ (CPU 2), and Java worker (CPU 4) are all pinned to Socket 0—yet because hot RAM was allocated on Node 1, every L3 miss pays a cross-socket DRAM hop.",
+            local: "Optimal kernel layout: Feed NIC, RX IRQ on CPU 2, Java matching worker on isolated CPU 4, and hot order-book RAM all belong to Socket 0. Zero interconnect crossings."
+          };
+      write("route-explanation", explanations[placement]);
+    }
+
+    /* ===========================
+       4. COPY BUTTONS
+       =========================== */
+    for (const button of document.querySelectorAll("[data-copy]")) {
+      button.hidden = false;
+      button.addEventListener("click", async () => {
+        const code = byId(button.dataset.copy);
+        try {
+          await navigator.clipboard.writeText(code.textContent.trim());
+          write("copy-status", "Commands copied to clipboard.");
+          button.textContent = "Copied";
+          clearTimeout(button.copyTimer);
+          button.copyTimer = setTimeout(() => { button.textContent = "Copy"; }, 1800);
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selected = window.getSelection();
+          selected.removeAllRanges();
+          selected.addRange(range);
+          write("copy-status", "Commands selected. Press Ctrl/Cmd+C to copy.");
+        }
+      });
+    }
+
+    /* ===========================
+       5. INTUITION CHECKS
+       =========================== */
+    document.querySelectorAll("[data-quiz]").forEach(card => {
+      const choices = [...card.querySelectorAll(".quiz-choice")];
+      const feedback = card.querySelector(".quiz-feedback");
+      choices.forEach(btn => {
+        btn.addEventListener("click", () => {
+          choices.forEach(c => { delete c.dataset.state; });
+          const ok = btn.dataset.answer === "correct";
+          btn.dataset.state = ok ? "correct" : "wrong";
+          feedback.dataset.tone = ok ? "good" : "hint";
+          const lead = document.createElement("strong");
+          lead.textContent = ok ? "Correct. " : "Not quite. ";
+          feedback.replaceChildren(lead, btn.dataset.msg);
+        });
+      });
+    });
+
+    /* ===========================
+       WIRE UP CONTROLS & INIT
+       =========================== */
+    document.querySelectorAll("[data-js]").forEach(el => { el.hidden = false; });
+
+    for (const cause of causes) {
+      byId(cause.id).addEventListener("change", event => {
+        const checked = event.target.checked;
+        updateMentorBox(
+          checked ? cause.onTitle : cause.offTitle,
+          checked ? cause.onBody : cause.offBody,
+          checked ? cause.onTradeoff : cause.offTradeoff
+        );
+        renderDashboard(true, cause.label + (checked ? " suppressed." : " restored."));
+      });
+    }
+
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const preset = btn.dataset.preset;
+        for (const cause of causes) {
+          if (preset === "untuned") byId(cause.id).checked = false;
+          else if (preset === "kernel") byId(cause.id).checked = cause.id !== "bypass";
+          else byId(cause.id).checked = true;
+        }
+        if (preset === "untuned") {
+          updateMentorBox(
+            "Preset · Untuned Linux defaults (0/5)",
+            "Every default OS optimization for throughput and power is active: shared scheduler cores, deep C-states, remote NUMA memory, Nagle batching, and interrupt-driven kernel sockets.",
+            "Flip one switch at a time to see which shape vanishes from the p99.9 trace."
+          );
+        } else if (preset === "kernel") {
+          updateMentorBox(
+            "Preset · OS-tuned kernel socket (4/5)",
+            "You eliminated scheduler preemption, C-state wakeups, remote NUMA misses, and Nagle stalls using pure Linux tuning—no special NIC required! Only coral-star (✦) kernel RX wakeup bursts remain.",
+            "This is the best you can get on standard NICs before adding SO_BUSY_POLL or kernel-bypass hardware."
+          );
+        } else {
+          updateMentorBox(
+            "Preset · Full kernel bypass (5/5)",
+            "All five spike families are suppressed and baseline p50 drops roughly in half (~8 µs → ~4 µs) because OpenOnload polls the NIC ring from user space on an isolated Socket 0 core.",
+            "Notice the dashed untuned p99.9 trace hovering 160+ µs above your flat tuned line."
+          );
+        }
+        renderDashboard(true, `Preset ${preset} applied.`);
+      });
+    });
+
+    byId("dash-play").addEventListener("click", () => setChartPlaying(!chartPlaying));
+    byId("dash-step").addEventListener("click", () => {
+      chartLastWindow += 1;
+      renderDashboard(true, "Stepped forward one window.");
+    });
+    byId("dash-reset").addEventListener("click", () => {
+      for (const cause of causes) byId(cause.id).checked = false;
+      chartLastWindow = chartWindows - 1;
+      hoveredIndex = null;
+      setChartPlaying(!reducedMotion.matches);
+      updateMentorBox(
+        "Mentor note · Untuned baseline",
+        "All five OS jitter sources are active. Notice how p50 stays calm near 8.4 µs while rare bursts throw p99.9 past 160 µs. Flip any switch on the right—or try the presets above—to see which spikes vanish and why.",
+        "Start by enabling TCP_NODELAY to remove the tallest purple triangles (▲), then work down to kernel bypass."
+      );
+      renderDashboard(true, "Dashboard reset.");
+    });
+
+    reducedMotion.addEventListener("change", event => {
+      if (event.matches) setChartPlaying(false);
+    });
+    new ResizeObserver(renderChart).observe(canvas);
+    setChartPlaying(chartPlaying);
+    renderDashboard();
+
+    byId("packet-play").addEventListener("click", () => {
+      if (packetTimer) stopPacket();
+      else {
+        if (packetStep === finalStep) packetStep = 0;
+        packetTimer = setInterval(advancePacket, 850);
+      }
+      renderPacket();
+    });
+    byId("packet-step").addEventListener("click", advancePacket);
+    byId("packet-reset").addEventListener("click", () => {
+      stopPacket();
+      packetStep = 0;
+      renderPacket();
+    });
+    byId("packet-status").setAttribute("role", "status");
+    renderPacket();
+
+    document.querySelectorAll("[name=placement]").forEach(radio => {
+      radio.addEventListener("change", renderPlacement);
+    });
+    byId("numa-bypass").addEventListener("change", renderPlacement);
+    renderPlacement();
+  </script>
+</body>
+</html>

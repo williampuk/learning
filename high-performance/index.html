@@ -210,7 +210,7 @@
           <div class="modules">
             <article>
               <p class="weeks">Weeks 18–20</p>
-              <h4>Linux scheduling, CPU affinity, and kernel bypass</h4>
+              <h4><a href="./linux-os-tuning/">Linux OS Tuning, Thread Pinning &amp; Kernel-Bypass Networking</a></h4>
               <p>Compare the same workload with and without worker-thread affinity using <code>taskset</code>. Record scheduler activity and CPU use. Try busy polling and <code>TCP_NODELAY</code> in separate tests. Study how core isolation, CPU power states, interrupts, and memory placement across sockets (NUMA) affect jitter.</p>
               <p><strong>Done when</strong> you can explain the measured tail and CPU cost. IPC and TCP loopback support local experiments. A wire-to-application comparison with a kernel-bypass stack such as AMD Onload needs supported hardware and the same timestamp boundaries in both runs.</p>
             </article>
