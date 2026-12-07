@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Explore Ethereum accounts and transactions through hands-on lessons.">
+  <meta name="description" content="Explore Ethereum accounts, transactions, and cryptography through hands-on lessons.">
   <title>Ethereum | Interactive Learning</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; line-height: 1.6; }
@@ -31,7 +31,7 @@
     p { color: #b9c4d6; }
     .hero p { margin: .7rem 0 0; max-width: 43ch; }
     h2 { margin: 2rem 0 .75rem; font-size: 1.3rem; }
-    ul { margin: 0; padding: 0; list-style: none; }
+    ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .75rem; }
     li a {
       display: block;
       padding: 1rem 1.15rem;
@@ -56,11 +56,17 @@
   <main class="wrap">
     <div class="hero">
       <h1>Ethereum</h1>
-      <p>Explore how Ethereum accounts sign, send, and execute transactions.</p>
+      <p>Explore how Ethereum accounts sign, execute transactions, and rely on elliptic-curve cryptography.</p>
     </div>
     <section aria-labelledby="lessons-title">
       <h2 id="lessons-title">Lessons</h2>
       <ul role="list">
+        <li>
+          <a href="./bn254/">
+            BN254, Zero-Knowledge Proofs &amp; Vitalik's Security Warning
+            <p>Trace ZK privacy pools, BN254 EVM precompiles, bilinear pairings, security-bit math, and Vitalik's December 2026 warning through interactive labs.</p>
+          </a>
+        </li>
         <li>
           <a href="./eip-7702/">
             EIP-7702 — Smart Accounts at the Same Address
