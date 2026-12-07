@@ -289,7 +289,7 @@
         <div>
           <p class="eyebrow">Weeks 18–20 · Low-latency Java</p>
           <h1>Linux OS Tuning, Thread Pinning <span>&amp; Kernel-Bypass Networking</span></h1>
-          <p class="lead">Your Java decoder is already zero-allocation and runs in under a microsecond. Why do one in a thousand market ticks still arrive 150 µs late? Because Linux’s defaults optimize for throughput and power savings—not deterministic tail latency.</p>
+          <p class="lead">Imagine an order decoder that finishes in under a microsecond once it starts. Where could a market update spend another 150 µs before the decoder runs? Follow a packet to its worker and use timing evidence to distinguish waiting for the CPU from waiting for data.</p>
           <p class="subtle">Assumes basic Java threads and TCP sockets. For background, see <a href="../tail-latency/">Tail Latency</a> and <a href="../wire-protocols/">Binary Wire Protocols</a>.</p>
         </div>
         <figure class="hero-figure">
@@ -431,6 +431,13 @@
             <li><strong><code>TCP_NODELAY</code>.</strong> Nagle buffers a small outgoing write when earlier bytes are still unacknowledged. In Java NIO, call <code>channel.setOption(StandardSocketOptions.TCP_NODELAY, true)</code> on the <strong>sending</strong> socket (and on the matching engine’s outbound order-reply socket). Expect higher packet-per-second rates in exchange for removing batching stalls.</li>
             <li><strong>Solarflare OpenOnload.</strong> An <code>LD_PRELOAD</code>-style user-space TCP/UDP stack for supported AMD Solarflare NICs. Supported sockets run in user space without changing Java’s socket API; unsupported sockets fall back silently to Linux unless monitored with <code>onload_stackdump</code>. Busy-spinning consumes 100% of a logical CPU while active and falls back to interrupts if spin timeouts expire.</li>
           </ul>
+        </details>
+        <h3>Reconstruct a scheduling delay</h3>
+        <p>Suppose a packet makes a sleeping worker runnable at 100 µs. The scheduler puts it on a CPU at 160 µs, and it finishes at 168 µs. Assuming it ran continuously during those last 8 µs, the 68 µs from wakeup to finish contains 60 µs waiting for a CPU. Even cutting application work in half would save only 4 µs on this event.</p>
+        <p>To test this explanation on a host, match the worker’s wakeup and switch-in events by thread ID on a common trace clock. Inspect what occupied the CPU in between. A nearby interrupt alone does not establish how long the worker waited.</p>
+        <details>
+          <summary>What delay is invisible if your first timestamp is the wakeup?</summary>
+          <p>Any time the packet spent reaching the wakeup point, including time waiting in a receive queue. To measure that interval you need an earlier receive timestamp on a compatible clock.</p>
         </details>
       </div>
     </section>

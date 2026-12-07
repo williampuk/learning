@@ -815,7 +815,7 @@
         <div>
           <p class="eyebrow">Low-Latency Java · Weeks 5–7</p>
           <h1>CPU Caches, Cache Lines, <span>False Sharing &amp; Branch Prediction</span></h1>
-          <p class="lead">Two Java threads update completely different counters—so why can one stall the other by 4×? Trace what a CPU core actually fetches from RAM, what makes it wait, and how Java data layout changes the hardware work.</p>
+          <p class="lead">Two Java threads update separate counters. Why can moving one counter make both threads faster? Follow a single load through the caches, then see how nearby data affects what each core must fetch or share.</p>
           <ul class="hero-goals" aria-label="Topics covered">
             <li>L1 / L2 / L3 Lookup</li>
             <li>64-Byte Cache Lines</li>
@@ -1394,13 +1394,20 @@ for (int i = 0; i &lt; N; i++) {
             </div>
           </details>
         </div>
+        <h3>Count the lines a price scan touches</h3>
+        <p>Take 16 levels from the book. Suppose their 8-byte prices occupy an aligned primitive array and a cache line holds 64 bytes. Prices 0–7 share one line and prices 8–15 share the next. A cold scan can fetch all 128 price bytes in two lines. Moving the first price eight bytes past a line boundary spreads the same scan over three lines.</p>
+        <p>In an array of order references, adjacent references can share a line while the price fields live in separate objects. Counting references alone misses the second load needed to reach each price. Actual line traffic depends on object placement and which lines are already cached.</p>
+        <details>
+          <summary>Would splitting fields help equally when a lookup reads every field of one level?</summary>
+          <p>A lookup uses the fields together. Keeping those fields near each other can let one line serve several loads. Compare a price-only scan and a whole-level lookup separately before choosing a layout.</p>
+        </details>
       </section>
 
       <!-- SECTION 5: BRANCH PREDICTION MINI-GAME -->
       <section id="branch-prediction" class="lesson" aria-labelledby="branch-title">
         <div class="section-intro">
           <p class="eyebrow">5 · Branch Prediction Mini-Game</p>
-          <h2 id="branch-title">Why sorting an array can make an <code>if</code> statement 3× faster</h2>
+          <h2 id="branch-title">How input order changes branch predictions</h2>
           <p>Modern CPUs overlap 15–20 instructions at once in a <strong>pipeline</strong>. At <code>if (price &gt;= 100)</code>, the CPU doesn't stall waiting for the comparison—it <strong>guesses</strong> Keep vs. Reject and starts running ahead. A wrong guess forces a <strong>pipeline flush</strong>, discarding ~15–20 cycles of unfinished work.</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
