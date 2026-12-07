@@ -314,3 +314,5 @@ details li + li { margin-top: .55rem; }
 @media (max-width: 24rem) {
   .frame-segments, .trace-sources { grid-template-columns: 1fr; }
 }
+
+#limit-lab label { display: block; margin-top: .7rem; font-weight: 650; }

@@ -66,6 +66,14 @@
           <p>A successful write tells you local transport accepted bytes. A successful Logon tells you the peer established a session. An execution report or other verified venue evidence establishes business state. Keep those signals separate in code, metrics, and incident updates.</p>
           <p>If you’re building <strong>venue connectivity</strong>, keep the engine and implement the venue contract, OMS integration, and certification tests. If you’re building <strong>the engine itself</strong>, start with a reference peer, build the framer and session owner in stages, and compare behavior under the same fault cases. Both paths use the same C42 trace and have to explain the same final position.</p>
 
+          <details>
+            <summary>Choose a path through the Java labs</summary>
+            <ul>
+              <li><strong>First FIX integration.</strong> <a href="#first-java">Send the first order</a> and identify the acknowledgement in both logs. Then <a href="#order-workflow">follow a partial fill and replace</a>. Check that both peers agree on the open quantity.</li>
+              <li><strong>Engine implementation.</strong> <a href="#frame-exercise">Find the boundary of one message</a>, then <a href="#recovery">step through a missing sequence</a> and <a href="#checkpoint">restart after a fill</a>. At each stage write down what the next layer can safely assume.</li>
+              <li><strong>Production support.</strong> Start with the <a href="#operations">stale order incident</a>. Identify the last component that can prove it saw E2, then use the <a href="#certification">certification scenarios</a> to turn the incident into a repeatable test.</li>
+            </ul>
+          </details>
           <h3>Start with the counterparty contract</h3>
           <p>Version-control the venue’s rules of engagement, FIX version, custom dictionary, field and group rules, CompIDs, session schedule and time zone, heartbeat, TLS and authentication, traffic limits, and primary/backup behavior. Record when sequence numbers reset, which messages are replayable, whether the venue cancels on disconnect, and how to recover orders or fills through status queries or drop copy, where available.</p>
           <aside class="note">
@@ -89,7 +97,11 @@ mvn -q exec:java@exercise -Dexec.mainClass=learning.fix.SessionLab \
             <li>In <a href="./java/src/main/java/learning/fix/LabPeer.java">LabPeer.java</a>, find the <code>ApplicationAdapter</code> callbacks. <code>fromAdmin</code> observes Logon, Heartbeat and Logout. <code>onLogon</code> records the FIX session’s Logon state. <code>fromApp</code> hands incoming orders and execution reports to the scenario thread. Outbound messages go to the intended <code>SessionID</code> through <code>Session.sendToTarget</code>.</li>
             <li>The initiator sends <code>35=D</code> for an order such as FIRST-2. The acceptor responds with <code>35=8|150=0|39=0|14=0|151=100</code> in selected fields. You have an accepted order with 100 open. View each side’s <code>*.messages.log</code> under <code>target/fix-first</code> for the full messages and graceful Logout.</li>
           </ol>
-          <p>First contact, workflow certification and production operations are different milestones. Use a short session for each exercise, then repeat the order flow from a clean state and explain the wire evidence without using the UI. Training plans sometimes budget about 20–30 hours for basic fluency, 60–100 more for implementation and certification, and 150–250 or more for broader architecture and operations. Treat those as study estimates. Production competence comes from handling real counterparty, recovery and incident cases.</p>
+          <details>
+            <summary>Read the first acknowledgement as the broker</summary>
+            <p>Start in the initiator log. Find the outgoing order by its client ID (tag 11), then find the incoming execution report carrying that ID. Read its fields in pairs. Tags <code>150=0</code> and <code>39=0</code> say the venue accepted a new order. Tags <code>14=0</code> and <code>151=100</code> say zero shares have traded and all 100 are open. The acceptor log shows the same exchange from the other side.</p>
+            <p>Now find <code>34=2</code> in the fresh session trace. Both peers can send that number because each counts its own outbound messages. To identify one transmission in these logs, choose the session, sequence cycle and direction before looking up the number.</p>
+          </details>
           <p class="file-links"><a href="./java/src/main/java/learning/fix/SessionLab.java">SessionLab.java</a><a href="./java/pom.xml">Maven dependencies</a></p>
         </section>
 
@@ -161,6 +173,22 @@ VENUE  → BROKER   35=4 | 34=4 | 43=Y | 123=Y | 36=5</code></pre>
           <p>The Java framer sits inside the lab’s fault link. It uses a buffered blocking stream so the byte boundaries are easy to inspect. A production codec should handle partial writes, stream cumulation, length/data pairs whose values may contain SOH, and dictionary-aware repeating groups. Measure parsing before replacing generic field objects with generated decoders or byte slices. Make buffer ownership explicit when handing data off across threads. <a href="https://fixtrading.org/packages/fix-tagvalue-encoding/">FIX tag-value encoding standard</a></p>
           <p>Build an incremental decoder by feeding one known-good frame at every possible split point, then feeding two frames in one read. Assert that the output bytes match the originals and that an incomplete or malformed frame never reaches the session. Keep outbound frames queued until their last byte has been written.</p>
 
+          <details id="frame-exercise">
+            <summary>Walk a 149-byte order through three socket reads</summary>
+            <p>Use the <a href="../../fix/#wire">beginner lesson’s exact C42 frame</a>. Its first two fields occupy 16 bytes including their SOH delimiters. Tag 9 declares 126 more bytes, and the checksum trailer takes 7. Byte offsets start at zero, so the trailer occupies offsets 142 through 148.</p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Three socket reads">
+              <table>
+                <thead><tr><th scope="col">Read</th><th scope="col">Bytes available</th><th scope="col">What can the framer release?</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">20 bytes</th><td>16 header bytes and the first 4 body bytes</td><td>Keep all 20. The length is known, but a complete frame needs 149.</td></tr>
+                  <tr><th scope="row">125 more</th><td>145 in total, ending in <code>10=</code></td><td>Keep waiting. Three checksum digits and the final SOH are outstanding.</td></tr>
+                  <tr><th scope="row">10 more</th><td>155 in total, spanning two messages</td><td>Validate and release the first 149. Keep the remaining 6 as the start of the next frame.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>What if the connection closes after the second read? In <a href="./java/src/main/java/learning/fix/TagValueFrame.java">TagValueFrame.read</a>, a short body-and-trailer read raises <code>EOFException</code>. A clean close between frames returns <code>null</code>. The incomplete C42 never reaches the session handler. At the sending end, a completed socket write alone cannot establish which case the receiver saw.</p>
+          </details>
+
           <h3>2. Model the session and its timers</h3>
           <p>Define transitions for disconnected, connecting, awaiting Logon, live, recovering, and logging out. Track next outbound and next expected inbound independently. Give each session one logical owner, such as an event loop that serializes timer ticks, writes, reconnect, and replay. Use a monotonic clock for elapsed time and UTC wall time for FIX timestamps and cross-host evidence.</p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Inbound sequence cases">
@@ -228,6 +256,22 @@ java "$lab" replay "$scratch"</code></pre>
             <li>The second <code>replay</code> explicitly feeds E2 to the ledger again. Expect the same quantity and <code>Expected inbound 4 -&gt; 4.</code></li>
           </ol>
           <p>For a control, replay in a second fresh directory. With no existing E2, expect <code>Booked E2. Filled 100. Expected inbound 3 -&gt; 4.</code> The same delivery works whether the pre-crash commit happened or the process died earlier.</p>
+          <details>
+            <summary>Which restart states let a fill disappear?</summary>
+            <p>Read these as the broker’s durable records immediately after restart. Assume E2 is replayable at sequence 3, the next venue message is 4, and the ledger is the only durable copy of the delivered fill on the broker.</p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Crash outcomes">
+              <table>
+                <thead><tr><th scope="col">E2 in ledger?</th><th scope="col">Next expected</th><th scope="col">Consequence</th></tr></thead>
+                <tbody>
+                  <tr><td>No</td><td>3</td><td>The gap triggers recovery. Apply E2 on replay and advance.</td></tr>
+                  <tr><td>Yes</td><td>3</td><td>The gap triggers the same replay. Recognize E2 and keep 100 filled. This is the crash lab.</td></tr>
+                  <tr><td>Yes</td><td>4</td><td>Both records survived. Sequence 4 can follow the booked fill.</td></tr>
+                  <tr><td>No</td><td>4</td><td>Sequence 4 looks normal. Automatic gap detection has no reason to request E2. Reconcile the ledger with venue evidence.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>The fourth row explains the write order. Before advancing past 3, commit either the fill or an inbox record from which a worker can recover it. The second row explains the unique execution key. A retry can then finish the checkpoint without booking the fill twice.</p>
+          </details>
           <p>The fixture treats one keyed file as its whole ledger. A production ledger typically inserts a venue-scoped inbox key and updates order state in the same transaction. The exercise covers a forced process halt after a completed file write. Host loss, partial writes, and replication need their own storage design and tests. <a href="./java/src/main/java/learning/fix/CheckpointLab.java">CheckpointLab.java</a> · <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/channels/FileChannel.html#force(boolean)">JDK FileChannel.force</a></p>
         </section>
 

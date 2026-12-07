@@ -373,3 +373,41 @@ function initializeRecovery() {
 initializeWire();
 initializeOrders();
 initializeRecovery();
+
+function initializeLimitOrder() {
+  const price = byId('buy-limit');
+  const timeInForce = byId('buy-tif');
+  const offers = [{ cents: 2490, shares: 40 }, { cents: 2510, shares: 60 }];
+  const dollars = cents => (cents / 100).toFixed(2);
+
+  function render() {
+    const eligible = offers.filter(offer => offer.cents <= Number(price.value));
+    const available = eligible.reduce((sum, offer) => sum + offer.shares, 0);
+    const killed = timeInForce.value === '4' && available < 100;
+    const filled = killed ? 0 : available;
+    const open = timeInForce.value === '0' ? 100 - filled : 0;
+    const canceled = 100 - filled - open;
+    const cost = eligible.reduce((sum, offer) => sum + offer.shares * offer.cents, 0);
+    const trades = eligible.map(offer => `${offer.shares} at $${dollars(offer.cents)}`).join(' and ');
+    let reason = 'Both offers exceed the buy limit.';
+    if (killed) reason = `Only ${available} shares qualify. Fill or Kill requires all 100 immediately.`;
+    else if (filled) reason = `Buy ${trades}. Average price is $${dollars(cost / filled)}.`;
+    if (open) reason += ` The remaining ${open} rest at $${dollars(Number(price.value))}.`;
+    else if (canceled && !killed) reason += ' Immediate or Cancel closes the unfilled quantity.';
+    byId('buy-result').textContent = `${filled} filled · ${open} open · ${canceled} canceled`;
+    byId('buy-reason').textContent = reason;
+    byId('buy-fields').textContent = `Final report quantities: 14=${filled} | 151=${open}`;
+  }
+
+  price.addEventListener('change', render);
+  timeInForce.addEventListener('change', render);
+  byId('reset-buy').addEventListener('click', () => {
+    price.value = '2500';
+    timeInForce.value = '0';
+    render();
+  });
+  render();
+  byId('limit-lab').hidden = false;
+}
+
+initializeLimitOrder();

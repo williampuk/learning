@@ -94,6 +94,24 @@
             <summary>What if I want the shares right away?</summary>
             <p>With <strong>Immediate or Cancel</strong> (<code>59=3</code>), C42 could fill the 40 available now and cancel the remaining 60. With <strong>Fill or Kill</strong> (<code>59=4</code>), all 100 would have to be available immediately at $25.00 or better. With only 40 available, nothing would trade. Both instructions can use a limit price where supported. The venue’s order types and time-in-force rules determine which combinations are allowed. <a href="https://www.fixtrading.org/wp-content/uploads/download-manager-files/FIX-Latest-Specification-Trade.pdf">FIX trade specification, New Order Single</a>.</p>
           </details>
+          <div class="diagram" id="limit-lab" hidden>
+            <h3>Try the same buy against the book</h3>
+            <p>Each change starts with the two offers above and a fresh order for 100 shares. Predict the filled and open quantities before changing the instruction.</p>
+            <label for="buy-limit">Highest price per share (tag 44)</label>
+            <select id="buy-limit">
+              <option value="2480">$24.80</option><option value="2500" selected>$25.00</option><option value="2510">$25.10</option>
+            </select>
+            <label for="buy-tif">Time in force (tag 59)</label>
+            <select id="buy-tif">
+              <option value="0">Day</option><option value="3">Immediate or Cancel</option><option value="4">Fill or Kill</option>
+            </select>
+            <div class="readout" role="status" aria-atomic="true"><strong id="buy-result"></strong><p id="buy-reason"></p><code id="buy-fields"></code></div>
+            <button type="button" class="secondary" id="reset-buy">Reset order</button>
+          </div>
+          <details>
+            <summary>Why can a $25.10 limit buy average less than $25.10?</summary>
+            <p>Raise the limit to $25.10 and both offers qualify. The first 40 still trade at $24.90. The next 60 cost $25.10 each. Divide the $2,502 spent by the 100 shares bought to get $25.02 per share. In this book the limit determines which prices qualify, and the resting offers determine what you pay. The rest of the lesson follows the original $25.00 Day order.</p>
+          </details>
           <div class="distinction">
             <div><h3>Session messages</h3><p>Open, monitor, synchronize, and close the conversation. Examples include Logon and Heartbeat.</p></div>
             <div><h3>Application messages</h3><p>Carry trading instructions and events. Examples include New Order Single and Execution Report.</p></div>
@@ -337,6 +355,16 @@ Replace with total quantity 80
         <section class="chapter" id="beyond">
           <h2>Explore other FIX workflows</h2>
           <p>Order entry tells you what happened to <em>your order</em>. The same protocol family can also describe the market around the order, a dealer’s price for a proposed trade, or what happens after execution. Counterparties often put these workflows on separate interfaces with separate state and recovery rules.</p>
+          <details>
+            <summary>Follow one fill across three records</summary>
+            <p>Suppose the offer of 40 ACME at $24.90 disappears from the public book just as C42 receives its first trade. Which record answers each question?</p>
+            <ol>
+              <li><strong>What is available now?</strong> The market data update removes the offer. Anyone watching sees less available to buy. Other traders can cancel or trade, so that change alone cannot identify the buyer.</li>
+              <li><strong>What did we buy?</strong> The private execution report identifies C42 and gives LastQty 40 and LastPx $24.90. Record the $996 execution once. If a drop copy also reports it, match the identifiers using the venue’s rules.</li>
+              <li><strong>Who owns those shares?</strong> Suppose this fill is the whole block being allocated. An allocation of 25 to one fund and 15 to another accounts for all 40. At $24.90 the two amounts are $622.50 and $373.50 before fees. Allocating the trade leaves the original executed quantity at 40.</li>
+            </ol>
+            <p>If an account rejects its allocation, the order ledger still shows the trade. Investigate which account should receive those shares using the post-trade records.</p>
+          </details>
           <div class="workflow-list">
             <details id="matching">
               <summary>Matching · Which orders trade first?</summary>
