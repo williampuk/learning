@@ -371,6 +371,13 @@
           </details>
         </div>
         <p class="note">A histogram counts measurements in buckets so it can summarize many events without storing each timing. The browser uses HdrHistogram’s three-significant-digit bucket boundaries. It displays the bucket’s upper edge, so 14,610 µs appears as 14,615 µs. The deadline count uses exact elapsed times. The simulation processes ticks in arrival order and keeps every tick. A production feed can burst, consolidate updates, or drop work. Report those outcomes and compare multiple time windows. <a href="https://github.com/HdrHistogram/HdrHistogram/tree/HdrHistogram-2.2.2">HdrHistogram precision and counts</a></p>
+        <h3>Follow the first three ticks after the stall begins</h3>
+        <p>Set time zero at the start of the 20 ms stall. The tick due at 0 µs starts at 20,000 µs and finishes at 20,010 µs. The tick due at 100 µs finishes at 20,020 µs, so its latency is 19,920 µs. The third finishes at 20,030 µs and has waited since 200 µs: its latency is 19,830 µs.</p>
+        <p>While there is a backlog, each tick gains 100 µs on the arrival clock and costs 10 µs of service. Latency therefore falls by 90 µs per tick. This slope explains why some ticks arriving after the worker resumes still miss their deadline.</p>
+        <details>
+          <summary>What if service also took 100 µs per tick?</summary>
+          <p>Every new arrival would use all the capacity released by the previous completion. The backlog would persist until arrivals slowed or capacity increased.</p>
+        </details>
       </section>
 
       <section id="practice" aria-labelledby="practice-title">

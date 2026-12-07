@@ -275,6 +275,13 @@
           <a href="../../java-gc/03-g1-gc.html">G1 Garbage Collection</a>
           <a href="../../java-gc/04-zgc.html">Generational ZGC</a>
         </nav>
+        <h3>Separate allocation rate from live memory</h3>
+        <p>Suppose a decoder handles 100,000 orders per second and allocates 200 bytes per order. That is 20 MB of new objects every second (decimal MB). If each object stays reachable for just 10 ms, about 1,000 orders overlap in steady state: roughly 200 KB of live order data. The heap also contains unreachable objects awaiting collection.</p>
+        <p>Now let a downstream queue hold each order for one second. The decoder still allocates 20 MB/s, but about 20 MB of order data remains reachable. A collector cannot reclaim those queued orders. Measure queue residence time alongside allocation bytes per order to distinguish these cases.</p>
+        <details>
+          <summary>What would a reusable buffer change here?</summary>
+          <p>It can remove repeated allocation for decoding. If a consumer still needs earlier orders, each outstanding order needs stable storage until consumption. A bounded ring gives that storage an explicit capacity and requires a policy for a full ring.</p>
+        </details>
       </section>
 
       <section class="chapter" id="spotter" aria-labelledby="spotter-title">

@@ -833,7 +833,7 @@
         <div>
           <p class="eyebrow"><span class="step-pill">Interactive Lab</span> Low-Latency Java</p>
           <h1>Java Memory Model, Atomics &amp; <span class="accent">Lock-Free Ring Buffers</span></h1>
-          <p class="lead">If you have only used <code>synchronized</code> and <code>ExecutorService</code>, lock-free code can feel like black magic. Step through how CPU store buffers break intuition, how memory barriers restore order, and how LMAX-style trading pipelines pass messages with zero locks and zero GC.</p>
+          <p class="lead">A producer writes a price into a slot and signals that an order is ready. What lets another thread trust the price it reads? Start with a familiar synchronized handoff, then build the same visibility guarantee into a reusable ring.</p>
           <div class="prereq-bar">
             <span>Assumes you know:</span>
             <span class="chip"><code>synchronized</code></span>
@@ -1144,7 +1144,7 @@
       <section id="ring" class="lesson" aria-labelledby="ring-title">
         <header class="section-head">
           <p class="eyebrow"><span class="step-pill">Part 3</span> LMAX Disruptor Mechanics</p>
-          <h2 id="ring-title">Reuse 8 Pre-Allocated Slots with Zero Locks &amp; Zero GC</h2>
+          <h2 id="ring-title">When can a producer reuse one of eight slots?</h2>
           <p class="intro">Instead of allocating a new node per message like a linked queue, a Ring Buffer pre-allocates a fixed power-of-two array (<code>size = 8</code>) at startup. An ever-increasing <strong>sequence</strong> maps to an array index via a fast bitmask: <code>slot = sequence &amp; 7</code>.</p>
         </header>
 
@@ -1296,6 +1296,13 @@ final class TickRing {
 }</code></pre>
             <p>See the <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html" target="_blank" rel="noopener noreferrer">LMAX Disruptor User Guide</a> and <a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/SingleProducerSequencer.java" target="_blank" rel="noopener noreferrer">SingleProducerSequencer.java</a>.</p>
           </div>
+        </details>
+        <h3>Why the return handoff matters</h3>
+        <p>Number successive messages from zero. In an eight-slot ring, messages 0 and 8 both use slot 0. Suppose the consumer has read the price of message 0 but still needs its quantity. If the producer starts writing message 8 now, the consumer could combine two different orders.</p>
+        <p>The consumer reads both fields before releasing its progress. The producer checks that progress with an acquire read before reusing the slot. In the forward direction, the producer fills the slot before publishing it and the consumer acquires that publication before reading. Each direction protects a different lifetime boundary.</p>
+        <details>
+          <summary>Can a consumer pass a slot reference to another thread and immediately report completion?</summary>
+          <p>Reporting completion gives the producer permission to overwrite the slot. Finish downstream use before reporting completion, or transfer the needed fields into independently owned storage first.</p>
         </details>
       </section>
 

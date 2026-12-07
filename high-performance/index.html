@@ -123,6 +123,13 @@
           <figcaption>These examples use different machines and measurement boundaries. <a href="https://omarish.com/latency-numbers-you-should-know">Hardware and network latency estimates</a> · <a href="../java-gc/03-g1-gc.html#logs">Observed G1 pause</a></figcaption>
         </figure>
         <p class="note">A stage is sub-microsecond at a given percentile if that percentile falls below 1 µs under the stated workload. For a toy 1 µs budget, ten dependent 80 ns memory accesses use 800 ns, leaving 200 ns for everything else. Real caches and overlapping memory accesses can change that cost, so measure the complete operation.</p>
+        <h3>Where did one slow order spend its time?</h3>
+        <p>Imagine four timestamps from the same monotonic clock, a clock that measures elapsed time. An order arrives at 0 µs, the worker picks it up at 80 µs, matching finishes at 86 µs, and the reply leaves at 90 µs. Subtract adjacent timestamps to get 80 µs waiting, 6 µs matching and 4 µs preparing the reply.</p>
+        <p>Halving matching time saves 3 µs on this order if the other intervals stay fixed. To explain the 80 µs wait, record queue depth and whether the worker was running when the order arrived. A busy worker and a descheduled worker can produce the same timestamps.</p>
+        <details>
+          <summary>Can you add the p99 of each stage to get end-to-end p99?</summary>
+          <p>Percentiles summarize independently sorted lists. The orders with the longest waits may have short matching times. Keep each order’s timestamps together, compute its total, then rank those totals. Use the stage breakdowns of slow orders to choose the next investigation.</p>
+        </details>
       </section>
 
       <section class="section" id="roadmap" aria-labelledby="roadmap-title">

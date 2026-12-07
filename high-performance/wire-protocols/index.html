@@ -1349,7 +1349,7 @@
         <div>
           <p class="eyebrow">Trading Connectivity Lab · Java Web → Low-Latency</p>
           <h1>From JSON &amp; Sockets to <span class="accent">SBE, Aeron &amp; Chronicle Queue</span></h1>
-          <p class="lead">Trace one real order — <strong>BUY 500 AAPL @ $185.25</strong> — from wire bytes, across process boundaries without kernel copies, and into an append-only journal that rebuilds exact state after a JVM crash.</p>
+          <p class="lead">How does <strong>BUY 500 AAPL @ $185.25</strong> become bytes that another process can read? Encode this example order three ways, follow it through a shared-memory transport, then recover the trading state from a journal after a simulated crash.</p>
           <div class="hero-pipeline" aria-label="Typical inbound trading pipeline">
             <span class="pipe-step fix">FIX 4.4 Client</span>
             <span class="pipe-arrow" aria-hidden="true">→</span>
@@ -1872,6 +1872,13 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
             </div>
           </details>
         </div>
+        <h3>A recovered balance and a sent reply are different facts</h3>
+        <p>Imagine that applying one committed fill updates the position and sends a confirmation. The process dies immediately after sending. On restart the journal tells you which fill to apply, but the same journal contents are possible if the process died just before sending. Reading the fill again recovers the position in either case.</p>
+        <p>The lab mutes outgoing messages during replay. In a service that must also recover delivery, give each intended confirmation a stable ID, persist the intent with the state transition, and retry outstanding delivery. A receiver that records processed IDs together with its own update can safely recognize a retry.</p>
+        <details>
+          <summary>Does recording “sent” immediately after the network call close the gap?</summary>
+          <p>A crash can still occur between delivery and recording “sent.” Recording it before the call instead leaves a window for a lost confirmation. Recovery needs a delivery protocol that handles an uncertain outcome.</p>
+        </details>
       </section>
 
       <!-- SECTION 4: QUICK CHECK -->

@@ -346,6 +346,13 @@
           <p>Why might a <code>Map&lt;Long, Limit&gt;</code> lookup show a boxing tower? When Java converts a primitive <code>long</code> to <code>Long</code>, an out-of-cache value can allocate a wrapper. HotSpot can eliminate the allocation in some compiled paths if it can prove the wrapper never escapes. This toy profile models a path where the allocation survives.</p>
           <p>Can you tell whether JSON decoding caused a single slow request? A capture groups many requests and threads. Compare a capture from the slow window with request timing, thread names or a trace of the endpoint to test that hypothesis.</p>
         </details>
+        <h3>Read a stack as a fraction of samples</h3>
+        <p>Imagine 100 CPU samples from an order worker. Forty stacks contain decode, and 30 of those also contain its child parsePrice. The decode frame spans 40 samples including its children. If parsePrice is its only sampled child, 10 samples ended in decode itself. Adding 40 and 30 would count the same 30 stacks twice.</p>
+        <p>Suppose the worker then spends half a second parked waiting for input. A CPU profile samples running work and can still show the same proportions. To investigate the delay, compare elapsed timestamps and wall-clock stacks for the affected worker over the same interval.</p>
+        <details>
+          <summary>After a change, parsePrice rises from 30% to 40%. Did it get slower?</summary>
+          <p>First compare CPU time per order on the same replay. If that falls from 10 µs to 5 µs, the estimated parsePrice cost falls from 3 µs to 2 µs per order despite the wider frame. Small sample counts make these estimates noisy.</p>
+        </details>
       </section>
       <section id="jit-lifecycle" aria-labelledby="jit-title">
         <p class="tag">Follow a HotSpot call</p>
