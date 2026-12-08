@@ -1149,7 +1149,9 @@ pre {
         <div class="chapter-heading">
           <p class="kicker">3 · Step-by-step trace</p>
           <h2 id="lab-title">Follow the transaction live</h2>
-          <p>Pick a scenario preset below and step through how Ethereum processes nonces, authorizations, calls, and rollbacks. Watch which account fields change at each stage—and notice what <strong>survives</strong> when a call reverts.</p>
+          <p>Alice wants Bob to receive 1 ETH and 10 tokens together. Start with <strong>Alice self-funded</strong>. This is a simulation you can pause. Before each step, ask whose account Ethereum is changing. Then compare your prediction with the state snapshot.</p>
+          <p><strong>Why does Alice send the transaction to herself?</strong> Her address is where she wants the wallet program to run. A signed instruction tells Ethereum where to find that program. Once running as Alice, it can spend her ETH and ask the token contract to update its ledger. Bob appears inside those payment instructions.</p>
+          <p><a href="#confirmed-body">Read a confirmed mainnet transaction and its receipt ↓</a></p>
         </div>
 
         <div class="lab card" id="transaction-lab">
@@ -1184,6 +1186,14 @@ pre {
             <label class="check-label"><input id="payment-signed" type="checkbox" checked> Alice also signs the wallet’s payment intent (1 ETH + 10 TKN)</label>
             <p>Uncheck this and jump to Result to see why Alice’s delegation signature alone does <em>not</em> let Riley move her funds.</p>
           </div>
+
+          <details class="card">
+            <summary>Read this preset’s transaction body in plain language</summary>
+            <div>
+              <p>This decoded teaching view uses names for addresses and instructions for calldata (the bytes sent to the destination). Open the mainnet example below for exact bytes and signatures.</p>
+              <dl class="fields" id="preset-body"></dl>
+            </div>
+          </details>
 
           <!-- Synchronized Live Visual Diagram -->
           <div class="flow-stage" aria-label="Live execution diagram">
@@ -1259,6 +1269,75 @@ pre {
           </div>
         </div>
 
+        <details class="card walkthrough">
+          <summary>Trace Alice’s successful payment one call at a time</summary>
+          <div>
+            <p>Start with Alice holding 2 ETH and 40 TKN and Bob holding zero of each. The <strong>self-funded</strong> preset includes one signed transaction. The wallet instructions inside it cause two more calls while that same transaction runs.</p>
+            <div class="table-wrap">
+              <table>
+                <caption>Call order after Ethereum installs Alice’s delegation</caption>
+                <thead><tr><th scope="col">Caller → destination</th><th scope="col">ETH attached</th><th scope="col">What changes here?</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Alice → Alice</th><td>0</td><td>Ethereum follows Alice’s pointer to fetch the wallet program. The program runs with Alice as its account address. It reads the batch from the input.</td></tr>
+                  <tr><th scope="row">Alice → Bob</th><td>1</td><td>The wallet’s first instruction spends Alice’s ETH. Bob’s provisional ETH balance becomes 1.</td></tr>
+                  <tr><th scope="row">Alice → TKN contract</th><td>0</td><td>The second instruction passes Bob and 10 as arguments to <code>transfer</code>. TKN sees Alice as its caller. In its ledger, Alice’s entry drops from 40 to 30 and Bob’s rises from 0 to 10.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Where did Bob’s 1 ETH come from if the transaction says value 0?</strong> The outer value describes only the first row. Each subsequent call specifies its own value. The delegate supplied the instructions, while Alice supplied the funds. If TKN rejects a request for 41 tokens, this wallet propagates the failure, undoing the provisional ETH transfer too.</p>
+          </div>
+        </details>
+
+        <article class="card fixture" id="confirmed-body">
+          <p class="kicker">Mainnet · Block 25,450,493</p>
+          <h3>What did this signed transaction actually do?</h3>
+          <p>Compare this with <strong>6. Install only</strong>. On 3 July 2026, one account paid for a transaction carrying another account’s authorization. Its outer call went to a third address with zero ETH and empty input. Follow the addresses in order to see where the work happened.</p>
+          <ol>
+            <li><strong>Who submitted it?</strong> The outer signature identifies <code>0x1b64…544b</code>. Ethereum consumed that sender’s nonce 128,923. This account owes the gas fee.</li>
+            <li><strong>Whose code changed?</strong> Inside <code>authorizationList[0]</code>, the signature identifies <code>0x4DE2…b2f3</code> as the authority. The tuple names mainnet, nonce 261,471 and delegate <code>0x0e04…4647</code>. Blockscout marks it applied. The authority’s nonce advanced to 261,472 and its code became <code>0xef0100</code> followed by the delegate’s 20 bytes.</li>
+            <li><strong>What ran next?</strong> Ethereum then called the outer <code>to</code>, <code>0x98d4…ee1f</code>, a contract. Empty input can still trigger a contract’s receive or fallback logic. The outer call did not target the authority. In Alice’s payment preset, it does, which is how the batch starts there.</li>
+            <li><strong>What was the result?</strong> The explorer reports success, 36,816 gas used and no recorded token transfers. At the effective price of 74,252,828 wei per gas, the sender paid 2,733,692,115,648 wei. That fee is separate from the zero ETH in <code>value</code>. One ETH equals 10<sup>18</sup> wei.</li>
+          </ol>
+          <details class="card">
+            <summary>Inspect the complete signed body, field by field</summary>
+            <div>
+              <p>These are the signed transaction fields in JSON-RPC notation. Numbers beginning with <code>0x</code> are hexadecimal. The node also returns derived metadata such as the transaction hash, recovered sender and block number.</p>
+              <pre><code>{
+  "type": "0x4",
+  "chainId": "0x1",
+  "nonce": "0x1f79b",
+  "maxPriorityFeePerGas": "0x1",
+  "maxFeePerGas": "0x4de4f1d",
+  "gas": "0xd59f80",
+  "to": "0x98d4de9660f854c22a278057f029f55692b1ee1f",
+  "value": "0x0",
+  "input": "0x",
+  "accessList": [],
+  "authorizationList": [
+    {
+      "chainId": "0x1",
+      "address": "0x0e04736a85433445ef602d07946671685ec94647",
+      "nonce": "0x3fd5f",
+      "yParity": "0x0",
+      "r": "0xbf178ed0d423d62b13dfc70fa30765ebb659638bf4ae664f820b354fe0e38ca3",
+      "s": "0x28cd641a9a80e397ef14d1a9aacdc33b09b18ec81a16ce6529c254692e3d7f3f"
+    }
+  ],
+  "yParity": "0x1",
+  "r": "0x94804fd8cbccb50162417570da45401bf83e64a892aa4be4c676a2a13b87c7a0",
+  "s": "0x3d8a8c54c95c230f0b94c6af5897687fe8d09c7696c64f479e641d70ef5e7095"
+}</code></pre>
+              <dl class="fields">
+                <div><dt>type, chainId, nonce</dt><dd>4 picks the set-code format. 1 selects Ethereum mainnet. The outer nonce orders submissions by the gas payer.</dd></div>
+                <div><dt>maxPriorityFeePerGas, maxFeePerGas, gas</dt><dd>The sender offered a tip of up to 1 wei per gas, capped the total price at 81,678,109 wei per gas, and allowed up to 14,000,000 gas. The receipt gives the amount actually used.</dd></div>
+                <div><dt>to, value, input, accessList</dt><dd>The destination receives a call carrying zero wei and zero data bytes. The empty access list declares no addresses or storage slots for warming in advance.</dd></div>
+                <div><dt>authorizationList</dt><dd>One independently signed instruction. Its address field selects the implementation. Recovering its signer identifies the account that adopts that implementation.</dd></div>
+                <div><dt>yParity, r, s</dt><dd>Together these form a recoverable signature. The nested set signs the delegation instruction. The final outer set signs the envelope, including its authorization list and call.</dd></div>
+              </dl>
+            </div>
+          </details>
+          <p><a href="https://eth.blockscout.com/tx/0xdf24ff403a8c1e781e3caf1cecd3eb4965922588dc298edcf169c65713e02695">Inspect the mainnet transaction</a> · <a href="https://eth.blockscout.com/api/v2/transactions/0xdf24ff403a8c1e781e3caf1cecd3eb4965922588dc298edcf169c65713e02695">Compare the explorer’s decoded fields</a> · <a href="https://eips.ethereum.org/EIPS/eip-7702#behavior">Read the protocol processing order</a></p>
+        </article>
         <details class="card walkthrough" id="worked-trace">
           <summary>Worked trace &amp; expected results (text reference)</summary>
           <div>
@@ -1710,6 +1789,15 @@ function makeTrace(scenario, tokenAmount, hasPaymentSignature) {
 
   return [
     {
+      body: [
+        ["from (recovered signer)", sender + " signs the outer transaction and pays the fee."],
+        ["type / chainId / nonce", (reuse ? "2" : "4") + " / 1 / " + senderNonce + " — transaction format, network, then sender’s sequence number."],
+        ["to / value", destination + " / 0 ETH — the initial call carries zero ETH."],
+        ["input (decoded)", call === "Empty" ? "0x — empty input." : "Run the wallet batch: send 1 ETH to Bob, then call the token contract to move " + amount + " TKN from Alice to Bob."],
+        ...(scenario === "sponsored" ? [["Wallet permission", hasPaymentSignature ? "Alice’s signed payment intent accompanies the batch." : "Missing. The wallet will reject Riley’s request."]] : []),
+        ["authorizationList", reuse ? "Absent. Alice already has wallet code delegated." :
+          "Alice signs chain " + chain + ", delegate " + (clear ? zeroAddress : target) + ", nonce " + authNonce + ". This selects the program for her address."],
+      ],
       title: "Inspect the signed envelope",
       text: reuse
         ? "Alice already has a pointer installed, so she signs a standard Type-2 transaction."
@@ -1729,8 +1817,8 @@ function makeTrace(scenario, tokenAmount, hasPaymentSignature) {
     {
       title: "Advance " + sender + "’s sender nonce",
       text: sponsored
-        ? "Ethereum bumps Riley’s nonce (12 → 13) first. Alice’s nonce stays 7 because she is not the outer sender."
-        : "Ethereum bumps Alice’s nonce (" + startingAlice + " → " + postSenderAlice + ") before processing authorizations.",
+        ? "Ethereum consumes Riley’s transaction number 12, so his next transaction needs 13. Alice’s nonce stays at " + startingAlice + " until her authorization is processed."
+        : "Using transaction number " + startingAlice + " advances Alice’s nonce to " + postSenderAlice + ". That is the number Ethereum will compare with her signed authorization if one is present.",
       fields: [["Sender nonce", senderNonce + " → " + (senderNonce + 1)], ["Gas payer", sender]],
       sender, destination, reuse, clear, authApplied, runsWallet, reverts, tokenFailure, denied, installOnly,
       callOne, callTwo,
@@ -1817,6 +1905,7 @@ function updateFlowDiagram(cur) {
   const outcomePill = document.getElementById("vis-outcome-pill");
   if (step < 2) {
     outcomePill.textContent = "Awaiting auth";
+    if (cur.reuse) outcomePill.textContent = "Already delegated";
     outcomePill.className = "pill pill-sky";
   } else if (step === 2) {
     if (cur.reuse) { outcomePill.textContent = "Reused"; outcomePill.className = "pill pill-mint"; }
@@ -1887,6 +1976,8 @@ function renderLab() {
   document.getElementById("step-title").textContent = cur.title;
   document.getElementById("step-text").textContent = cur.text;
   renderFields(document.getElementById("lab-fields"), cur.fields);
+
+  renderFields(document.getElementById("preset-body"), trace[0].body);
 
   const changed = new Set();
   const warned = new Set();
