@@ -275,6 +275,8 @@
       font-size: 0.83rem;
       color: var(--dark-muted);
     }
+    .region-yield { margin-block: 1rem; }
+    .glossary-inline a { color: var(--mint); }
     .glossary-inline strong { color: var(--dark-ink); }
 
     .figure-card {
@@ -1111,6 +1113,8 @@
     }
     .code-panel-head {
       display: flex;
+      flex-wrap: wrap;
+      gap: .4rem;
       align-items: center;
       justify-content: space-between;
       padding: 0.7rem 0.95rem;
@@ -1291,7 +1295,7 @@
 
     /* Responsive */
     @media (max-width: 920px) {
-      .hero-grid, .analogy-grid, .lab-columns, .code-compare { grid-template-columns: 1fr; }
+      .hero-grid, .analogy-grid, .lab-columns, .code-compare { grid-template-columns: minmax(0, 1fr); }
       .heap-col { border-right: 0; border-bottom: 1px solid var(--dark-line); }
       .mission-grid, .quiz-grid { grid-template-columns: 1fr; }
       .checklist-grid { grid-template-columns: 1fr; }
@@ -1349,8 +1353,8 @@
           <h1 id="hero-title">G1 Garbage Collection</h1>
 
           <div class="hook-callout">
-            <strong>You are almost certainly already running G1 in production.</strong>
-            <p>HotSpot made G1 (<code>-XX:+UseG1GC</code>) the default server-class collector in Java 9, and it remains the default on JDK 21 and JDK 25 LTS unless you explicitly switch collectors.</p>
+            <strong>Why can a catalog export delay a product lookup?</strong>
+            <p>Both requests allocate into the same heap. In a G1 evacuation pause, the JVM suspends Java application threads while it moves surviving objects. A lookup can therefore wait even if the export created most of the work.</p>
           </div>
 
           <p class="section-lead">Picture an <strong>8 GiB Spring Boot e-commerce API</strong> on Tomcat. Normal product lookups stay snappy—until a few users trigger large catalog JSON exports and simple requests suddenly stall.</p>
@@ -1381,7 +1385,7 @@
 
           <div class="hero-actions">
             <a class="cta-btn" href="#lab">Explore the Interactive Region Lab ↓</a>
-            <span class="glossary-inline"><strong>Heap:</strong> where Java objects live · <strong>Unreachable:</strong> no longer referenced, ready to reclaim</span>
+            <span class="glossary-inline"><strong>Heap:</strong> where Java objects live · <strong>Unreachable:</strong> no path from a GC root · <a href="./#reachability">Trace a reference path</a></span>
           </div>
         </div>
 
@@ -1404,7 +1408,7 @@
               <text x="444" y="226" fill="#8ca398" text-anchor="end">Time →</text>
             </g>
           </svg>
-          <figcaption>Illustrative latency trace. Lining up GC pause logs with request timestamps reveals whether GC caused the spike.</figcaption>
+          <figcaption>Illustrative latency trace. Lining up GC pause logs with request timestamps shows which requests overlapped a pause. Check queueing and other work to account for the rest of their latency.</figcaption>
         </figure>
       </div>
     </section>
@@ -1414,7 +1418,7 @@
       <div class="wrap">
         <p class="eyebrow">02 · Mental Model</p>
         <h2 id="restaurant-title">The Smart Restaurant Floor Manager</h2>
-        <p class="section-lead">Instead of closing the whole restaurant to clean every table at once, the manager divides the floor into <strong>32 uniform square zones</strong>. Whenever there is a brief <strong>200 ms</strong> break, staff clear only the dirtiest zones packed with empty plates—<strong>Garbage-First</strong>.</p>
+        <p class="section-lead">Instead of closing the whole restaurant to clean every table at once, the manager divides the floor into <strong>32 uniform square zones</strong>. When the floor needs clearing, the manager pauses service and estimates which zones the staff can empty within a <strong>200 ms target</strong>. Moving one unfinished meal costs less time than moving six.</p>
 
         <div class="analogy-grid">
           <div class="analogy-stage">
@@ -1480,6 +1484,7 @@
               </div>
             </div>
 
+            <p class="region-yield"><strong>Count the space you gain.</strong> Moving one meal opens eight places in the source zone and uses one place elsewhere. The net gain is seven places. Moving six meals opens the same zone but gains only two places across the floor. That is why the amount of live data matters.</p>
             <div class="mapping-cards">
               <article class="map-card">
                 <h3>32 Floor Zones <span class="map-arrow">→</span> Heap Regions</h3>
@@ -1487,15 +1492,15 @@
               </article>
               <article class="map-card">
                 <h3>Empty Plates <span class="map-arrow">→</span> Garbage</h3>
-                <p>Concurrent Marking finds unreachable Old objects in the background while Tomcat keeps serving requests.</p>
+                <p>GC workers trace objects reachable at the start of marking. The live bytes in each old region help G1 estimate how much space evacuation could recover.</p>
               </article>
               <article class="map-card">
                 <h3>Move Meals <span class="map-arrow">→</span> Evacuation</h3>
                 <p>Java threads pause briefly while GC workers copy surviving objects out and free the emptied regions.</p>
               </article>
               <article class="map-card">
-                <h3>200 ms Break <span class="map-arrow">→</span> Pause Goal</h3>
-                <p>G1 estimates copy cost per region and packs only the highest-garbage Old regions that fit the budget.</p>
+                <h3>200 ms Target <span class="map-arrow">→</span> Pause Goal</h3>
+                <p>A mixed pause includes young regions and selected old regions. G1 weighs expected space recovered against copying and reference-scanning costs.</p>
               </article>
             </div>
           </div>
@@ -1508,7 +1513,7 @@
       <div class="wrap">
         <p class="eyebrow">03 · Interactive Region-Grid Visualizer</p>
         <h2 id="lab-title">Watch G1 Pack the Pause Budget</h2>
-        <p class="section-lead">Each tile is one <strong>4 MiB region</strong> (an 8 × 6 teaching model of your 8 GiB heap). Drag the pause slider to see which ranked Old regions fit, allocate an 8 MB JSON export, and see what triggers a Full GC fallback.</p>
+        <p class="section-lead">Each tile is one <strong>4 MiB region</strong> (48 tiles give the lab 192 MiB in total, using the same region size as the 8 GiB example). Drag the pause slider to see which ranked Old regions fit, allocate an 8 MiB JSON export, and see what triggers a Full GC fallback.</p>
 
         <!-- 3 Guided Experiments -->
         <div class="missions-bar" id="experiments" hidden>
@@ -1530,7 +1535,7 @@
             <li id="mission-full">
               <span class="mission-num" aria-hidden="true">3</span>
               <strong>Trigger Full GC via fragmentation</strong>
-              <p>Click <strong>Load Fragmented Spike</strong>, then <strong>Allocate 8 MB Export</strong> to watch compaction rescue it.</p>
+              <p>Click <strong>Load Fragmented Spike</strong>, then <strong>Allocate 8 MiB Export</strong> to watch compaction rescue it.</p>
             </li>
           </ol>
           <p class="sr-only" id="mission-status" role="status"></p>
@@ -1628,7 +1633,7 @@
                 <div class="btn-stack">
                   <button type="button" class="lab-btn" id="rest-traffic">Normal REST Traffic</button>
                   <button type="button" class="lab-btn" id="finish-exports">Finish Exports</button>
-                  <button type="button" class="lab-btn full-span" id="huge-export">Allocate Huge 8 MB JSON Array (Humongous)</button>
+                  <button type="button" class="lab-btn full-span" id="huge-export">Allocate Huge 8 MiB JSON Array (Humongous)</button>
                   <button type="button" class="lab-btn warn full-span" id="traffic-spike">Load Fragmented Spike (Trigger Full GC)</button>
                 </div>
               </div>
@@ -1675,6 +1680,16 @@
           <p style="margin-top:1rem;color:#fcd34d;">JavaScript is turned off. Open the worked walkthrough below to trace the exact same heap scenarios.</p>
         </noscript>
 
+        <details class="collapsible" id="g1-cards">
+          <summary>How does G1 find a product when only its cache points to it?</summary>
+          <p>Suppose an old cache in R09 stores <code>cache.latest = product</code>. The product lives in a young region. The request finishes and discards its local variable. A young pause now has to find the product through R09 even though R09 is outside the collection set.</p>
+          <ol>
+            <li><strong>Record the write.</strong> HotSpot adds a small piece of code called a write barrier to the reference store. It marks the <em>card</em> containing the changed cache field. A card identifies a small range of source addresses, usually 512 bytes.</li>
+            <li><strong>Find incoming references.</strong> G1 tracks cards that might point into the regions it will collect in a <em>remembered set</em>. Scanning those cards and the roots gives workers starting points inside the collection set.</li>
+            <li><strong>Copy and repair.</strong> Workers copy the reachable product to a survivor or old region, update the cache field to its new address, then follow the product’s references. The evacuated young region can be reused when that work finishes.</li>
+          </ol>
+          <p><strong>Predict a second pause.</strong> Suppose the cache field is cleared before a later young pause. A card can still be listed. Scanning finds the field’s current value, so the card alone cannot keep the product alive.</p>
+        </details>
         <details class="collapsible">
           <summary>Worked Walkthrough &amp; Model Assumptions (No-JS Reference)</summary>
           <ol>
@@ -1733,7 +1748,7 @@
             </div>
             <div class="log-line">
               <button type="button" class="log-tok" data-cat="Mixed GC" data-title="[0.453s] GC(19)" data-note="GC event #19 occurred right after a concurrent marking cycle finished identifying garbage-heavy Old regions.">[0.453s][info][gc     ] GC(19)</button>
-              <button type="button" class="log-tok" data-cat="Mixed GC" data-title="Pause Young (Mixed)" data-note="A Mixed GC collects all young regions PLUS the highest-garbage Old regions that fit inside the pause budget—this is Garbage-First in action." aria-pressed="true">Pause Young (Mixed)</button>
+              <button type="button" class="log-tok" data-cat="Mixed GC" data-title="Pause Young (Mixed)" data-note="Young identifies the evacuation pause family. Mixed means the collection set also contains selected old regions. G1 uses estimated cost and likely space recovery to choose them." aria-pressed="true">Pause Young (Mixed)</button>
               (G1 Evacuation Pause)
               <button type="button" class="log-tok" data-cat="Mixed GC" data-title="119M->50M(128M) 0.411ms" data-note="Reclaimed ~69 MiB across Young + selected Old regions in just 0.411 ms on this small test heap.">119M-&gt;50M(128M) 0.411ms</button>
             </div>
@@ -1750,10 +1765,16 @@
               <span class="log-decoder-token" id="dec-token">Pause Young (Mixed)</span>
               <span class="log-decoder-cat" id="dec-cat">Mixed GC</span>
             </div>
-            <p id="dec-text">A Mixed GC collects all young regions PLUS the highest-garbage Old regions that fit inside the pause budget—this is Garbage-First in action.</p>
+            <p id="dec-text">Young identifies the evacuation pause family. Mixed means the collection set also contains selected old regions. G1 uses estimated cost and likely space recovery to choose them.</p>
           </div>
         </div>
 
+        <details class="collapsible">
+          <summary>Follow one old region from marking to a mixed pause</summary>
+          <p><strong>Concurrent Start → Remark → Cleanup → mixed pauses.</strong> G1 needs to begin marking while free space remains. Its adaptive initiating heap occupancy threshold (IHOP) uses previous marking times and old-generation growth to decide when to schedule a concurrent-start young pause. Application threads run during the main trace. Remark completes the marking work, and Cleanup determines whether there are worthwhile old candidates. If there are, a prepare-mixed young pause precedes the mixed collections.</p>
+          <p>In the excerpt, used heap falls from 119 to 50 MiB while the count of old regions falls by only one. Subtracting those two counts cannot tell you how many bytes of old objects died. Young regions were collected too, and survivors can occupy new old regions.</p>
+          <p>To investigate a long pause, add <code>'-Xlog:gc+phases=debug'</code> to the launch. Match the same <code>GC(n)</code> across lines. <code>Scan Heap Roots</code> includes scanning incoming heap references. <code>Object Copy</code> measures copying work. Worker times can overlap, so adding them together would overstate elapsed time. <a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">JDK 25 G1 collection phases</a></p>
+        </details>
         <details class="collapsible">
           <summary>Run this exact workload yourself on JDK 25 (<code>G1LogDemo.java</code>)</summary>
           <p>Short-lived 32 KiB arrays simulate product lookups, <code>cache</code> retains a steady Old set, and <code>inFlight</code> overlaps two 8 MiB exports.</p>
@@ -1795,7 +1816,7 @@ class G1LogDemo {
       <div class="wrap">
         <p class="eyebrow">05 · Production Tuning Checklist</p>
         <h2 id="tuning-title">What to Tune on a Spring Boot Service</h2>
-        <p class="section-lead">Most G1 latency problems in web services come from allocation patterns—not missing JVM flags. Follow this order before touching collector internals.</p>
+        <p class="section-lead">Start with one slow request. Match its time window to the GC log, identify the work inside the pause, then change one cause and repeat the workload.</p>
 
         <ol class="checklist-grid">
           <li>
@@ -1895,7 +1916,7 @@ class G1LogDemo {
         .contentType(<span class="tp">MediaType</span>.APPLICATION_JSON)
         .body(body);
 }</code></pre>
-            <p>Each 200-row <code>Slice</code> streams straight to the socket and dies quickly in Eden—zero Humongous arrays allocated.</p>
+            <p>The loop holds one 200-row slice at a time and removes the need for a byte array containing the entire export. Large individual fields and other buffering layers can still allocate large objects.</p>
           </article>
         </div>
       </div>
@@ -1961,6 +1982,7 @@ class G1LogDemo {
       <li><a href="https://docs.oracle.com/javase/9/whatsnew/toc.htm" target="_blank" rel="noopener">Oracle JDK 9 Release Notes — G1 as Default Collector</a></li>
       <li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/mvc/method/annotation/StreamingResponseBody.html" target="_blank" rel="noopener">Spring MVC — StreamingResponseBody Javadoc</a></li>
     </ul>
+    <p>Continue with <a href="./04-zgc.html">Generational ZGC</a> to see how a request can read an object during relocation.</p>
     <p><a href="#main">Back to top ↑</a></p>
   </footer>
 
@@ -2620,7 +2642,7 @@ class G1LogDemo {
         }
         reclaimed = reclaimed.filter(i => i < start || i >= start + exportRegions);
         setEvent(
-          retrying ? 'Full GC rescued the export!' : 'Humongous 8 MB export allocated',
+          retrying ? 'Full GC rescued the export!' : 'Humongous 8 MiB export allocated',
           rName(start) + '–' + rName(start + exportRegions - 1) + ' hold one contiguous 8 MiB byte[] (the header spills into the 3rd region, reserving its unused tail).',
           retrying ? 'full' : ''
         );
@@ -2633,7 +2655,7 @@ class G1LogDemo {
         if (liveH.length) {
           setEvent('Exports finished · arrays unreachable', 'Last references dropped—H tiles turned hollow. Run Young GC to reclaim them.');
         } else {
-          setEvent('No active exports', 'Click "Allocate Huge 8 MB JSON Array" first to see Humongous allocation.');
+          setEvent('No active exports', 'Click "Allocate Huge 8 MiB JSON Array" first to see Humongous allocation.');
         }
       }
 
@@ -2649,7 +2671,7 @@ class G1LogDemo {
         clearHighlights();
         setEvent(
           'Fragmented heap loaded (24 isolated free tiles)',
-          'Half the heap is free, yet every free tile is trapped between Old tiles. Now click "Allocate Huge 8 MB JSON Array" to trigger Full GC!'
+          'Half the heap is free, yet every free tile is trapped between Old tiles. Now click "Allocate Huge 8 MiB JSON Array" to trigger Full GC!'
         );
       }
 
@@ -2674,7 +2696,7 @@ class G1LogDemo {
           stage = { kind: 'resume', retryExport };
           setEvent(
             'Full GC #' + fullCount + ' complete (' + cost + ' ms pause)',
-            'Compacted live Old data into ' + destinations.length + ' contiguous regions.' + (retryExport ? ' Retrying 8 MB export...' : ''),
+            'Compacted live Old data into ' + destinations.length + ' contiguous regions.' + (retryExport ? ' Retrying 8 MiB export...' : ''),
             'full'
           );
         });

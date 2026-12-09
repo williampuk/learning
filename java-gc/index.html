@@ -79,6 +79,11 @@
     .allocation-list li:target { border-color: var(--amber); background: #302920; }
     .callout { margin-top: 1.15rem; padding: .9rem 1.05rem; border-left: 3px solid var(--mint); background: #202d25; color: #dfece2; }
     .callout p + p { margin-top: .65rem; }
+    .reach-lab { display: grid; gap: .65rem; padding: 1rem; }
+    .reach-lab > p { overflow-wrap: anywhere; }
+    .reach-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    .reach-controls label { cursor: pointer; padding-block: .4rem; }
+    .reach-lab .callout { margin: 0; }
     .coffee-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); align-items: start; gap: 1.1rem; }
     .coffee { overflow: hidden; background: #242820; }
     .coffee svg { display: block; width: 100%; height: auto; }
@@ -249,6 +254,7 @@
       </nav>
       <nav class="section-nav" aria-label="Lesson sections">
         <a href="#request">Request</a>
+        <a href="#reachability">Reachability</a>
         <a href="#coffee">Coffee shop</a>
         <a href="#heap">Heap lab</a>
         <a href="#glossary">Glossary</a>
@@ -264,7 +270,8 @@
         <p class="eyebrow">Foundations · JDK 25 HotSpot</p>
         <h1>Java Garbage Collection</h1>
         <p class="lead"><code>GET /orders</code> starts missing its latency target during a burst. The SQL is still fast. Where do all the objects from those requests go? Follow one response from database rows to JSON, then see how traffic fills memory and how Java recovers space.</p>
-        <p class="prereq">You’ll use familiar Spring Boot, JPA, Streams, and Jackson code. Start here even if you’ve never read a GC log.</p>
+        <p class="prereq">You only need to know that a Java variable can refer to an object. The example uses a web framework to fetch orders and write a response. Follow what keeps the objects alive, then use a GC log to see when space becomes available again.</p>
+        <nav class="prereq" aria-label="Collector lessons">Collector lessons &nbsp; <a href="./03-g1-gc.html">G1</a> · <a href="./04-zgc.html">ZGC</a> · <a href="./05-shenandoah-gc.html">Shenandoah</a></nav>
       </div>
     </div>
 
@@ -307,6 +314,36 @@
         <p><strong>Multiply the work by the traffic.</strong> At 1,000 requests per second, 50 rows per response means 50,000 DTOs and 50,000 labels per second at the source-code level. If you measured 200 kB of total Java heap allocations per request, that would be about 200 MB/s. Actual allocation depends on rows returned, framework behavior, buffer reuse, and what the JVM optimizes away.</p>
         <p><strong>Why GC exists.</strong> The <strong>heap</strong>, where Java stores objects and arrays, has finite space. Once the response is written and its request and persistence context release their references, many of these objects can no longer be reached. Garbage collection (GC) makes their memory available to the next request. A shared cache that keeps a reference changes that lifetime.</p>
       </div>
+    </section>
+
+    <section class="shell chapter" id="reachability" aria-labelledby="reach-title">
+      <h2 id="reach-title">Who still holds the response?</h2>
+      <p class="intro">An object is <strong>reachable</strong> when the JVM can follow a chain of references to it from a starting point called a <strong>GC root</strong>. Trace one response below. Each arrow means “holds a reference to.” We count just the response list, one order DTO and its label, and follow only ordinary strong references.</p>
+      <div class="panel card reach-lab">
+        <h3>Trace the paths to order #42</h3>
+        <p id="writer-path"><strong>Request thread</strong> → response writer → list</p>
+        <p id="cache-path"><strong>Loaded controller class</strong> → cache → no entry</p>
+        <p><strong>Inside the response</strong> &nbsp; list → DTO #42 → label</p>
+        <div class="reach-controls" id="reach-controls" hidden>
+          <label><input id="writer-holds" type="checkbox" checked> Writer holds the list</label>
+          <label><input id="cache-holds" type="checkbox"> Cache holds the list</label>
+          <button type="button" id="reach-reset">Reset paths</button>
+        </div>
+        <p class="callout" id="reach-result" role="status">3 of 3 reachable. The writer holds the list, which leads to the DTO and its label.</p>
+      </div>
+      <details class="panel card trace">
+        <summary>What does the JVM do when a request allocates a DTO?</summary>
+        <p>For a small object, HotSpot can give a thread a private stretch of allocation space within the shared heap, called a <strong>thread-local allocation buffer</strong> (TLAB). While space remains, allocating typically advances a pointer by the object’s size. The JVM can refill the buffer when it runs low. Objects allocated there can still be shared with other threads.</p>
+        <p>Tracing starts at roots and follows references to discover live objects. A copying collector can then <strong>evacuate</strong> live objects to another area and reuse the source space. In the heap lab, compare how much copying is needed when 5 of 60 blocks survive versus when a cache keeps more objects alive across collections.</p>
+      </details>
+      <details class="panel card trace">
+        <summary>Predict what happens when the response finishes</summary>
+        <ol>
+          <li>While the writer sends the response, it keeps all three objects alive. Adding a cache entry creates a second path to the same list.</li>
+          <li>After the writer releases the list, the cache entry alone keeps all three reachable. Evict the entry too and all three become eligible for reclamation.</li>
+          <li>Suppose the DTO also points back to the list. Those two objects now form a cycle. With both incoming paths gone, tracing from the roots still reaches none of the three. The collector can reclaim the cycle when it collects that part of the heap.</li>
+        </ol>
+      </details>
     </section>
 
     <section class="shell chapter" id="coffee" aria-labelledby="coffee-title">
@@ -501,6 +538,12 @@ DEBUG_RESPONSES.put(requestId, result);</code></pre>
         <p>If the API slows down again, compare request timestamps with GC pauses in the same JVM and time window. If the request logs use wall time, use <code>-Xlog:gc:stdout:time,uptime,level,tags</code> to include it. Check CPU, queues, and upstream timings alongside the GC log.</p>
         <p>Frequent young collections with a stable after-GC baseline can be ordinary allocation churn. A rising baseline after collections that reclaim old objects points toward growing retention.</p>
       </div>
+      <details class="panel card trace">
+        <summary>How much memory did this request loop actually allocate?</summary>
+        <p>Each of the 10,000 payloads contains 16 KiB. Together that is 160,000 KiB, or 156.25 MiB of array contents, plus array headers and alignment. The loop runs on a 32 MiB heap because replacing <code>latestPayload</code> removes the lasting path to the preceding array. The same heap space can serve many requests.</p>
+        <p>Read <code>18M→5M(32M)</code> as three different quantities. Used space fell by about 13 MiB in this pause. The 5 MiB still occupied can include old garbage that this young collection skipped. The 32 MiB is heap capacity committed to this JVM at that point. Process memory also includes thread stacks, compiled code and native buffers.</p>
+        <p><strong>Try a prediction.</strong> Keep the last 1,024 arrays in a circular cache. Once full, the cache alone retains 16 MiB of payload even though the loop creates exactly the same number of arrays. Allocation volume explains how quickly the heap fills. Retained data explains how much room GC can recover.</p>
+      </details>
     </section>
 
     <section class="shell chapter" id="collectors" aria-labelledby="collectors-title">
@@ -654,6 +697,7 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
     <details class="shell sources">
       <summary>Primary references</summary>
       <ul>
+        <li><a href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html">JDK 25 java command · thread-local allocation buffers (UseTLAB)</a></li>
         <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html">Oracle JDK 25 · Generations and collection</a></li>
         <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html">Oracle JDK 25 · Available collectors</a> and <a href="https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html">HotSpot defaults</a></li>
         <li><a href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#enable-logging-with-the-jvm-unified-logging-framework">Oracle JDK 25 · Unified JVM logging</a></li>
@@ -668,6 +712,28 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
   </main>
   <script>
     const get = (id) => document.getElementById(id);
+
+    const writerHolds = get('writer-holds');
+    const cacheHolds = get('cache-holds');
+    function traceResponse() {
+      const writer = writerHolds.checked;
+      const cache = cacheHolds.checked;
+      get('writer-path').textContent = writer ? 'Request thread → response writer → list' : 'Request thread → response finished';
+      get('cache-path').textContent = cache ? 'Loaded controller class → cache → list' : 'Loaded controller class → cache → no entry';
+      let explanation = '0 of 3 reachable. Both paths have ended. The objects still occupy heap until GC reclaims their space.';
+      if (writer && cache) explanation = '3 of 3 reachable. Two paths reach the same list. Finishing the response will leave the cache path intact.';
+      else if (writer) explanation = '3 of 3 reachable. The writer holds the list, which leads to the DTO and its label.';
+      else if (cache) explanation = '3 of 3 reachable. The writer has finished, but the cache entry still reaches the entire response.';
+      get('reach-result').textContent = explanation;
+    }
+    get('reach-controls').addEventListener('change', traceResponse);
+    get('reach-reset').addEventListener('click', () => {
+      writerHolds.checked = true;
+      cacheHolds.checked = false;
+      traceResponse();
+    });
+    traceResponse();
+    get('reach-controls').hidden = false;
 
     const coffeeArt = get('coffee-art');
     const coffeeCaption = get('coffee-caption');
