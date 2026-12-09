@@ -563,9 +563,13 @@
     }
     .pointer-anatomy h3 { font-size: 1.1rem; margin-bottom: 0.35rem; }
     .pointer-anatomy > p { color: var(--ink-soft); font-size: 0.94rem; margin-bottom: 1rem; }
+    .headroom-lab { margin-block: 1rem; }
+    #rate-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin: .6rem 0; }
+    #burst-rate { max-width: 100%; accent-color: var(--emerald-bright); }
+    #rate-result { color: var(--ink); }
     .bit-bar {
       display: grid;
-      grid-template-columns: 2.4fr 1.1fr 0.6fr;
+      grid-template-columns: 2fr 1fr;
       gap: 6px;
       margin-bottom: 0.85rem;
     }
@@ -578,7 +582,6 @@
     .bit-seg span { display: block; font-size: 0.76rem; margin-top: 0.15rem; opacity: 0.9; }
     .bit-addr { background: rgba(125, 211, 252, 0.12); border: 1px solid rgba(125, 211, 252, 0.35); color: #bae6fd; }
     .bit-color { background: rgba(92, 225, 168, 0.13); border: 1px solid rgba(92, 225, 168, 0.38); color: #a7f3d0; }
-    .bit-pad { background: var(--surface-soft); border: 1px dashed var(--border-strong); color: var(--ink-muted); }
 
     /* Mapping & Terms Grid */
     .mapping-grid {
@@ -1293,6 +1296,7 @@
       font-weight: 700;
       color: var(--ink);
     }
+    details.repro > p { margin-top: .7rem; color: var(--ink-soft); }
     details.repro pre {
       margin-top: 0.75rem;
       background: var(--dark-bg);
@@ -1545,7 +1549,7 @@
         </div>
         <h1>Sub-Millisecond GC with Generational ZGC</h1>
         <p class="hero-lead">
-          Imagine a high-volume Spring Boot / Netty payment gateway running on a <strong>32 GB heap</strong> with a strict <strong>p99 latency SLA under 10 ms</strong>. Even a single <strong>120 ms G1 pause</strong> freezes every Java worker, breaches 12 consecutive SLA windows, and triggers cascading upstream timeouts and retry storms.
+          Can a checkout request take 10 ms when the collector pauses for only a fraction of a millisecond? Consider a payment gateway with a 32 GB heap. Its target is for <strong>99% of checkouts to finish within 10 ms</strong>. Follow one worker that allocates a payment and another that reads a cached route to see where each can spend time waiting.
         </p>
         <div class="hero-stats">
           <div class="stat-box">
@@ -1557,7 +1561,7 @@
             <span class="stat-val">&lt; 10 ms p99</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">ZGC STW Pause</span>
+            <span class="stat-label">ZGC pause target</span>
             <span class="stat-val">&lt; 1 ms</span>
           </div>
         </div>
@@ -1622,7 +1626,7 @@
           </g>
         </svg>
         <figcaption class="hero-caption" id="hero-caption">
-          <strong>With G1:</strong> A 120 ms stop-the-world evacuation spans 12 latency budgets. Requests arriving during the freeze miss their 10 ms deadline before your controller even executes.
+          <strong>With G1:</strong> In this example, a checkout arriving 20 ms into a 120 ms pause waits at least 100 ms for a Java worker. To calculate p99, we would need the other requests in the measurement window too.
         </figcaption>
       </figure>
     </div>
@@ -1630,10 +1634,10 @@
 
   <div class="prereq-strip">
     <div class="wrap prereq-inner">
-      <span><strong>What you'll learn:</strong></span>
+      <span><strong>New to GC? <a href="./#reachability">Trace a reference path</a></strong></span>
       <ul class="prereq-items">
         <li>Colored Pointers &amp; Load Barriers</li>
-        <li>Why pauses stay &lt; 1 ms from 4 GB to 256 GB</li>
+        <li>How concurrent work keeps pauses short as heaps grow</li>
         <li>How Allocation Stalls happen</li>
         <li>Reading JDK 25 ZGC logs</li>
       </ul>
@@ -1717,7 +1721,7 @@
 
             <div class="analogy-explain">
               <h3 id="analogy-step-heading">1. Normal Read — Instant Green Pass</h3>
-              <p id="analogy-step-body">A traveler walks up holding a fresh <strong>Mint ticket for Locker A</strong>. The gate scanner checks the color bit in a single CPU instruction, sees it is valid, and lets the traveler straight through with zero detour.</p>
+              <p id="analogy-step-body">A traveler walks up holding a fresh <strong>Mint ticket for Locker A</strong>. The scanner recognizes the current tag. The traveler goes straight to that locker without consulting the forwarding record.</p>
               <div class="jvm-translation">
                 <strong>In HotSpot JVM</strong>
                 <span id="analogy-step-jvm">Your HTTP thread reads a reference field. The load barrier sees the "good" color bit and dereferences the object address immediately.</span>
@@ -1735,7 +1739,7 @@
         <!-- 64-bit Colored Pointer Anatomy -->
         <div class="pointer-anatomy">
           <h3>Where does the "color" actually live? Inside the 64-bit Reference!</h3>
-          <p>On 64-bit CPUs, Java object addresses don't need all 64 bits. ZGC borrows a few unused metadata bits inside the <strong>reference itself</strong> (not inside the object header) to stamp its current GC state.</p>
+          <p>In JDK 25, a reference stored in a heap field encodes the address in its high bits and GC metadata in its low bits. A load barrier converts it to the ordinary address the thread uses in a register or stack slot. The widths below are schematic.</p>
           <div class="bit-bar" role="img" aria-label="64-bit colored pointer layout: object address bits plus ZGC color metadata bits">
             <div class="bit-seg bit-addr">
               <strong>Object Heap Address</strong>
@@ -1744,10 +1748,6 @@
             <div class="bit-seg bit-color">
               <strong>Color Metadata Bits</strong>
               <span>Marked / Remapped / Remembered state</span>
-            </div>
-            <div class="bit-seg bit-pad">
-              <strong>Reserved</strong>
-              <span>Hardware / OS bits</span>
             </div>
           </div>
         </div>
@@ -1766,9 +1766,15 @@
           <article class="term-card">
             <span class="term-badge">Cross-Gen Tracker</span>
             <h3>Store Barrier</h3>
-            <p>Generational ZGC also runs a lightweight check on reference <em>writes</em>. It records when an Old-generation cache points to a Young-generation DTO so minor collections don't have to scan the entire Old generation.</p>
+            <p>Generational ZGC also runs a lightweight check on reference <em>writes</em>. It remembers the location of a written field in an old object. A young collection can check that field for a young referent, even after the original request has finished.</p>
           </article>
         </div>
+        <details class="repro">
+          <summary>What if a cache field changes twice before a young collection?</summary>
+          <p>Imagine an old cache with a field called <code>latest</code>. Checkout writes payment A into it, then overwrites it with payment B. For finding incoming references, ZGC remembers the <em>field address</em>. When GC visits that location, it finds B. Repeated writes to the same field need only one remembered-set entry in that interval.</p>
+          <p>There is a second job during marking. If A was reachable at the start of the trace, overwriting its last reference could hide it from the marker. The store barrier can preserve the previous value for marking. This explains how the same write can help the collector find B and protect its earlier view of A.</p>
+          <p>Each old region has two bitmaps of field locations. At the start of young marking they swap roles. GC reads one while application threads record new writes in the other. <a href="https://openjdk.org/jeps/439#Double-buffered-remembered-sets">OpenJDK’s remembered-set design</a></p>
+        </details>
       </div>
     </section>
 
@@ -1974,8 +1980,8 @@
           <!-- 4 GB vs 256 GB Pause Comparison -->
           <div class="pause-footer">
             <div>
-              <h4>Why STW Pauses Stay &lt; 1 ms from 4 GB to 256 GB</h4>
-              <p id="pause-compare-copy">ZGC processes thread stacks and scans the heap <strong>concurrently</strong>. STW pauses only coordinate phase handoffs, so scaling heap size 64× does not multiply pause time.</p>
+              <h4>What changes when the heap grows?</h4>
+              <p id="pause-compare-copy">ZGC processes thread stacks and scans the heap <strong>concurrently</strong>. The bars use identical example handoff times to isolate that design choice. Real pause times vary with scheduling and synchronization.</p>
             </div>
             <div class="pause-chart" aria-label="Pause duration comparison across heap sizes">
               <div class="pbar-row">
@@ -1989,9 +1995,9 @@
                 <span class="pbar-val" id="pbar-val-256">0.18 ms</span>
               </div>
               <div class="pbar-row">
-                <span class="pbar-label" style="color: var(--coral-bright);">SLA Budget</span>
+                <span class="pbar-label" style="color: var(--coral-bright);">Pause target</span>
                 <div class="pbar-track"><div class="pbar-fill g1" style="width: 100%; opacity: 0.35;"></div></div>
-                <span class="pbar-val" style="color: var(--coral-bright);">1.00 ms*</span>
+                <span class="pbar-val" style="color: var(--coral-bright);">1.00 ms</span>
               </div>
               <div class="pbar-scale"><span>0 ms</span><span>0.5 ms</span><span>1.0 ms scale</span></div>
             </div>
@@ -2002,7 +2008,7 @@
         <details class="repro" style="margin-top: 1rem;">
           <summary>Prefer reading? Step-by-step text walkthrough of the cycle</summary>
           <ol style="margin-top: 0.65rem; padding-left: 1.3rem; color: var(--ink-soft); font-size: 0.93rem;">
-            <li><strong>Pause Mark Start (~0.18 ms):</strong> Brief safepoint to flip pointer colors and start marking. Thread stacks are processed concurrently (JEP 376), so pause time doesn't grow with heap size.</li>
+            <li><strong>Pause Mark Start (~0.18 ms):</strong> Brief safepoint to flip pointer colors and start marking. Thread stacks are processed concurrently (JEP 376), so the JVM can start tracing without scanning every stack in this pause.</li>
             <li><strong>Concurrent Mark:</strong> ZGC traces reachable objects while HTTP threads keep running. Store barriers track Old → Young references.</li>
             <li><strong>Pause Mark End &amp; Relocate Start (~0.06–0.08 ms):</strong> Quick synchronization checkpoints before copying begins.</li>
             <li><strong>Concurrent Relocate:</strong> ZGC copies live objects (<code>Y1 → Y5</code>, <code>O1 → O5</code>) and reclaims dead slots. Any thread reading a stale pointer triggers the Load Barrier to resolve and heal it.</li>
@@ -2024,9 +2030,9 @@
         <div class="cmd-card">
           <div class="cmd-bar">
             <span>LAUNCH COMMAND · JDK 25 LTS</span>
-            <button type="button" class="copy-btn" data-copy="java -XX:+UseZGC -Xmx16g -Xlog:gc* -jar payment-api.jar">Copy command</button>
+            <button type="button" class="copy-btn" data-copy="java -XX:+UseZGC -Xmx16g '-Xlog:gc*' -jar payment-api.jar">Copy command</button>
           </div>
-          <pre class="cmd-code"><code>java <span class="flag-hl">-XX:+UseZGC</span> <span class="flag-hl-blue">-Xmx16g</span> <span class="flag-hl-amber">-Xlog:gc*</span> -jar payment-api.jar</code></pre>
+          <pre class="cmd-code"><code>java <span class="flag-hl">-XX:+UseZGC</span> <span class="flag-hl-blue">-Xmx16g</span> <span class="flag-hl-amber">'-Xlog:gc*'</span> -jar payment-api.jar</code></pre>
           <div class="flag-breakdown">
             <div class="flag-item">
               <code>-XX:+UseZGC</code>
@@ -2034,7 +2040,7 @@
             </div>
             <div class="flag-item">
               <code>-Xmx16g</code>
-              Max heap cap (size 25–30%+ above live set for headroom).
+              Caps the Java heap at 16 GiB for this example. Size a real heap for its live data and allocation bursts.
             </div>
             <div class="flag-item">
               <code>-Xlog:gc*</code>
@@ -2065,7 +2071,7 @@
             <h3 id="dec-title">Actual Stop-the-World Time: 0.011 ms</h3>
             <p id="dec-body">Select any log line on the left to see what each field means and whether it affects your p99 latency SLA.</p>
             <div class="decoder-tip" id="dec-tip">
-              <strong>SLA Impact:</strong> Only lines labeled <code>Pause</code> or <code>Allocation Stall</code> stop application threads.
+              <strong>SLA Impact:</strong> A <code>Pause</code> suspends Java application threads together. An <code>Allocation Stall</code> measures waiting by the named allocating thread.
             </div>
           </aside>
         </div>
@@ -2075,7 +2081,14 @@
         </p>
 
         <details class="repro">
-          <summary>Run it yourself: ZgcPaymentBurst.java reproduction snippet</summary>
+          <summary>How much of a 2 ms minor collection stopped checkout?</summary>
+          <p>In the recorded GC(3), the three pause lines show 0.011, 0.006 and 0.003 ms. Their sum is <strong>0.020 ms</strong>, or 20 microseconds. The 2 ms cycle summary includes concurrent work. It covers a different interval than any one request.</p>
+          <p>In the tight-heap run, <code>Allocation Stall (main) 4.622ms</code> records one allocating thread’s wait. To explain a real checkout, find its worker and match the timestamps. Adding events from different runs would invent a delay that no request experienced.</p>
+        </details>
+
+        <details class="repro">
+          <summary>Run the payment workload on JDK 25</summary>
+          <p>Save this class as <code>ZgcPaymentBurst.java</code>. The circular array keeps the latest 1,200 payments reachable while newer payments replace older ones.</p>
           <pre><code>class ZgcPaymentBurst {
     record Payment(long id, byte[] body) {}
     public static void main(String[] args) throws InterruptedException {
@@ -2092,9 +2105,9 @@
         }
         System.out.println(checksum);
     }
-}
-
-# Healthy run (128m):
+}</code></pre>
+          <p>Compile once. Compare a 128 MiB heap with a 32 MiB heap and two processors reported to the JVM. Look for a thread name and wait duration on any <code>Allocation Stall</code> line. Counts and durations depend on the machine.</p>
+          <pre><code># 128 MiB heap
 javac ZgcPaymentBurst.java &amp;&amp; java -XX:+UseZGC -Xmx128m '-Xlog:gc*' ZgcPaymentBurst
 
 # Trigger an Allocation Stall (tight 32m heap + 2 CPUs):
@@ -2109,7 +2122,22 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
         <div class="section-head">
           <div class="section-tag"><span class="section-num">04</span> Engineering Tradeoffs</div>
           <h2>What Sub-Millisecond Pauses Cost</h2>
-          <p>There is no free lunch in garbage collection. Generational ZGC trades extra <strong>heap headroom</strong> and slightly lower <strong>peak CPU throughput</strong> to guarantee rock-solid <strong>&lt; 1 ms STW pauses</strong>.</p>
+          <p>Moving tracing and relocation out of pauses gives request threads a chance to run. They share CPU and memory bandwidth with GC workers and need space for new allocations until GC returns memory.</p>
+        </div>
+
+        <div class="pointer-anatomy headroom-lab">
+          <h3>How long will 96 MiB last?</h3>
+          <p>Suppose checkout has 96 MiB available for new objects. For the next 250 ms, assume GC returns no space and traffic allocates at a steady rate. Predict what happens if the allocation rate doubles.</p>
+          <div id="rate-controls" hidden>
+            <label for="burst-rate">Allocation rate <strong id="rate-value">256 MiB/s</strong></label>
+            <input id="burst-rate" type="range" min="128" max="640" step="64" value="256">
+            <button type="button" class="btn btn-ghost" id="rate-reset">Reset rate</button>
+          </div>
+          <p id="rate-result" role="status">At 256 MiB/s, 250 ms of allocation consumes 64 MiB and leaves 32 MiB available.</p>
+          <details class="repro">
+            <summary>Work through the doubled rate</summary>
+            <p>At 512 MiB/s, 96 ÷ 512 seconds gives 187.5 ms before this space is used up. The burst needs 128 MiB, leaving 32 MiB of demand that must wait for space. A worker that only reads can keep running during an allocation stall. In a real cycle, ZGC can return space along the way and threads allocate unevenly. This calculation illustrates the timing pressure.</p>
+          </details>
         </div>
 
         <div class="compare-table-wrap">
@@ -2124,18 +2152,18 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
             <tbody>
               <tr>
                 <th scope="row">Pause Times</th>
-                <td>Typically 10–200 ms. Copies live objects <em>during</em> STW pauses; grows with live data copied.</td>
-                <td><strong>&lt; 1 ms (often 10–200 µs).</strong> Marks and relocates concurrently; pauses stay flat across heap sizes.</td>
+                <td>Copies surviving objects during evacuation pauses. More copying and reference scanning can lengthen a pause.</td>
+                <td>Aims for sub-millisecond pauses. Tracing and relocation run concurrently, so a larger heap can add background work without a proportional increase in pause time.</td>
               </tr>
               <tr>
                 <th scope="row">CPU &amp; Throughput</th>
-                <td>Higher peak throughput—no load barriers on every reference read.</td>
-                <td>Slightly lower peak throughput due to load/store barriers and background GC worker threads.</td>
+                <td>Evacuation uses parallel workers during pauses. G1 also uses CPU for concurrent marking and write barriers.</td>
+                <td>Load and store barriers add work to application threads. Measure throughput with the CPU available to the service.</td>
               </tr>
               <tr>
                 <th scope="row">Heap Headroom</th>
-                <td>Operates well with tighter heap margins.</td>
-                <td>Needs extra free headroom (start at <strong>25–30%+</strong> above live set) so bursts don't cause Allocation Stalls.</td>
+                <td>Needs free regions for survivors during evacuation.</td>
+                <td>Needs room for allocations while concurrent collection makes progress. A faster burst can consume the same free space sooner.</td>
               </tr>
               <tr>
                 <th scope="row">Failure Mode</th>
@@ -2178,7 +2206,7 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
             <span class="check-num">02</span>
             <div>
               <h4>Size Heap for Burst Headroom</h4>
-              <p>Measure post-GC live set under realistic traffic, then set <code>-Xmx</code> at least <strong>25–30% higher</strong> as a starting baseline (e.g., ~13 GiB for a 10 GiB live set).</p>
+              <p>Measure the live set and peak allocation rate. Replay a burst with the same CPU limits and record whether allocating threads stall before GC returns space.</p>
             </div>
           </div>
           <div class="check-card">
@@ -2253,6 +2281,7 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
         <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/hotspot-virtual-machine-garbage-collection-tuning-guide.pdf">Oracle JDK 25 HotSpot GC Tuning Guide (Chapter 9: ZGC)</a></li>
         <li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">Oracle JDK 25 G1 Guide</a> &amp; <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes Resource Management for Pods</a></li>
       </ul>
+      <p>Continue with <a href="./05-shenandoah-gc.html">Shenandoah</a> to trace another way to find a moved object.</p>
       <nav class="footer-nav" aria-label="Page sections">
         <a href="#hook">Back to top ↑</a>
         <a href="#analogy">Analogy</a>
@@ -2267,6 +2296,26 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
+
+      const burstRate = $("burst-rate");
+      function showHeadroom() {
+        const rate = Number(burstRate.value);
+        const demand = rate * 0.25;
+        const remaining = 96 - demand;
+        const duration = Number((96000 / rate).toFixed(1));
+        $("rate-value").textContent = rate + " MiB/s";
+        let outcome = "Exactly 96 MiB is used. The next allocation needs more space.";
+        if (remaining > 0) outcome = remaining + " MiB remains available.";
+        if (remaining < 0) outcome = "Space runs out after " + duration + " ms. Another " + (-remaining) + " MiB must wait for space.";
+        $("rate-result").textContent = "At " + rate + " MiB/s, the 250 ms burst needs " + demand + " MiB. " + outcome;
+      }
+      burstRate.addEventListener("input", showHeadroom);
+      $("rate-reset").addEventListener("click", () => {
+        burstRate.value = "256";
+        showHeadroom();
+      });
+      showHeadroom();
+      $("rate-controls").hidden = false;
 
       // 1. Reading Progress Bar & Active Nav
       const progressFill = $("read-progress");
@@ -2299,11 +2348,11 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
         const isG1 = mode === "g1";
         heroBtnG1.setAttribute("aria-pressed", String(isG1));
         heroBtnZgc.setAttribute("aria-pressed", String(!isG1));
-        heroViewG1.hidden = !isG1;
-        heroViewZgc.hidden = isG1;
+        heroViewG1.toggleAttribute("hidden", !isG1);
+        heroViewZgc.toggleAttribute("hidden", isG1);
         heroCaption.innerHTML = isG1
-          ? "<strong>With G1:</strong> A 120 ms stop-the-world evacuation spans 12 latency budgets. Requests arriving during the freeze miss their 10 ms deadline before your controller even executes."
-          : "<strong>With Generational ZGC:</strong> Marking and object relocation happen concurrently while HTTP workers keep serving checkouts. Only tiny sub-millisecond sync pauses (&lt; 0.2 ms) occur.";
+          ? "<strong>With G1:</strong> In this example, a checkout arriving 20 ms into a 120 ms pause waits at least 100 ms for a Java worker. To calculate p99, we would need the other requests in the measurement window too."
+          : "<strong>With Generational ZGC:</strong> Marking and object relocation happen concurrently while HTTP workers keep serving checkouts. The illustrated handoff takes under 0.2 ms. Queueing and allocation stalls can still delay checkout.";
       }
       heroBtnG1.addEventListener("click", () => setHeroMode("g1"));
       heroBtnZgc.addEventListener("click", () => setHeroMode("zgc"));
@@ -2312,7 +2361,7 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
       const analogySteps = [
         {
           heading: "1. Normal Read — Instant Green Pass",
-          body: "A traveler walks up holding a fresh <strong>Mint ticket for Locker A</strong>. The gate scanner checks the color bit in a single CPU instruction, sees it is valid, and lets the traveler straight through with zero detour.",
+          body: "A traveler walks up holding a fresh <strong>Mint ticket for Locker A</strong>. The scanner recognizes the current tag. The traveler goes straight to that locker without consulting the forwarding record.",
           jvm: "Your HTTP thread reads a reference field. The load barrier sees the current color bit and reads the object at address 0xA01 immediately.",
           ticketRect: { fill: "#19332b", stroke: "#5ce1a8" },
           ticketTag: { text: "CURRENT TAG", fill: "#5ce1a8" },
@@ -2422,7 +2471,7 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
       // 4. Interactive Concurrent Relocation Simulator
       const phases = [
         { name: "Ready to collect", detail: "Checkout DTO (Young) and Merchant Route (Old) are in use. Click Step or Play to begin a Major Collection." },
-        { name: "Young · Pause Mark Start (Major)", pause: 0.18, detail: "Brief STW safepoint (< 0.2 ms) synchronizes threads to start marking. Thread stacks are scanned concurrently, keeping pause time flat at any heap size." },
+        { name: "Young · Pause Mark Start (Major)", pause: 0.18, detail: "Brief STW safepoint (< 0.2 ms) synchronizes threads to start marking. Thread stacks are scanned concurrently, keeping stack scanning off the pause path." },
         { name: "Young · Concurrent Mark", concurrent: true, gen: "young", action: "mark", detail: "ZGC traces live Young objects while HTTP threads continue serving checkouts. Store barriers track Old → Young references." },
         { name: "Young · Pause Mark End", pause: 0.08, detail: "Tiny STW synchronization checkpoint to finish Young marking." },
         { name: "Young · Pause Relocate Start", pause: 0.06, detail: "Tiny STW checkpoint prepares threads for concurrent Young relocation." },
@@ -2799,7 +2848,7 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
             kicker: "Stop-the-World Pause", kickerTone: "warn",
             title: "Actual Global Freeze: 0.011 ms (11 Microseconds!)",
             body: "This is the real stop-the-world pause to start marking. At 11 microseconds, it uses just 0.11% of a 10 ms p99 latency budget.",
-            tip: "Even on a 256 GB heap, Pause Mark Start stays well under 1 ms because thread stacks are processed concurrently."
+            tip: "The log measures this JVM run. Processing thread stacks concurrently helps keep the initial pause short on larger heaps too."
           },
           {
             kind: "conc", tag: "CONCURRENT",
@@ -2849,14 +2898,14 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
             kicker: "Both Generations", kickerTone: "",
             title: "Major Collection Cleans Both Young (Y:) and Old (O:)",
             body: "When Old-generation occupancy rises, ZGC runs a Major Collection. It collects Young first (uppercase Y:) and then Old (uppercase O:).",
-            tip: "The simulator above walks through this exact Major Collection sequence."
+            tip: "The simulator separates young and old work into steps. This log shows selected events from the real cycle."
           },
           {
             kind: "pause", tag: "STW PAUSE",
             line: "[0.151s][info][gc,phases   ] GC(9) Y: Pause Mark Start (Major) 0.008ms",
             kicker: "Stop-the-World Pause", kickerTone: "warn",
             title: "Major Pause Mark Start: 0.008 ms (8 Microseconds)",
-            body: "Even a Major Collection starts with a single-digit microsecond STW pause.",
+            body: "This major collection started with an 8 microsecond pause.",
             tip: "Upper-case Y: distinguishes a Young phase inside a Major cycle from lowercase y: in a Minor cycle."
           },
           {
@@ -2898,8 +2947,8 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
             line: "[0.091s][info][gc          ] Allocation Stall (main) 4.622ms",
             kicker: "The #1 ZGC Production Gotcha", kickerTone: "danger",
             title: "Allocating Thread Blocked for 4.622 ms!",
-            body: "The thread '(main)' needed memory for a new object, but the heap hit 100% before concurrent GC finished freeing space. That specific thread had to wait 4.622 ms.",
-            tip: "Fix: increase -Xmx headroom (25–30%+ above live set) and check for Kubernetes CPU throttling starving ZGC workers."
+            body: "The thread '(main)' needed memory for a new object, and ZGC could not immediately supply the requested space. That specific thread had to wait 4.622 ms.",
+            tip: "Compare allocation rate, available heap and CPU throttling in this interval. Repeat the burst after changing one of them."
           }
         ]
       };
@@ -2985,10 +3034,10 @@ java -XX:+UseZGC -XX:ActiveProcessorCount=2 -Xmx32m '-Xlog:gc*' ZgcPaymentBurst<
         },
         q2: {
           correct: "b",
-          ok: "Correct! On JDK 25 LTS, -XX:+UseZGC is strictly generational, and STW root-sync pauses stay under 1 ms regardless of heap capacity.",
+          ok: "Yes. JDK 25 uses generational ZGC. It traces the heap concurrently, so increasing capacity 64 times does not imply a 64-times-longer pause. Measure actual pauses and allocation stalls under load.",
           hints: {
             a: "Try again—ZGC scans thread stacks and the heap concurrently, so Pause Mark Start does not scale linearly with heap size.",
-            c: "Watch out for 2026 accuracy! Non-generational ZGC was removed in JDK 24 (JEP 490), so -XX:+ZGenerational is obsolete on JDK 25."
+            c: "Non-generational ZGC was removed in JDK 24 (JEP 490), so -XX:+ZGenerational is obsolete on JDK 25."
           }
         },
         q3: {

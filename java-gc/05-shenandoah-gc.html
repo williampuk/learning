@@ -212,13 +212,14 @@
     .collector .tagline { margin-top: .45rem; color: var(--muted); font-size: .9rem; }
     .meter { margin-top: .9rem; padding: .7rem .75rem; border-radius: .5rem; background: var(--inset); }
     .meter-label { display: block; color: var(--muted); font-size: .76rem; }
-    .meter-track { position: relative; height: 1.6rem; margin-top: .45rem; border-inline-end: 1px solid var(--line); background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 3)); }
+    .meter-track { position: relative; height: 1.6rem; margin-top: .45rem; border-inline-end: 1px solid var(--line); background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 25%); }
     .meter-track::before { content: ""; position: absolute; top: calc(50% - 2px); left: var(--min); right: calc(100% - var(--max)); height: 4px; border-radius: 2px; background: var(--amber); }
     .meter-track::after { content: ""; position: absolute; top: 50%; left: var(--mid); width: .6rem; height: .6rem; border: 2px solid var(--inset); background: var(--amber); transform: translate(-50%, -50%) rotate(45deg); }
     .meter-ticks { position: relative; height: 1.3rem; margin-top: .15rem; color: var(--muted); font: .72rem/1.4 var(--mono); }
     .meter-ticks span { position: absolute; white-space: nowrap; }
-    .meter-ticks span:nth-child(2) { left: calc(100% / 3); transform: translateX(-50%); }
-    .meter-ticks span:nth-child(3) { left: calc(200% / 3); transform: translateX(-50%); }
+    .meter-ticks span:nth-child(2) { left: 25%; transform: translateX(-50%); }
+    .meter-ticks span:nth-child(3) { left: 50%; transform: translateX(-50%); }
+    .meter-ticks span:nth-child(4) { left: 75%; transform: translateX(-50%); }
     .meter-ticks span:last-child { right: 0; }
     .meter-values { margin-top: .2rem; color: var(--ink); font: 700 .85rem/1.4 var(--mono); }
     .meter-values small { display: block; color: var(--muted); font: .74rem/1.4 var(--sans); }
@@ -340,9 +341,9 @@
       <div>
         <p class="kicker">HotSpot · JDK 25 LTS · Generational Shenandoah</p>
         <h1>Shenandoah Garbage Collection</h1>
-        <p class="lead">A team runs latency-sensitive Spring Boot microservices on OpenJDK containers with <strong>4–32 GB heaps</strong>. G1 keeps the throughput up, but every mixed pause freezes request threads for tens of milliseconds, and p99 misses its single-digit target. They do not want to wait for multi-terabyte heaps to justify a low-pause collector.</p>
+        <p class="lead">A checkout thread is about to read <code>order.customer</code> just as the collector moves that customer. Which copy will it see? For a service trying to keep 99% of requests under 10 ms, being able to read safely during the move can matter more than how long the entire collection takes.</p>
         <p>Shenandoah does the same job as G1, region by region, but <strong>copies live objects while requests keep running</strong>. Follow a forwarding ticket through the Load Reference Barrier, watch a young cycle on a region grid, and read a real JDK 25 log.</p>
-        <p class="prereq">Shenandoah ships in Red Hat's builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu and SapMachine. <strong>Oracle's JDK does not include it.</strong> On JDK 25, generational mode is a product feature that you opt into with <code>-XX:ShenandoahGCMode=generational</code>.</p>
+        <p class="prereq">For background, <a href="./#reachability">trace a path from a GC root</a>. Shenandoah ships in Red Hat's builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu and SapMachine. <strong>Oracle's JDK does not include it.</strong> On JDK 25, generational mode is a product feature that you opt into with <code>-XX:ShenandoahGCMode=generational</code>.</p>
         <a class="start" href="#lab">Run the visualizer <span aria-hidden="true">↓</span></a>
       </div>
       <figure class="timeline">
@@ -380,7 +381,7 @@
             </g>
           </g>
         </svg>
-        <figcaption>Illustrative G1 pause versus the Generational Shenandoah young cycle logged on this page (Temurin 25.0.4, 128 MiB heap). Shenandoah stopped request threads four times for <strong>0.174 ms in total</strong>; marking, copying and reference updates happened while requests ran.</figcaption>
+        <figcaption>Illustrative G1 pause versus the Generational Shenandoah young cycle logged on this page (Temurin 25.0.4, 128 MiB heap). Shenandoah stopped request threads four times for <strong>0.173 ms in total</strong>; marking, copying and reference updates happened while requests ran.</figcaption>
       </figure>
     </div>
 
@@ -394,7 +395,7 @@
         </div>
         <div class="fact">
           <h3>Heaps</h3>
-          <p><strong>Built for the 4–32 GB range.</strong> Pauses do not grow with heap size, so a service does not need a huge heap to get short pauses. In exchange, concurrent cycles need spare CPU and heap headroom for allocations that arrive while the collector works.</p>
+          <p><strong>What determines the cost?</strong> Moving live objects concurrently takes most copying work out of pauses. More surviving objects can still mean a longer cycle and more space needed while it runs. In exchange, concurrent cycles need spare CPU and heap headroom for allocations that arrive while the collector works.</p>
         </div>
         <div class="fact">
           <h3>Ships in</h3>
@@ -451,7 +452,7 @@
           <figcaption>The old space keeps a ticket until every note that names it has been fixed. Only then is the old level torn down. In the JVM the same idea lets request threads run while objects move.</figcaption>
         </figure>
         <dl class="terms">
-          <div><dt>Garage → heap</dt><dd>Where Java keeps objects and arrays. Shenandoah divides it into equal-sized regions, the way G1 does, and sizes them the same way (a 4 GiB heap gets 2 MiB regions, 16 GiB gets 8 MiB).</dd></div>
+          <div><dt>Garage → heap</dt><dd>Where Java keeps objects and arrays. Shenandoah divides it into equal-sized regions. With default sizing on Temurin 25.0.4, a 4 GiB heap uses 2 MiB regions and a 16 GiB heap uses 8 MiB regions.</dd></div>
           <div><dt>Parking level → region</dt><dd>A region is free, young, or old. New requests allocate into young regions; survivors age into old ones. At any moment a region has one role, and free regions take on a new role as needed.</dd></div>
           <div><dt>Parked car → object</dt><dd>A DTO, a String, a byte buffer. A car whose guest has already left is an unreachable object: its space can be reclaimed without moving anything.</dd></div>
           <div><dt>Guest → application thread</dt><dd>A Tomcat or Spring request thread. It keeps parking new cars (allocating) and fetching cars (reading fields) while valets work.</dd></div>
@@ -462,6 +463,15 @@
           <div><dt>Garage FULL sign → allocation failure</dt><dd>If requests allocate faster than the concurrent cycle frees memory, Shenandoah finishes the cycle under a stop-the-world <strong>Degenerated GC</strong>. If that is still not enough, a <strong>Full GC</strong> compacts everything. Both are long pauses, and both show up in the log.</dd></div>
         </dl>
       </div>
+      <details>
+        <summary>If a worker and a request copy the same customer, which copy wins?</summary>
+        <ol>
+          <li>A GC worker sees an object selected for evacuation. At the same time, a request loads <code>order.customer</code>. Its load reference barrier finds the same object still waiting to move. Both threads can prepare a copy.</li>
+          <li>Each tries to publish its new address in the original header using <strong>compare-and-swap</strong>. This atomic operation installs the address only if the header still has the expected value. Suppose the request wins.</li>
+          <li>The worker observes the installed forwarding address and uses the winning copy too. Two Java references to the same customer still compare equal with <code>==</code>. A later write through one reference is a write to that same object.</li>
+        </ol>
+        <p>Why keep the source region around? Some fields may still hold its old address. The forwarding information lets a thread resolve those reads until reference updating is complete. Try the two thread lanes in the visualizer to see both a read after copying and a read that helps copy.</p>
+      </details>
     </section>
 
     <section class="lab-section band" id="lab" aria-labelledby="lab-title">
@@ -569,8 +579,8 @@
           <summary>Follow one young cycle without the visualizer</summary>
           <ol>
             <li><strong>Application running.</strong> 194 of 384 toy slots are occupied (1,552 MiB of 3,072). Ten old regions hold the session cache. Young regions hold finished requests (mostly unreachable dots), a few in-flight ones, and two regions whose requests have all finished. Threads allocate three more slots (24 MiB) per beat; the cycle starts from 1,576 MiB.</li>
-            <li><strong>Pause Init Mark (0.024 ms).</strong> Both request threads stop at a safepoint. Shenandoah snapshots the thread roots and prepares concurrent marking. The pause is short because it scans thread stacks, not the heap.</li>
-            <li><strong>Concurrent marking.</strong> GC threads trace live young objects while both threads keep serving. The write barrier (SATB) records references that application code overwrites, so an object that was reachable at the start of marking is not lost.</li>
+            <li><strong>Pause Init Mark (0.024 ms).</strong> Both request threads stop at a safepoint. Shenandoah starts a new marking phase, swaps the card tables used to find incoming references and prepares thread stacks for concurrent processing.</li>
+            <li><strong>Concurrent marking.</strong> GC threads trace live young objects while both threads keep serving. The snapshot-at-the-beginning (SATB) write barrier records references that application code overwrites, so an object that was reachable at the start of marking is not lost.</li>
             <li><strong>Pause Final Mark (0.100 ms).</strong> Marking drains. Seven young regions with the most garbage (five to seven unreachable dots each) become the collection set. Two regions whose requests have all finished, R28 and R33, are reclaimed without copying. Two aged regions, R03 and R21, are promoted in place: their role changes from young to old and nothing is copied.</li>
             <li><strong>Concurrent cleanup.</strong> R28 and R33 go straight back to the free list: 16 toy objects, no copying, no pause.</li>
             <li><strong>Concurrent evacuation.</strong> GC threads copy the six live objects out of the six request regions into R08 and leave forwarding pointers (dashed teal rings) in the old copies. Thread A loads <code>order.customer</code>, which still names R01: its Load Reference Barrier follows the ticket to R08 and rewrites the field. Thread B loads a cached route in R09 that the evacuators deliberately had not reached; its barrier copies the object into R08 as well, and a compare-and-swap decides which copy wins. Requests allocate 24 MiB during this step while the old copies still occupy space, which is why a concurrent cycle needs headroom.</li>
@@ -578,7 +588,7 @@
             <li><strong>Pause Final Update Refs (0.036 ms).</strong> Roots are fixed up and the seven collection-set regions become free: 49 more toy objects are reclaimed, 65 in total. Heap used falls from 1,576 MiB to 1,152 MiB even though requests allocated throughout. Stop-the-world time for the whole cycle: 0.173 ms across four pauses. The next cycle finds every young region either empty or all garbage, so it recycles six regions without copying anything: most objects die young.</li>
           </ol>
         </details>
-        <p class="callout"><strong>What the model leaves out.</strong> Real young cycles pick their collection set with adaptive heuristics, pace allocating threads so they do not outpace the collector, and interleave old-generation marking in the background. Old regions are compacted in place (<em>coalescing and filling</em>) in separate, rarer cycles; see the log section. Pause values come from the real GC(1) on this page; the dot counts and the 8 MiB per dot are teaching aids.</p>
+        <p class="callout"><strong>What the model leaves out.</strong> Real young cycles pick their collection set with adaptive heuristics, pace allocating threads so they do not outpace the collector, and interleave old-generation marking in the background. Old marking can identify candidates to evacuate alongside young regions in later mixed collections. The old-cycle log below shows how other old regions are prepared for scanning. The simulator repeats its phase sequence so you can compare cycles. HotSpot can skip evacuation and reference updating when there is no collection set. Pause values come from the real GC(1) on this page; the dot counts and the 8 MiB per dot are teaching aids.</p>
       </div>
     </section>
 
@@ -602,12 +612,12 @@
           </header>
           <div class="meter">
             <span class="meter-label">Pauses measured here · log scale, min to max</span>
-            <div class="meter-track" style="--min: 78.9%; --mid: 85.6%; --max: 100%;" aria-hidden="true"></div>
-            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
-            <p class="meter-values">0.233 / 0.370 / 2.706 ms<small>min / median / max · 78 pauses · one pause per collection</small></p>
+            <div class="meter-track" style="--min: 59.2%; --mid: 64.2%; --max: 85.8%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1</span><span>10 ms</span></div>
+            <p class="meter-values">0.233 / 0.370 / 2.706 ms<small>min / median / max · 78 pauses · individual pause events</small></p>
           </div>
           <dl class="facts-dl">
-            <div><dt>Moves objects</dt><dd>During stop-the-world evacuation pauses, after marking most of the heap concurrently.</dd></div>
+            <div><dt>Moves objects</dt><dd>During young and mixed evacuation pauses. A separate concurrent marking cycle helps choose old regions for mixed collections.</dd></div>
             <div><dt>Pauses scale with</dt><dd>Live data to copy in the chosen regions plus root scanning. The soft goal is not a cap.</dd></div>
             <div><dt>Heap overhead</dt><dd>Free regions to copy into during the pause. Adaptive young sizing keeps the reserve modest.</dd></div>
             <div><dt>CPU</dt><dd>Most GC work happens in bursts during pauses, so between pauses more CPU is left to requests.</dd></div>
@@ -624,15 +634,15 @@
           </header>
           <div class="meter">
             <span class="meter-label">Pauses measured here · log scale, min to max</span>
-            <div class="meter-track" style="--min: 20.1%; --mid: 46.6%; --max: 79.2%;" aria-hidden="true"></div>
-            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
+            <div class="meter-track" style="--min: 15.1%; --mid: 34.9%; --max: 59.4%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1</span><span>10 ms</span></div>
             <p class="meter-values">0.004 / 0.025 / 0.237 ms<small>min / median / max · 270 pauses · about four pauses per cycle</small></p>
           </div>
           <dl class="facts-dl">
-            <div><dt>Moves objects</dt><dd>Concurrently. Each cycle has four short pauses for roots and phase changes; copying and reference updates happen while requests run.</dd></div>
-            <div><dt>Pauses scale with</dt><dd>Thread roots and the work queued at each phase boundary, not heap size. Four small pauses per cycle instead of one.</dd></div>
+            <div><dt>Moves objects</dt><dd>Concurrently. The illustrated young cycle with evacuation has four phase-boundary pauses. Cycles that reclaim only empty regions can skip evacuation and reference updating.</dd></div>
+            <div><dt>Pauses scale with</dt><dd>Remaining marking work and coordination at phase boundaries. The main copy runs while requests continue.</dd></div>
             <div><dt>Heap overhead</dt><dd>No extra word per object since JDK 13. Needs a collector reserve for copies plus headroom for allocations during the cycle; pacing slows allocating threads before it fails.</dd></div>
-            <div><dt>CPU</dt><dd>Concurrent workers (by default half the parallel GC threads) plus a barrier fast path on every reference load.</dd></div>
+            <div><dt>CPU</dt><dd>Concurrent workers share CPU with requests. Reference loads also execute barrier checks.</dd></div>
             <div><dt>Ships in</dt><dd>Red Hat builds of OpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu, SapMachine 17+, Debian. <strong>Not in Oracle JDK.</strong></dd></div>
             <div><dt>Log banner</dt><dd><code>Using Shenandoah</code> and <code>Mode: Generational</code></dd></div>
             <div><dt>Watch for</dt><dd><code>Pause Degenerated GC</code> and <code>Pause Full</code> after <code>Cancelling GC: Allocation Failure</code>.</dd></div>
@@ -646,9 +656,9 @@
           </header>
           <div class="meter">
             <span class="meter-label">Pauses measured here · log scale, min to max</span>
-            <div class="meter-track" style="--min: 0%; --mid: 15.9%; --max: 38.2%;" aria-hidden="true"></div>
-            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1 ms</span></div>
-            <p class="meter-values">0.001 / 0.003 / 0.014 ms<small>min / median / max · 105 pauses · three pauses per cycle</small></p>
+            <div class="meter-track" style="--min: 0.0%; --mid: 11.9%; --max: 28.7%;" aria-hidden="true"></div>
+            <div class="meter-ticks" aria-hidden="true"><span>0.001</span><span>0.01</span><span>0.1</span><span>1</span><span>10 ms</span></div>
+            <p class="meter-values">0.001 / 0.003 / 0.014 ms<small>min / median / max · 105 pauses · individual phase pauses</small></p>
           </div>
           <dl class="facts-dl">
             <div><dt>Moves objects</dt><dd>Concurrently. A load barrier checks colored pointers and can heal a stale reference on the next read; thread stacks are processed concurrently too.</dd></div>
@@ -663,7 +673,7 @@
       </div>
       <div class="experience" id="experience" aria-live="polite">
         <h3 id="experience-title">What a request thread experiences during evacuation · G1</h3>
-        <p id="experience-text">G1 stops the thread for the whole evacuation pause. The thread resumes after every live object has been copied and every reference to it rewritten, so one pause per collection carries all the latency.</p>
+        <p id="experience-text">G1 stops the thread for the whole evacuation pause. It resumes when the evacuation pause finishes. The live bytes in the selected regions and the incoming references influence the work in this pause.</p>
       </div>
       <details>
         <summary>Reproduce the pause measurements</summary>
@@ -678,12 +688,12 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
     <section class="wrap band" id="logs" aria-labelledby="logs-title">
       <h2 id="logs-title">Read a JDK 25 Shenandoah log</h2>
       <p class="intro">Start a test instance of the service with the collector and unified logging. On JDK 25 the generational mode is a product feature, so no experimental unlock is needed. Quote <code>'-Xlog:gc*'</code> if your shell expands globs.</p>
-      <pre class="command full" tabindex="0" aria-label="Service launch command"><code><span class="flag">java -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational -Xlog:gc* -jar service.jar</span></code></pre>
+      <pre class="command full" tabindex="0" aria-label="Service launch command"><code><span class="flag">java -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational '-Xlog:gc*' -jar service.jar</span></code></pre>
       <div class="logs" style="margin-top:1rem">
         <pre class="dark full" tabindex="0" aria-label="Startup lines confirming Shenandoah in generational mode"><code>[0.003s][info][gc     ] <a href="#log-banner">Using Shenandoah</a>
 [0.005s][info][gc,init] <a href="#log-mode">Mode: Generational</a>
 [0.005s][info][gc,init] Heap Region Size: 256K</code></pre>
-        <p class="full log-caption">Startup lines from the run below (Temurin 25.0.4+7, 128 MiB heap). The region size follows the same ergonomics as G1. Select an underlined phrase in the cycle to decode it.</p>
+        <p class="full log-caption">Startup lines from the run below (Temurin 25.0.4+7, 128 MiB heap). This build chose 256 KiB regions for this heap. Read the startup line to find the size in your service. Select an underlined phrase in the cycle to decode it.</p>
         <figure>
           <pre class="dark log" tabindex="0" aria-label="Selected lines from a real JDK 25 Generational Shenandoah young cycle"><code>[0.040s][info][gc          ] GC(1) <a href="#log-init">Pause Init Mark (Young) 0.024ms</a>
 [0.040s][info][gc          ] GC(1) <a href="#log-mark">Concurrent marking (Young) 1.551ms</a>
@@ -708,11 +718,11 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
           </details>
           <details id="log-init">
             <summary>Pause 1 of 4 · start marking</summary>
-            <p>Java threads stop so Shenandoah can snapshot thread roots and switch on concurrent marking. <strong>0.024 ms</strong>. The work is proportional to the number of thread stacks, not to the heap.</p>
+            <p>The JVM coordinates the start of marking in <strong>0.024 ms</strong>. On JDK 25 it prepares stack processing and switches the active card table. Workers can then trace roots and heap references concurrently.</p>
           </details>
           <details id="log-mark">
             <summary>Concurrent phase · elapsed time, not a pause</summary>
-            <p>GC threads traced live <em>young</em> objects for 1.551 ms while requests kept running. The write barrier recorded references that application code overwrote during the trace. A line without <code>Pause</code> never stopped your threads.</p>
+            <p>GC threads traced live <em>young</em> objects for 1.551 ms while requests kept running. The write barrier recorded references that application code overwrote during the trace. This duration measures elapsed concurrent work. The four separately labeled pauses measure GC stops in this cycle.</p>
           </details>
           <details id="log-final">
             <summary>Pause 2 of 4 · finish marking and plan</summary>
@@ -740,11 +750,11 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
           </details>
           <details id="log-finalu">
             <summary>Pause 4 of 4 · fix roots, recycle</summary>
-            <p>Thread roots are updated (<strong>0.036 ms</strong>). With no remaining references into the collection set, its regions can be reused. Four pauses, 0.174 ms of stop-the-world for the whole cycle.</p>
+            <p>The JVM completes the transition out of reference updating (<strong>0.036 ms</strong>). Thread-root updates have already run concurrently. With no remaining references into the collection set, its regions can be reused. Four pauses, 0.173 ms of stop-the-world for the whole cycle.</p>
           </details>
           <details id="log-recycled">
             <summary>Collection-set regions recycled</summary>
-            <p>The second cleanup releases the 26 evacuated regions: 38 MiB to 32 MiB used. The total cycle took about 3 ms of wall time, of which 0.174 ms stopped requests.</p>
+            <p>The second cleanup releases the 26 evacuated regions: 38 MiB to 32 MiB used. The total cycle took about 3 ms of wall time, of which 0.173 ms stopped requests.</p>
           </details>
         </div>
       </div>
@@ -755,22 +765,23 @@ grep -E '\[gc(,phases)? *\] GC\([0-9]+\) ([YO]: )?Pause .+ [0-9.]+ms$' gc.log</c
 [1.529s][info][gc          ] Failed to allocate Shared, 4112B
 [1.536s][info][gc          ] GC(88) Pause Degenerated GC (Young) (Outside of Cycle) 382M-&gt;374M(384M) 7.303ms
 [1.590s][info][gc          ] GC(92) Pause Full 382M-&gt;157M(384M) 30.745ms</code></pre>
-        <p>A <strong>Degenerated GC</strong> finishes the cycle with every thread stopped: 7.3 ms here, about 40 times the stop-the-world time of a whole healthy cycle. If it does not free enough, a <strong>Full GC</strong> compacts the entire heap under stop-the-world, 30.7 ms here. Both are preceded by <code>Cancelling GC: Allocation Failure</code>. Alert on those strings, and treat them as a headroom or allocation-rate problem, not as a tuning-knob problem.</p>
+        <p><strong>Read the event IDs first.</strong> GC(88) is a degenerated collection. Shenandoah works with the application stopped to make progress. The heap drops by about 8 MiB in 7.303 ms. GC(92) is a later full collection, which recovers about 225 MiB in 30.745 ms. These are two distinct events in a run under pressure.</p>
+        <p><strong>What happens before a fallback?</strong> Shenandoah can pace allocating threads, briefly making an allocation wait to give concurrent workers time to reclaim space. That delay can reach a checkout request while a read-only request continues. A degenerated or full pause stops both. To investigate, line up request times with allocation volume, CPU throttling and the GC events. A growing live cache and a temporary surge in allocations can both leave too little free space.</p>
       </div>
       <details>
         <summary>What an old-generation cycle looks like</summary>
-        <p>Old marking runs in the background between young cycles, in increments that a young collection can interrupt. The old cycle has a single marking pause, and old regions are compacted in place rather than evacuated. From a 640 MiB run with a 150 MiB churning session cache:</p>
+        <p>Old marking runs in the background between young cycles, in increments that a young collection can interrupt. Old marking estimates live data per region. A later mixed collection can evacuate selected old regions along with young ones. From a 640 MiB run with a 150 MiB churning session cache:</p>
         <pre tabindex="0" aria-label="Real Generational Shenandoah old-generation lines"><code>[2.007s][info][gc          ] Trigger (Old): Old has overgrown, live at end of previous OLD marking: 40960K, current usage: 62271K, percent growth: 52.0%
 [2.034s][info][gc          ] GC(68) Concurrent marking (Old) 3.069ms
 [2.034s][info][gc,ergo     ] GC(68) Old-Gen Collectable Garbage: 18430K consolidated with free: 160K, over 139 regions
 [2.034s][info][gc          ] GC(68) Pause Final Mark (Old) 0.179ms
 [2.035s][info][gc          ] GC(68) Concurrent cleanup (Old) 424M-&gt;424M(640M) 0.019ms
 [2.066s][info][gc          ] GC(70) Coalescing and filling (Old) 1.202ms</code></pre>
-        <p><code>Trigger (Old)</code> says why the cycle started: the old generation had outgrown its expectation. <code>Coalescing and filling (Old)</code> compacts fragmented old regions concurrently by sliding live data together and filling the holes. A young cycle that runs while old marking is active takes priority; the old work resumes afterwards.</p>
+        <p><code>Trigger (Old)</code> says why the cycle started: the old generation had outgrown its expectation. <code>Coalescing and filling (Old)</code> makes dead spans safe for the JVM to walk. Picture four consecutive objects: live A, dead B, dead C, live D. The JVM covers B and C with filler and leaves A and D at their addresses. Evacuating live objects is a separate operation. A young cycle that runs while old marking is active takes priority; the old work resumes afterwards.</p>
       </details>
       <details id="reproduce">
         <summary>Reproduce the log with a small Java workload</summary>
-        <p>Save this as <code>ShenandoahOrderBurst.java</code>. Short-lived 16 KiB bodies stand in for request payloads, a bounded array stands in for a route cache, and three overlapping 256 KiB buffers stand in for in-flight exports.</p>
+        <p>Save this as <code>ShenandoahOrderBurst.java</code>. Short-lived 16 KiB bodies stand in for request payloads, a bounded array stands in for a route cache, and the queue retains the two most recent 256 KiB export buffers after each update.</p>
         <pre tabindex="0" aria-label="Synthetic Java allocation workload"><code>import java.util.ArrayDeque;
 
 class ShenandoahOrderBurst {
@@ -807,24 +818,24 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
       <p class="intro">Shenandoah's flags changed between JDK 24 and 25 and change again in JDK 28. Check the <code>Mode:</code> startup line rather than trusting memory.</p>
       <div class="flags">
         <div class="flag ok"><strong>JDK 25 · generational mode</strong><code>-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational</code>. Product feature since JEP 521. No <code>-XX:+UnlockExperimentalVMOptions</code> needed.</div>
-        <div class="flag ok"><strong>JDK 24 · generational mode</strong><code>-XX:+UnlockExperimentalVMOptions -XX:ShenandoahGCMode=generational</code>. The unlock flag is harmless on JDK 25 but no longer required.</div>
+        <div class="flag ok"><strong>JDK 24 · generational mode</strong><code>-XX:+UnlockExperimentalVMOptions -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational</code>. The unlock flag is harmless on JDK 25 but no longer required.</div>
         <div class="flag"><strong>JDK 25 default · single generation</strong>Plain <code>-XX:+UseShenandoahGC</code> runs <code>satb</code> mode: one generation, every cycle marks the whole heap. JEP 535 makes generational the default in JDK 28 and deprecates <code>satb</code>.</div>
         <div class="flag bad"><strong>Ignored with a warning</strong><code>-XX:ShenandoahGCHeuristics=...</code> in generational mode prints <code>Ignoring -XX:ShenandoahGCHeuristics input ... generational shenandoah only supports adaptive heuristics</code>. Leave it out.</div>
-        <div class="flag bad"><strong>Removed · never use</strong><code>-XX:+PrintGCDetails</code>, <code>-XX:+UseConcMarkSweepGC</code> (CMS was removed in JDK 14), and the non-generational ZGC flags removed in JDK 24. Use <code>-Xlog:gc*</code>.</div>
+        <div class="flag bad"><strong>Legacy logging and collector flags</strong>JDK 25 accepts <code>-XX:+PrintGCDetails</code> with a deprecation warning. Use <code>'-Xlog:gc*'</code> for detailed GC logging. CMS was removed in JDK 14.</div>
         <div class="flag"><strong>Useful companions</strong><code>-Xlog:gc*:file=/var/log/gc.log:time,uptime,level,tags</code> for wall-clock timestamps; <code>-XX:ActiveProcessorCount</code> or container-aware defaults for GC thread counts; <code>-XX:MaxRAMPercentage</code> to size the heap from the container limit.</div>
       </div>
     </section>
 
     <section class="wrap band" id="decide" aria-labelledby="decide-title">
       <h2 id="decide-title">Decide between G1, Shenandoah and ZGC in a cloud container</h2>
-      <p class="intro">Pick with evidence from your own pod, under representative traffic including bursts. The order below keeps the cheapest option first.</p>
+      <p class="intro">Pick with evidence from your own pod, under representative traffic including bursts. Use one load profile so the request timings and resource measurements are comparable.</p>
       <ol class="checklist">
         <li><strong>Confirm which collector your image really runs.</strong> Run <code>java -XX:+UseShenandoahGC -version</code> in the image. An <em>Unrecognized VM option</em> error means the build lacks Shenandoah (Oracle JDK, some slim images). Otherwise start the service with logging and look for <code>Using Shenandoah</code> and <code>Mode: Generational</code>. On JDK 25, plain <code>-XX:+UseShenandoahGC</code> is still single-generation.</li>
-        <li><strong>Keep G1 if it already meets p99 with margin.</strong> It is the default, needs no flags, and spends its CPU inside short bursts. Compare its pauses with request timestamps in the same window before changing anything.</li>
+        <li><strong>Keep G1 if it already meets p99 with margin.</strong> On server-class HotSpot it is the usual default. Evacuation uses CPU in bursts and marking also uses CPU between pauses. Compare its pauses with request timestamps in the same window before changing anything.</li>
         <li><strong>Try Shenandoah when pauses coincide with tail-latency spikes</strong> on a 4–32 GB heap, your JDK ships it, and the pod has spare CPU for concurrent workers. Keep the same heap and load, and compare p99, throughput, CPU and <code>Pause Degenerated GC</code> counts. Expect roughly four short pauses per cycle instead of one longer one.</li>
-        <li><strong>Try ZGC under the same conditions</strong> if you need the strictest pause bound at any heap size, or if your vendor only offers Oracle JDK. Watch for <code>Allocation Stall</code> lines and for throughput lost to concurrent work at your CPU limit.</li>
+        <li><strong>Try ZGC under the same conditions</strong> if you need a sub-millisecond pause target, or if your vendor only offers Oracle JDK. Watch for <code>Allocation Stall</code> lines and for throughput lost to concurrent work at your CPU limit.</li>
         <li><strong>Budget memory for more than the heap.</strong> Set <code>-Xmx</code> from measured live data plus headroom for allocation during concurrent cycles, and leave room below the container limit for metaspace, thread stacks and direct buffers. Shenandoah's degradation ladder starts when that headroom runs out.</li>
-        <li><strong>Budget CPU for the collector.</strong> Concurrent workers default to half the parallel GC threads. A tight CPU limit that throttles the pod mid-cycle slows the collector, not the pause times, and can end in a degenerated GC. Set requests and limits so GC threads get real CPU during bursts, and ship GC logs to where you can alert on <code>Allocation Failure</code>.</li>
+        <li><strong>Budget CPU for the collector.</strong> A CPU limit can delay GC workers and request threads alike. If workers reclaim space more slowly, allocating threads can exhaust the remaining space and trigger a degenerated GC. Set requests and limits so GC threads get real CPU during bursts, and ship GC logs to where you can alert on <code>Allocation Failure</code>.</li>
       </ol>
       <div class="picks">
         <article class="pick">
@@ -839,7 +850,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
         </article>
         <article class="pick">
           <h3>Pick ZGC when…</h3>
-          <p><strong>Sub-millisecond pauses are a hard requirement at any heap size</strong>, or Oracle JDK is the only approved build. The <a href="./04-zgc.html">ZGC lesson</a> covers allocation stalls and major cycles.</p>
+          <p><strong>GC pauses are a measured bottleneck and you want to test a sub-millisecond target</strong>, or Oracle JDK is the only approved build. The <a href="./04-zgc.html">ZGC lesson</a> covers allocation stalls and major cycles.</p>
           <p class="avoid"><strong>It hurts when</strong> free space is too tight for relocation and allocation (allocation stalls on request threads) or the CPU budget cannot absorb the concurrent threads.</p>
         </article>
       </div>
@@ -866,7 +877,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
           <details><summary>Show answer</summary><p>The barrier resolves the move on that load and heals the field so later loads take the fast path. The old copy is never read again; it only holds the ticket.</p></details>
         </fieldset>
         <fieldset>
-          <legend>Every <code>Pause</code> line is under 0.3 ms, yet p99 spikes when a burst hits a 2 GiB pod. Which log lines point at GC headroom?</legend>
+          <legend>Healthy cycles have pauses under 0.3 ms. Then a burst hits a 2 GiB pod and p99 spikes. Which log lines point at GC headroom?</legend>
           <label class="choice"><input type="radio" name="headroom" value="a"><span><code>Concurrent marking (Young) 1.551ms</code></span></label>
           <label class="choice"><input type="radio" name="headroom" value="b"><span><code>Pause Init Update Refs 0.013ms</code></span></label>
           <label class="choice"><input type="radio" name="headroom" value="c"><span><code>Cancelling GC: Allocation Failure</code> followed by <code>Pause Degenerated GC ... 7.303ms</code></span></label>
@@ -881,6 +892,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
     <h2>References</h2>
     <ul>
       <li><a href="https://openjdk.org/jeps/521">JEP 521 · Generational Shenandoah</a>, <a href="https://openjdk.org/jeps/535">JEP 535 · Shenandoah GC: Generational Mode by Default</a>, and <a href="https://openjdk.org/jeps/404">JEP 404 · Generational Shenandoah (Experimental)</a></li>
+      <li>OpenJDK 25 implementation of <a href="https://github.com/openjdk/jdk25u/blob/master/src/hotspot/share/gc/shenandoah/shenandoahHeapRegion.cpp">old-region coalescing and filling</a> and <a href="https://github.com/openjdk/jdk25u/blob/master/src/hotspot/share/gc/shenandoah/shenandoahConcurrentGC.cpp">concurrent root processing</a></li>
       <li><a href="https://wiki.openjdk.org/display/shenandoah/Main">OpenJDK Shenandoah wiki</a> · modes, heuristics, cycle phases, failure modes and vendor availability</li>
       <li>Roman Kennke, Red Hat Developer: <a href="https://developers.redhat.com/blog/2019/06/27/shenandoah-gc-in-jdk-13-part-1-load-reference-barriers">Shenandoah GC in JDK 13, Part 1: Load reference barriers</a> and <a href="https://developers.redhat.com/blog/2019/06/28/shenandoah-gc-in-jdk-13-part-2-eliminating-the-forward-pointer-word">Part 2: Eliminating the forward pointer word</a></li>
       <li><a href="https://docs.redhat.com/en/documentation/red_hat_build_of_openjdk/25/html/getting_started_with_eclipse_temurin/temurin-overview_openjdk">Red Hat · Eclipse Temurin overview</a> (Temurin includes Shenandoah from version 11 onward) and <a href="https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html">Oracle JDK 25 · Available collectors</a></li>
@@ -1281,7 +1293,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
         const servingB = 'Route lookup ' + (state.cycle + 12) + ' reads a cached session route and increments its hit counter.';
         const texts = {
           run: [servingA, servingB],
-          init: ['Stopped at the safepoint: thread stacks snapshotted in 0.024 ms.', 'Stopped at the safepoint with thread A.'],
+          init: ['Stopped at the safepoint: marking starts and stack processing is prepared in 0.024 ms.', 'Stopped at the safepoint with thread A.'],
           mark: ['Serving while GC threads trace live young objects. The SATB write barrier logs a reference it overwrites.', servingB],
           final: ['Stopped for 0.100 ms while marking drains and the collection set is chosen.', 'Stopped with thread A.'],
           cleanup: ['Serving. Regions with no live objects are being recycled without copying.', servingB],
@@ -1302,7 +1314,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
         const csetCount = state.cset.length;
         const events = {
           run: ['Ready · young generation filling', 'Requests allocate into young regions. Step to start a young cycle when the adaptive heuristic calls for one.'],
-          init: ['Pause Init Mark · STW', 'Both request threads stop. Shenandoah snapshots thread roots and prepares concurrent marking. 0.024 ms in the real log.'],
+          init: ['Pause Init Mark · STW', 'Both request threads stop. Shenandoah prepares the marking state and enables concurrent root processing. 0.024 ms in the real log.'],
           mark: ['Concurrent marking', 'GC threads trace live young objects while requests keep running. Marked dots are known live. Heap occupancy keeps rising because threads keep allocating.'],
           final: ['Pause Final Mark · STW', csetCount === 0
             ? 'Marking drains in 0.100 ms. No young region holds enough garbage to be worth evacuating this cycle. ' + state.immediate.length + ' region' + (state.immediate.length === 1 ? ' is' : 's are') + ' tagged for immediate recycling because nothing in them is live.'
@@ -1321,7 +1333,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
 
       const phaseDetails = {
         run: 'Requests allocate into young regions. Shenandoah starts a young cycle when its adaptive heuristic decides the young generation has used its budget.',
-        init: 'Stop-the-world. Snapshot thread roots and switch on concurrent marking. The pause scales with the number of thread stacks, not with the heap.',
+        init: 'Stop-the-world. Switch on marking, swap the remembered-set card tables and prepare stacks for concurrent processing.',
         mark: 'Concurrent. GC threads trace live young objects while request threads keep running. The SATB write barrier records references that application code overwrites, so nothing reachable at the start of marking is lost.',
         final: 'Stop-the-world. Drain marking queues, re-scan roots, choose the collection set (young regions with the most garbage) and promote aged regions in place.',
         cleanup: 'Concurrent. Regions with no live objects are recycled immediately, without copying anything.',
@@ -1465,7 +1477,7 @@ java -XX:ActiveProcessorCount=4 -Xms128m -Xmx128m -XX:+UseShenandoahGC -XX:Shena
 
       // Comparison toggle.
       const experiences = {
-        g1: ['G1', 'G1 stops the thread for the whole evacuation pause. It resumes after every live object has been copied and every reference to it rewritten, so one pause per collection carries all the latency, and that pause grows with the live data in the chosen regions.'],
+        g1: ['G1', 'G1 stops the thread for the whole evacuation pause. It resumes when evacuation finishes. More live bytes to copy or incoming references to scan can extend that pause.'],
         shenandoah: ['Shenandoah', 'Shenandoah keeps the thread running through the copy. Each reference it loads from the heap passes the Load Reference Barrier: a thread-local flag makes the common case a single check, and only a load that names an object in the collection set follows a ticket and rewrites the field. The thread stops only for the four short phase-boundary pauses.'],
         zgc: ['ZGC', 'ZGC also keeps the thread running. Its load barrier checks pointer metadata (colors) on each reference load and can heal a stale reference on the next read. Thread stacks are processed concurrently too, so even the phase-boundary pauses stay very short.']
       };
