@@ -32,6 +32,7 @@
         <nav class="plan" aria-labelledby="plan-title">
           <h2 id="plan-title">Study plan</h2>
           <p>8 modules · 10–12 hours per week</p>
+          <a class="start" href="./tail-latency/">Start with tail latency →</a>
           <ol>
             <li><a href="#measurement"><span>01–04</span> Measurement</a></li>
             <li><a href="#memory"><span>05–10</span> Hardware and memory</a></li>
@@ -46,6 +47,7 @@
       <nav class="toc" aria-label="On this page">
         <a href="#latency">Latency lab</a>
         <a href="#hot-path">The hot path</a>
+        <a href="#order-42">Trace order 42</a>
         <a href="#roadmap">24-week roadmap</a>
         <a href="#portfolio">Portfolio</a>
         <a href="#references">References</a>
@@ -123,13 +125,49 @@
           <figcaption>These examples use different machines and measurement boundaries. <a href="https://omarish.com/latency-numbers-you-should-know">Hardware and network latency estimates</a> · <a href="../java-gc/03-g1-gc.html#logs">Observed G1 pause</a></figcaption>
         </figure>
         <p class="note">A stage is sub-microsecond at a given percentile if that percentile falls below 1 µs under the stated workload. For a toy 1 µs budget, ten dependent 80 ns memory accesses use 800 ns, leaving 200 ns for everything else. Real caches and overlapping memory accesses can change that cost, so measure the complete operation.</p>
-        <h3>Where did one slow order spend its time?</h3>
-        <p>Imagine four timestamps from the same monotonic clock, a clock that measures elapsed time. An order arrives at 0 µs, the worker picks it up at 80 µs, matching finishes at 86 µs, and the reply leaves at 90 µs. Subtract adjacent timestamps to get 80 µs waiting, 6 µs matching and 4 µs preparing the reply.</p>
-        <p>Halving matching time saves 3 µs on this order if the other intervals stay fixed. To explain the 80 µs wait, record queue depth and whether the worker was running when the order arrived. A busy worker and a descheduled worker can produce the same timestamps.</p>
+      </section>
+
+      <section class="section" id="order-42" aria-labelledby="case-title">
+        <p class="eyebrow">A case study in eight parts</p>
+        <h2 id="case-title">Why did order 42 take 90 µs?</h2>
+        <p class="intro">A buyer wants six lots at a price of at most 101 ticks. A lot is one unit of quantity. A tick is one price step, here one cent. The system numbers each command in arrival order. Follow command 42 from its last incoming byte to a reply ready to send. The goal for this example is 50 µs.</p>
+        <figure class="clock">
+          <div class="time-scale" aria-hidden="true"><span>0</span><span>50 µs deadline</span><span>90 µs</span></div>
+          <div class="segments" aria-hidden="true"><i></i><i id="schedule-bar"></i><i id="match-bar"></i><i></i></div>
+          <ol>
+            <li>Decode and publish <b>20 µs</b></li>
+            <li>Wait for CPU <b id="schedule-cost">60 µs</b></li>
+            <li>Match <b id="match-cost">6 µs</b></li>
+            <li>Prepare reply <b>4 µs</b></li>
+          </ol>
+          <form id="clock-controls" hidden>
+            <label for="queue-delay">Wait for CPU (µs)<input type="range" id="queue-delay" min="0" max="60" value="60"></label>
+            <label for="match-time">Matching time (µs)<input type="range" id="match-time" min="1" max="6" value="6"></label>
+            <button type="reset">Reset timeline</button>
+          </form>
+          <p id="elapsed" role="status">90 µs total · 40 µs over budget. Matching starts at 80 µs and ends at 86 µs.</p>
+          <figcaption>The dashed mark shows the 50 µs deadline on a fixed 90 µs scale. Halve the matching time. Can that alone meet the goal? Then reset and reduce the wait. These are invented timings on one monotonic clock, which measures elapsed time without following changes to the time of day. Changing one interval holds the others fixed here. In a busy system, faster matching can also shorten later orders’ waits.</figcaption>
+        </figure>
         <details>
-          <summary>Can you add the p99 of each stage to get end-to-end p99?</summary>
-          <p>Percentiles summarize independently sorted lists. The orders with the longest waits may have short matching times. Keep each order’s timestamps together, compute its total, then rank those totals. Use the stage breakdowns of slow orders to choose the next investigation.</p>
+          <summary>Check the budget and the evidence behind it</summary>
+          <p>With a 3 µs match the total is still 20 + 60 + 3 + 4 = 87 µs. With a 6 µs match, the wait must fall to 50 − 20 − 6 − 4 = 20 µs or less. We can call the entire wait a scheduling delay only because this trace assumes the worker was runnable at 20 µs and first ran at 80 µs. Arrival and pickup times alone cannot establish that.</p>
         </details>
+        <details>
+          <summary>Can you add stage percentiles to find end-to-end p99?</summary>
+          <p>Consider 100 orders. One spends 60 µs waiting and 1 µs matching. Another spends 1 µs waiting and 60 µs matching. The other 98 spend 1 µs at each stage. Each stage’s 99th sorted value is 1 µs, yet the totals are 98 twos and two 61s. The 99th total is 61 µs. Keep each order’s timestamps together, add its intervals, then rank the totals.</p>
+        </details>
+        <h3>Follow the evidence</h3>
+        <p>Use these short exercises for a first pass, or open the full lessons below. Each starts from the original trace. Try to predict the answer before changing a control.</p>
+        <ol class="case-route">
+          <li><a href="./tail-latency/#order-42">Where should the clock start?</a></li>
+          <li><a href="./jvm-profiling/#order-42">Can a wider frame cost less CPU?</a></li>
+          <li><a href="./cpu-caches/#order-42">How many cache lines hold the prices?</a></li>
+          <li><a href="./gc-zero-allocation/#order-42">Which bytes must survive the handoff?</a></li>
+          <li><a href="./java-memory-model/#order-42">Can slot 2 be reused?</a></li>
+          <li><a href="./wire-protocols/#order-42">Is the message complete?</a></li>
+          <li><a href="./linux-os-tuning/#order-42">Was the worker ready to run?</a></li>
+          <li><a href="./limit-order-book/#order-42">Which seller gets the fill?</a></li>
+        </ol>
       </section>
 
       <section class="section" id="roadmap" aria-labelledby="roadmap-title">
@@ -147,12 +185,12 @@
               <p class="weeks">Weeks 1–2</p>
               <h4><a href="./tail-latency/">Tail Latency, Coordinated Omission &amp; JMH</a></h4>
               <p>Replay an airport queue, measure quote delays in an FX simulation, and run a Java Microbenchmark Harness (JMH) exercise. Then compare a boxed map and a primitive array on the same dense order-ID workload.</p>
-              <p><strong>Done when</strong> you can explain a JMH result and use HdrHistogram to report a separate load run’s arrival rate, count, p50, p99, and p99.9. Report p99.99 only with enough observations to say something about the slowest one in 10,000.</p>
+              <p><strong>Done when</strong> you can explain a JMH result and use HdrHistogram to report a separate load run’s arrival rate, count, p50, p99, and p99.9. For p99.99, report how many observations lie above the rank and compare repeated runs.</p>
             </article>
             <article>
               <p class="weeks">Weeks 3–4</p>
               <h4><a href="./jvm-profiling/">JVM Profiling, Flame Graphs &amp; JIT Internals</a></h4>
-              <p>Profile a JSON order parser with async-profiler or Java Flight Recorder (JFR). Compare CPU time, wall time, allocations, and contention. Follow a hot method from interpretation through HotSpot’s C1 and C2 compilation tiers, then look for inlining, allocation elimination through escape analysis, and deoptimization when an assumption fails.</p>
+              <p>Profile a JSON order parser with async-profiler or Java Flight Recorder (JFR). Compare CPU time, wall time, allocations, and contention. Follow a frequently called method from interpretation through HotSpot’s C1 and C2 compilation tiers, then look for inlining, allocation elimination through escape analysis, and deoptimization when an assumption fails.</p>
               <p><strong>Done when</strong> you can point to a hot stack in a before-and-after profile and explain what happened to the tail under the same load.</p>
             </article>
           </div>
@@ -195,7 +233,7 @@
             <article>
               <p class="weeks">Weeks 11–13</p>
               <h4><a href="./java-memory-model/">Java Memory Model, Atomics &amp; Lock-Free Ring Buffers</a></h4>
-              <p>Build a bounded ring buffer with one producer and one consumer (SPSC). Give it a power-of-two capacity so a sequence maps to a slot via <code>sequence &amp; (capacity - 1)</code>. Write the slot before publishing its sequence with <code>setRelease</code>. Observe that publication with <code>getAcquire</code> before reading the payload. Use the reverse handoff to protect unread slots from overwrite.</p>
+              <p>Build a bounded ring buffer with one producer and one consumer (SPSC). Give it a power-of-two capacity so a sequence maps to a slot via <code>sequence &amp; (capacity - 1)</code>. Write the slot before publishing its sequence with <code>setRelease</code>. Observe that publication with <code>getAcquire</code> before reading the payload. Have the consumer publish its progress back to the producer to prevent overwriting unread slots.</p>
               <p><strong>Done when</strong> you can explain both handoffs, why a cursor with one writer can avoid compare-and-set, and what a busy-spin wait costs in CPU time. Test empty, full, and wraparound cases. Compare queue latency and CPU use with <code>ArrayBlockingQueue</code> or Disruptor under matched load and comparable waiting policies.</p>
             </article>
             <article>
@@ -224,7 +262,7 @@
             <article>
               <p class="weeks">Weeks 21–24</p>
               <h4><a href="./limit-order-book/">Market Microstructure &amp; Capstone Limit Order Book (LOB)</a></h4>
-              <p>Build a single-writer limit order book, the collection of resting buy and sell orders. Store prices as integer ticks. Implement add, cancel, and modify, with a documented rule for when a modification loses queue priority. Match the best price first and the oldest order at that price first.</p>
+              <p>Build a single-writer limit order book, the collection of resting buy and sell orders. Store prices as integer ticks. Try the simulator’s modify and fill-or-kill instructions, then run the Java replay test. Decide when a modification loses queue priority. Match the best price first and the oldest order at that price first.</p>
               <p><strong>Done when</strong> tests cover priority, partial fills, and cancellations, and the same journal replay produces the same fills. Compare a straightforward book with a preallocated one. An order-ID index and linked price-level queues can avoid a scan during cancellation. Reuse the SBE and Aeron path and report matching-only and end-to-end distributions separately.</p>
             </article>
           </div>
@@ -244,6 +282,11 @@
           <li><strong>Before and after.</strong> Include percentile distributions, allocation data, a relevant profile, and CPU cost at comparable load.</li>
           <li><strong>Correctness and recovery.</strong> Include order-book fixtures, replay instructions, and the rules for queue saturation and journal durability.</li>
         </ul>
+        <details>
+          <summary>Review a tempting benchmark result</summary>
+          <p>Both trials offer 100,000 commands. Run A completes them all, with 120 replies above 50 µs. Run B has only 30 late replies among 99,800 completions and rejects 200 commands. Which run delivers more on-time replies?</p>
+          <p>A delivers 99,880 on time. B delivers 99,770. If the contract counts rejects as failures, B loses 110 timely replies even though its completed requests look faster. Record pending work at cutoff too. Check that each command has exactly one final outcome before comparing runs.</p>
+        </details>
         <details>
           <summary>Practice an interview walkthrough</summary>
           <dl class="comparison">
@@ -300,6 +343,26 @@
     controls.addEventListener('reset', () => requestAnimationFrame(updateLab));
     updateLab();
     controls.hidden = false;
+
+    const clock = document.querySelector('#clock-controls');
+    function updateClock() {
+      const wait = document.querySelector('#queue-delay').valueAsNumber;
+      const match = document.querySelector('#match-time').valueAsNumber;
+      const start = 20 + wait;
+      const end = start + match;
+      const total = end + 4;
+      document.querySelector('#schedule-bar').style.width = wait / 90 * 100 + '%';
+      document.querySelector('#match-bar').style.width = match / 90 * 100 + '%';
+      document.querySelector('#schedule-cost').textContent = wait + ' µs';
+      document.querySelector('#match-cost').textContent = match + ' µs';
+      const budget = total === 50 ? 'on budget' : Math.abs(total - 50) + ' µs ' + (total < 50 ? 'under' : 'over') + ' budget';
+      document.querySelector('#elapsed').textContent = total + ' µs total · ' + budget +
+        '. Matching starts at ' + start + ' µs and ends at ' + end + ' µs.';
+    }
+    clock.addEventListener('input', updateClock);
+    clock.addEventListener('reset', () => requestAnimationFrame(updateClock));
+    clock.hidden = false;
+    updateClock();
   </script>
 </body>
 </html>

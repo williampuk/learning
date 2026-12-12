@@ -14,42 +14,76 @@
 .slot-meta,.packet{font:500 .8rem/1.6 var(--mono);color:var(--gold)}.slot-meta{margin:10px 0 0}.slot-table{margin:6px 0}.slot-table .focus-slot{background:#2c3539}.slot-table td,.slot-table th{padding:4px;text-align:center}.slot-table td:first-child{color:var(--gold)}
 .packet{display:block;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;white-space:normal}
 @media(max-width:800px){.desk{grid-template-areas:"ladder" "ticket" "tape";grid-template-rows:auto}.examples{align-items:flex-start}}
-</style></head><body>
+  #order-42 { --case-color: var(--gold); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    .skip-book { position: absolute; left: 1rem; top: 1rem; background: var(--panel); padding: .6rem; z-index: 3; }
+    .skip-book:not(:focus) { clip-path: inset(50%); }
+    main .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      main .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
+  </style></head><body>
+<a href="#matching" class="skip-book">Skip to matching simulator</a>
 <nav aria-label="Breadcrumb"><a href="../">← Low-latency Java roadmap</a><span>Capstone · Weeks 21–24</span></nav><main>
-<header><div><div class="kicker">Market microstructure</div><h1>The limit<br><em>order book.</em></h1><p>Two sellers offer the same price. Who gets the trade? Run a miniature exchange, then build the Java structures that let its matching engine find the next order.</p><div class="lesson-links" role="navigation" aria-label="Lesson sections"><a href="#matching">Match an order ↓</a><a href="#memory">Inspect the slots</a><a href="#architecture">Trace the engine</a></div></div>
+<header><div><div class="kicker">Market microstructure</div><h1>The limit <br><em>order book.</em></h1><p>Two sellers offer the same price. Who gets the trade? Run a miniature exchange, then build the Java structures that let its matching engine find the next order.</p><div class="lesson-links" role="navigation" aria-label="Lesson sections"><a href="#matching">Match an order ↓</a><a href="#order-42">Order 42 · Audit fills</a><a href="#memory">Inspect the slots</a><a href="#architecture">Trace the engine</a></div></div>
 <figure class="herofig"><figcaption><span>Cumulative depth</span><span>Lots by price</span></figcaption>
 <svg id="chart" viewBox="0 0 440 150" role="img" aria-label="Cumulative depth of the initial book"><g stroke="#41505b" stroke-dasharray="3 5"><path d="M20 30H420M20 65H420M20 100H420"/></g><g id="curves"><path d="M20 41H45V77H115V95H185V122H20Z" fill="#254e40" stroke="#74deae"/><path d="M255 122V81.5H325V68H395V32H420V122Z" fill="#52373b" stroke="#ff9e93"/></g></svg>
 <div class="legend"><span class="bid">■ Bids</span> · Buy interest &nbsp; <span class="ask">■ Asks</span> · Sell interest</div><p class="fine">Read outward from the spread. Each step adds the lots waiting at another price.</p></figure></header>
-<section id="matching"><div class="kicker">Matching simulator</div><h2>Take a place in the queue</h2><p>A bid is an offer to buy. An ask is an offer to sell. The spread is the gap between the highest bid and the lowest ask. Here a tick is one price step and a lot is one unit of quantity. Start with addition and subtraction. At each step, choose the best eligible price, then the oldest order at that price. This is price-time priority. The queue at each price is first in, first out (FIFO).</p>
+<section id="matching"><div class="kicker">Matching simulator</div><h2>Take a place in the queue</h2><p>A bid is an offer to buy. An ask is an offer to sell. The spread is the gap between the highest bid and the lowest ask. Here a tick is one price step and a lot is one unit of quantity. The simulator uses addition and subtraction. The optional Java lab assumes arrays and linked lists. A limit sets the highest price a buyer will pay or the lowest a seller will accept. A trade here uses the resting order’s price. At each step, choose the best eligible price, then the oldest order at that price. This is price-time priority. The queue at each price is first in, first out (FIFO).</p>
 <div class="stats"><div class="stat"><span class="label">Best bid · ticks</span><b class="bid" id="bestBuy">100</b></div><div class="stat"><span class="label">Best offer · ticks</span><b class="ask" id="bestSell">101</b></div><div class="stat"><span class="label">Spread · ticks</span><b id="spread">1</b></div></div>
 <noscript><p class="notice">Enable JavaScript to submit orders. The worked example below follows the same initial book by hand.</p></noscript>
-<div class="examples" id="examples" hidden><p><strong>Where does the tenth lot go?</strong><br><span class="fine">Each trial resets the book and submits a buy for 10. Only 9 lots are offered at 101. Predict the last lot’s fate, then step through.</span></p><div class="queue" aria-label="Ten-lot buy trials"><button data-trial="Limit">Limit at 101</button><button data-trial="IOC">IOC at 101</button><button data-trial="Market">Market buy</button></div></div>
+<div class="examples" id="examples" hidden><p><strong>Where does the tenth lot go?</strong><br><span class="fine">Each trial resets the book and submits a buy for 10. Only 9 lots are offered at 101. Predict the last lot’s fate, then step through.</span></p><div class="queue" aria-label="Ten-lot buy trials"><button data-trial="Limit">Limit at 101</button><button data-trial="IOC">IOC at 101</button><button data-trial="FOK">FOK at 101</button><button data-trial="Market">Market buy</button></div></div>
 <div class="desk"><div class="box book-panel"><div class="boxhead"><h3>Depth ladder</h3><span class="label">Best prices first</span></div><div class="ladders">
 <div><strong class="bid">Bids / buy</strong><div class="label">Price · total lots</div><ul class="levels" id="buyLevels"><li>100 · 6</li><li>99 · 4</li><li>98 · 8</li></ul></div>
 <div><strong class="ask">Asks / sell</strong><div class="label">Price · total lots</div><ul class="levels" id="sellLevels"><li>101 · 9</li><li>102 · 3</li><li>103 · 8</li></ul></div></div>
 <hr style="border:0;border-top:1px solid var(--line);margin:18px 0 12px"><span class="label" id="queueTitle">FIFO at best offer · 101 ticks</span><div class="queue" id="fifo">Front → A × 4 → B × 5</div><p class="fine">The order at the front arrived first. When only some of its lots trade, the rest keep their place.</p></div>
-<div class="box ticket-panel"><h3>Order ticket</h3><form id="ticket"><div class="fields"><label>Instruction<select id="kind"><option>Limit</option><option>Market</option><option>IOC</option><option>Cancel</option></select></label><label>Side<select id="side"><option>Buy</option><option>Sell</option></select></label><label>Quantity (lots)<input id="qty" type="number" value="6" min="1" max="9999" required></label><label>Limit (ticks)<input id="price" type="number" value="101" min="1" max="9999" required></label><label id="cancelField" hidden>Resting order<select id="target"></select></label></div><p class="fine" id="help"></p><div class="actions" style="margin-top:12px"><button class="primary" id="send">Submit order</button><button id="resetBook" type="button">Reset book</button></div></form>
+<div class="box ticket-panel"><h3>Order ticket</h3><form id="ticket"><div class="fields"><label>Instruction<select id="kind"><option>Limit</option><option>Market</option><option>IOC</option><option>FOK</option><option>Modify</option><option>Cancel</option></select></label><label id="cancelField" hidden>Resting order<select id="target"></select></label><label>Side<select id="side"><option>Buy</option><option>Sell</option></select></label><label>Quantity (lots)<input id="qty" type="number" value="6" min="1" max="9999" required></label><label>Limit (ticks)<input id="price" type="number" value="101" min="1" max="9999" required></label></div><p class="fine" id="help"></p><div class="actions" style="margin-top:12px"><button class="primary" id="send">Submit order</button><button id="resetBook" type="button">Reset book</button></div></form>
 <p class="notice" role="status" id="status">Try buying 6 lots at 101. Predict how many lots of B will remain.</p><div class="actions"><button id="step" disabled>Next step →</button><button id="play" disabled>Auto-play</button></div>
 <div class="receipt" id="receipt" hidden><strong class="label" id="receiptTitle"></strong><div class="fill-bar" id="fillBar" aria-hidden="true"></div><p class="fine" id="fillText"></p></div></div><div class="box tape-panel"><div class="boxhead"><h3>Trade tape</h3><span class="label">Newest fill first</span></div><div class="scroll"><table><thead><tr><th>Fill</th><th>Taker → maker</th><th>Ticks</th><th>Lots</th></tr></thead><tbody id="tape"><tr><td colspan="4">Waiting for the first trade.</td></tr></tbody></table></div><p class="fine">Each row is one fill (a trade). The maker was waiting in the book. The taker arrived and traded with it.</p></div>
 </div>
-<details><summary>Work the first trade by hand</summary><p>At 101 ticks, seller A arrived with 4 lots, then B with 5. C asks 102 for 3. A buy limit of 101 can pay at most 101. The buyer takes all 4 from A, leaving 2 to buy. It takes those 2 from B. B still offers 3 at 101. C keeps all 3 because its price exceeds the limit.</p><p>Reset and try an immediate-or-cancel (IOC) buy for 10 at 101. Nine fill and one expires. A regular limit would leave that last lot as a bid at 101. A market buy for 10 reaches C and pays 102 for its final lot.</p></details>
+<details><summary>Work the first trade by hand</summary><p>At 101 ticks, seller A arrived with 4 lots, then B with 5. C asks 102 for 3. A buy limit of 101 can pay at most 101. The buyer takes all 4 from A, leaving 2 to buy. It takes those 2 from B. B still offers 3 at 101. C keeps all 3 because its price exceeds the limit.</p><p>Reset and try an immediate-or-cancel (IOC) buy for 10 at 101. Nine fill and one expires. A regular limit would leave that last lot as a bid at 101. A market buy for 10 reaches C and pays 102 for its final lot. A fill-or-kill (FOK) buy for 10 at 101 expires in full. It checks the available nine lots before changing anything. At 102 it can trade immediately with all three makers.</p></details>
+<article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 8 of 8 · View timeline</a>
+          <h3 id="case-title">Can you account for every lot?</h3>
+          <p>Return to the <a href="#matching">simulator</a>, reset the book and submit the default buy for six at 101. T1 identifies the incoming order. In our course trace its command sequence is 42. Step twice. Compare the newest-first tape with this chronological record.</p>
+          <p class="case-result">42.1 · A sells 4 at 101, leaving 2 to buy.<br>42.2 · B sells 2 at 101, leaving 3 on offer.</p>
+          <p>Check both sides. The buyer’s six equal 4 + 2. The original nine lots offered at 101 equal six traded plus three resting. The best bid stays 100, the best ask stays 101 and the spread stays one tick. Matching took 6 µs in the trace. A reply at 90 µs still misses the 50 µs server deadline.</p>
+          <details>
+            <summary>Predict how changing A affects priority</summary>
+            <p>Reset. Choose Modify and reduce A from four lots to two at 101. Submit and step. Then buy six at 101. A keeps priority, so it sells two and B sells four. One lot remains with B.</p>
+            <p>Reset and increase A to six at 101 instead. Our rule sends A to the back. B sells five and A sells one. Five remain with A. In both trials the buyer gets six. A test of total quantity alone would miss a priority bug.</p>
+          </details>
+          <details>
+            <summary>What does crossing another price level cost?</summary>
+            <p>The market buy for ten trades nine at 101 and one at 102. Its volume-weighted average price is (9 × 101 + 1 × 102) ÷ 10 = 101.1 ticks. Individual trades are at whole ticks. The average can be fractional. Compare that with an IOC limit at 101, which sacrifices one lot of execution to keep the price within the limit.</p>
+          </details>
+          <p><a href="#book-test">Run the Java replay test</a> to check maker IDs, quantities and the queue after a modification.</p>
+          <a class="case-link" href="../#portfolio">Report your results →</a>
+</article>
 </section>
 <section id="memory"><div class="kicker">Data structures</div><h2>Find the order. Unlink the slot.</h2><p>Suppose three sellers A, B and E now share price 101. Cancel B without moving E ahead of A. Compare the work in two independent views of this same queue. A slot is a numbered storage location that can hold one order at a time.</p>
 <div class="pair"><div class="box"><h3>Java collections</h3><p><code>TreeMap&lt;BigDecimal, LinkedList&lt;Order&gt;&gt;</code></p><div class="queue" id="naive">A → B → E</div><p id="scan" class="fine"></p><p>A sorted tree finds a known price among L levels in O(log L). A cancel carrying only an ID can inspect all N orders. New order objects, decimal prices and list entries can create garbage when orders leave. Under heavy churn the JVM spends time reclaiming these objects. A pause can delay every order waiting behind the current one.</p></div>
 <div class="box"><h3>Preallocated book</h3><p><code>asks[101 − 64] → level 37</code></p><div class="queue" id="slots">A [7] ⇄ B [2] ⇄ E [9]</div><table class="slot-table" aria-label="Order pool slots in storage order"><thead><tr><th>Slot</th><th>Order</th><th>Prev</th><th>Next</th></tr></thead><tbody id="slotRows"><tr><td>2</td><td>B</td><td>7</td><td>9</td></tr><tr><td>7</td><td>A</td><td>0</td><td>2</td></tr><tr><td>9</td><td>E</td><td>2</td><td>0</td></tr></tbody></table><div id="poolMeta" class="slot-meta">Head 7 · Tail 9 · 0 ends a chain</div><p id="links" class="fine"></p><p>A primitive hash table maps an ID to an integer slot. Each slot stores its own previous and next indices. Updating its two neighbors removes it from the queue. This is an intrusive list. Its links live inside the order slots. At startup the engine allocates the slots once. A free list tracks which slots the next arrivals can reuse.</p></div></div>
 <div class="queue"><button id="cancelDemo" class="primary">Trace cancel B</button><button id="rewind">Reset trace</button></div><p class="notice" role="status" id="memStatus"></p>
-<details><summary>Where does O(1) apply?</summary><p>O(1) means that doubling the number of orders does not double the work for that operation. Inside a fixed tick band, array indexing and queue append/unlink take constant work. ID lookup is expected O(1) with a well-sized hash table. Collisions can require more probes. Pre-size the map and node pool, enforce capacity, and validate the tick band before changing state.</p><p>A sweep across K makers takes at least O(K). Finding the next occupied level can also scan empty ticks. A fixed-band occupancy bitmap indexes nonempty levels. For sparse or unbounded prices, budget separately for an ordered index. Primitive maps alone do not find the next best price.</p></details>
+<details><summary>Where does O(1) apply?</summary><p>O(1) means the work has a constant bound independent of book size. A logarithmic search, O(log L), can add a comparison when the number of levels doubles. Inside a fixed tick band, array indexing and queue append/unlink take constant work. ID lookup is expected O(1) with a well-sized hash table. Collisions can require more probes. Pre-size the map and node pool, enforce capacity, and validate the tick band before changing state.</p><p>A sweep across K makers must process all K fills. Finding the next occupied level can also scan empty ticks. A fixed-band occupancy bitmap indexes nonempty levels. For sparse or unbounded prices, budget separately for an ordered index. Primitive maps alone do not find the next best price.</p></details>
 </section>
 <section id="architecture"><div class="kicker">Trading architecture</div><h2>From wire bytes to a fill</h2><p>Imagine a gateway receiving the same buy for 6 at 101. One thread owns this instrument’s book. Its command sequence settles ties even when two clients send at the same instant.</p>
-<ol class="flow"><li><b>Decode</b>A reusable Simple Binary Encoding (SBE) decoder reads ID, side, ticks and lots from the incoming buffer. Validate the fields.<code class="packet">T1 · BUY LIMIT<br>6 lots @ 101</code></li><li><b>Hand off</b>Copy fields into a preallocated Disruptor ring slot inside one JVM. If the gateway and engine run in separate processes, Aeron inter-process communication (IPC) can carry the bytes to the decoder on the receiving side.<code class="packet">handoff → book owner</code></li><li><b>Sequence &amp; journal</b>Assign the next command number. A Chronicle Queue appender records the sequenced input, including cancels, for replay.<code class="packet">command 42 · T1<br>BUY 6 @ 101</code></li><li><b>Match</b>The single writer visits A then B, changes their remaining lots and emits two execution records into reserved output space.<code class="packet">A: 4 → 0 lots<br>B: 5 → 3 lots</code></li><li><b>Publish</b>Send fills to clients and depth changes to market data. Identify each fill by command number and fill ordinal so retries can be deduplicated.<code class="packet">42.1 · A · 4 @ 101<br>42.2 · B · 2 @ 101</code></li></ol>
+<ol class="flow"><li><b>Decode</b>Read side, ticks and lots with the Simple Binary Encoding (SBE) decoder. Carry the client ID separately from the small wire schema. Validate the fields.<code class="packet">T1 · BUY LIMIT<br>6 lots @ 101</code></li><li><b>Hand off</b>Copy fields into a preallocated Disruptor ring slot inside one JVM. If the gateway and engine run in separate processes, Aeron inter-process communication (IPC) can carry the bytes to the decoder on the receiving side.<code class="packet">handoff → book owner</code></li><li><b>Sequence &amp; journal</b>Use the publication sequence as the command number. A Chronicle Queue appender records the sequenced input, including cancels, for replay.<code class="packet">command 42 · T1<br>BUY 6 @ 101</code></li><li><b>Match</b>The single writer visits A then B, changes their remaining lots and emits two execution records into reserved output space.<code class="packet">A: 4 → 0 lots<br>B: 5 → 3 lots</code></li><li><b>Publish</b>Send fills to clients and depth changes to market data. Identify each fill by command number and fill ordinal so retries can be deduplicated.<code class="packet">42.1 · A · 4 @ 101<br>42.2 · B · 2 @ 101</code></li></ol>
 <p>Coinbase Exchange documents a real price-time book. Its example has a resting buyer at 100 and an incoming seller willing to take 80. They trade at 100. Try a sell limit at 80 in the reset simulator. The blueprint above is a proposed Java design. A venue also needs rules for self-trades, risk limits and recovery. <a href="https://docs.cdp.coinbase.com/exchange/concepts/matching-engine">Coinbase matching rules ↗</a></p>
-<details><summary>Capacity, acknowledgments and deterministic replay</summary><p>When the ring or output stream is full, slow intake or reject before acceptance. Never overwrite an unread event. Decode during the buffer’s ownership window. Reserve capacity for fills or stream them with backpressure before the core accepts another command.</p><p>Choose a durability boundary for acknowledgments. Appending a memory-mapped record and forcing it to stable storage have different latency and crash guarantees. For durable acceptance, gate acknowledgment on the selected flush or replication policy. Recover a snapshot at sequence S, then tail commands after S in order. Rebuild the same fills and final queues. Suppress duplicate reports on reconnect.</p><p>In this design a price change or size increase is cancel-and-replace with a new priority timestamp. A size reduction can keep its position. The simulator exposes cancel and new order separately.</p></details>
-<details><summary>Java skeleton · single-writer matching core</summary><p>All levels, nodes and hash buckets are created at startup. A 64-bit mask per side makes every supported price level fit in one word. The lowest set bit marks the best ask and the highest marks the best bid. The ID index chains slots that hash to the same bucket. Finding an ID costs expected O(1) for well-distributed keys. Once a maker is known, its links let the core remove it from both the price queue and hash bucket in constant time. The caller supplies a reusable, nonthrowing fill sink with guaranteed output capacity and unique command IDs. Gateway, journal and risk checks belong outside this core.</p><pre tabindex="0"><code>import java.util.Arrays;
+<details><summary>Capacity, acknowledgments and deterministic replay</summary><p>When the ring or output stream is full, slow intake or reject before acceptance. Never overwrite an unread event. Decode during the buffer’s ownership window. Reserve capacity for fills or stream them with backpressure before the core accepts another command.</p><p>Choose a durability boundary for acknowledgments. Appending a memory-mapped record and forcing it to stable storage have different latency and crash guarantees. For durable acceptance, gate acknowledgment on the selected flush or replication policy. Recover a snapshot at sequence S, then tail commands after S in order. Rebuild the same fills and final queues. Suppress duplicate reports on reconnect.</p><p>In this design a price change or size increase is cancel-and-replace with a new position at the back of its price queue. A size reduction can keep its position. Modify sets the new remaining quantity, retaining the ID and side. A replacement can cross the spread and trade immediately. Venues differ in how they assign IDs and priority.</p></details>
+<details><summary>Java implementation · single-writer matching core</summary>
+<p>Save as <code>CapstoneBook.java</code>. The Java book accepts limit prices from 64 to 127 ticks. The browser allows a wider range. Side 0 buys and side 1 sells. A return value of −1 means rejection. Otherwise the return value counts expired lots. The modify method sets remaining size. A same-price reduction stays in place. For other changes we validate first, release the old slot and resubmit under the same ID.</p>
+<p>FOK requires a second pass over eligible liquidity. For a buy, inspect the lowest occupied ask first and stop once the requested total is covered or the next price exceeds the limit. Because one writer owns the book and the fill callback cannot reenter it, no other command can take liquidity between the check and execution.</p><p>All levels, nodes and hash buckets are created at startup. A 64-bit mask per side makes every supported price level fit in one word. The lowest set bit marks the best ask and the highest marks the best bid. The ID index chains slots that hash to the same bucket. Finding an ID costs expected O(1) for well-distributed keys. Once a maker is known, its links let the core remove it from both the price queue and hash bucket in constant time. The caller supplies a reusable, nonthrowing fill sink with guaranteed output capacity and unique command IDs. Gateway, journal and risk checks belong outside this core.</p><pre tabindex="0"><code>import java.util.Arrays;
 
 // One instrument, one writer, ticks 64..127. Slot 0 means &quot;none&quot;.
 final class CapstoneBook {
     static final int BASE = 64, LEVELS = 64, CAPACITY = 1024;
-    enum Policy { LIMIT, IOC, MARKET }
+    enum Policy { LIMIT, IOC, FOK, MARKET }
     interface Fills {
         void record(long taker, long maker, int tick, int lots);
     }
@@ -124,19 +158,51 @@ final class CapstoneBook {
         release(i);
         return true;
     }
+    boolean modify(long id, int tick, int lots) {
+        int i = find(id);
+        if (i == 0 || lots &lt;= 0 || tick &lt; BASE || tick &gt;= BASE + LEVELS)
+            return false;
+        Node old = pool[i];
+        if (old.level == tick - BASE &amp;&amp; lots &lt;= old.lots) {
+            old.lots = lots;
+            return true;
+        }
+        int side = old.side;
+        release(i); // guarantees room for the replacement
+        return submit(id, side, Policy.LIMIT, tick, lots) == 0;
+    }
+    int bestLevel(int side, long bits) {
+        return side == 0 ? Long.numberOfTrailingZeros(bits)
+                         : 63 - Long.numberOfLeadingZeros(bits);
+    }
+    boolean canFill(int side, int tick, int needed) {
+        int opposite = 1 - side;
+        long bits = occupied[opposite];
+        while (bits != 0) {
+            int level = bestLevel(side, bits);
+            int price = BASE + level;
+            if (side == 0 ? price &gt; tick : price &lt; tick) break;
+            for (int i = levels[opposite][level].head; i != 0; i = pool[i].next) {
+                needed -= pool[i].lots;
+                if (needed &lt;= 0) return true;
+            }
+            bits &amp;= ~(1L &lt;&lt; level);
+        }
+        return false;
+    }
     // side 0 buys, side 1 sells. Returns expired lots, or -1 on rejection.
     int submit(long id, int side, Policy policy, int tick, int lots) {
         if ((side != 0 &amp;&amp; side != 1) || lots &lt;= 0 || policy == null
                 || find(id) != 0) return -1;
         if (policy != Policy.MARKET &amp;&amp; (tick &lt; BASE || tick &gt;= BASE + LEVELS))
             return -1;
+        if (policy == Policy.FOK &amp;&amp; !canFill(side, tick, lots)) return lots;
         // Conservative admission reserves room for any limit remainder.
         if (policy == Policy.LIMIT &amp;&amp; free == 0) return -1;
         int opposite = 1 - side;
         while (lots &gt; 0 &amp;&amp; occupied[opposite] != 0) {
             long bits = occupied[opposite];
-            int level = side == 0 ? Long.numberOfTrailingZeros(bits)
-                                  : 63 - Long.numberOfLeadingZeros(bits);
+            int level = bestLevel(side, bits);
             int price = BASE + level;
             if (policy != Policy.MARKET &amp;&amp; (side == 0 ? price &gt; tick : price &lt; tick))
                 break;
@@ -155,14 +221,60 @@ final class CapstoneBook {
         return lots;
     }
 }
-</code></pre></details><details open><summary>Benchmark checklist · can this core meet its budget?</summary><ul>
+</code></pre></details>
+<details id="book-test"><summary>Run BookTest.java · replay, priority and fill-or-kill</summary>
+<p>Save the code below next to CapstoneBook.java. Run <code>javac CapstoneBook.java BookTest.java</code> and then <code>java BookTest</code> on JDK 17 or later. We use maker IDs 1, 2 and 3 for A, B and C. The test records fills in a string for readability. Keep this allocating test sink outside the benchmark.</p>
+<pre tabindex="0"><code>class BookTest {
+    static final CapstoneBook.Policy LIMIT = CapstoneBook.Policy.LIMIT;
+    static final CapstoneBook.Policy FOK = CapstoneBook.Policy.FOK;
+    static void check(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+    static String replay(int sizeA) {
+        StringBuilder tape = new StringBuilder();
+        var b = new CapstoneBook((t, m, p, q) -&gt;
+            tape.append(m).append('@').append(p).append('x').append(q).append(' '));
+        check(b.submit(1, 1, LIMIT, 101, 4) == 0);
+        check(b.submit(2, 1, LIMIT, 101, 5) == 0);
+        check(b.submit(3, 1, LIMIT, 102, 3) == 0);
+        check(!b.modify(1, 128, 9)); // rejected, original survives
+        check(b.submit(41, 0, FOK, 101, 10) == 10);
+        check(tape.length() == 0);
+        check(b.modify(1, 101, sizeA));
+        check(b.submit(42, 0, LIMIT, 101, 6) == 0);
+        long survivor = sizeA &gt; 4 ? 1 : 2;
+        int slot = b.find(survivor);
+        check(slot != 0 &amp;&amp; b.pool[slot].lots == sizeA + 5 - 6);
+        check(b.levels[1][37].head == slot &amp;&amp; b.levels[1][37].tail == slot);
+        check(b.cancel(survivor) &amp;&amp; !b.cancel(survivor));
+        check(b.occupied[1] == (1L &lt;&lt; 38)); // C alone at 102
+        return tape.toString().trim();
+    }
+    public static void main(String[] args) {
+        String original = replay(4);
+        check(original.equals("1@101x4 2@101x2"));
+        check(original.equals(replay(4)));
+        check(replay(2).equals("1@101x2 2@101x4"));
+        check(replay(6).equals("2@101x5 1@101x1"));
+        System.out.println(original);
+    }
+}</code></pre>
+<p>Expected output is <code>1@101x4 2@101x2</code>. Each entry gives maker, price and lots. The test also checks the remaining queue and occupancy bits. A repeatable but incorrect matcher could reproduce the same wrong tape, so the test compares against hand-worked results as well.</p>
+</details>
+<details open><summary>Benchmark checklist · can this core meet its budget?</summary><ul>
 <li><strong>Prove correctness first.</strong> Replay A, B and C. Assert both fills, remaining quantity, FIFO order and final best prices. Exercise head, middle and tail cancels, unknown IDs, collisions, pool exhaustion and reusing freed slots.</li>
 <li><strong>Define the goal.</strong> Target &lt; 1 µs p99 from validated command entry to final book update and fill emission, with 0 bytes allocated per order on the warmed core thread. P99 means 99% of measured commands finish within that time. These are engineering targets.</li>
 <li><strong>Control the workload.</strong> Use multiple warmed JMH forks, prebuilt primitive inputs and a reusable sink. Keep replenishing both sides. Report hardware, JDK, affinity, depth, order mix, number of fills and sample count. Separate one-fill orders from multi-level sweeps.</li>
 <li><strong>Measure allocation and tails.</strong> Compare both books under identical load. Check JMH GC profiler bytes/op (one op per order), inspect allocation profiles, and record p50/p99/p99.9. Check absolute allocated bytes over a long run to detect rare allocations hidden by rounding.</li>
 <li><strong>Time the pipeline separately.</strong> Send at scheduled times independent of replies. Measure scheduled arrival to acknowledgment, including queues, journal policy and stalls. Report offered rate, rejects and CPU use alongside latency.</li></ul>
 <p><a href="../tail-latency/">Latency measurement lab</a> · <a href="../gc-zero-allocation/">Allocation lab</a> · <a href="../wire-protocols/">Wire protocols lab</a></p></details>
-<p class="fine" style="margin-top:16px">Architecture references · <a href="https://aeron.io/docs/simple-binary-encoding/overview/">SBE</a> · <a href="https://github.com/real-logic/aeron">Aeron transport</a> · <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html">Disruptor</a> · <a href="https://github.com/OpenHFT/Chronicle-Queue">Chronicle Queue</a></p></section></main>
+<p class="fine" style="margin-top:16px">Architecture references · <a href="https://aeron.io/docs/simple-binary-encoding/overview/">SBE</a> · <a href="https://github.com/real-logic/aeron">Aeron transport</a> · <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html">Disruptor</a> · <a href="https://github.com/OpenHFT/Chronicle-Queue">Chronicle Queue</a></p></section>
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../linux-os-tuning/">← Linux scheduling</a>
+      <a href="../#roadmap">Lesson 8 of 8</a>
+      <a href="../#portfolio">Portfolio →</a>
+    </nav>
+  </main>
 <footer><a href="../">← Java roadmap</a><a href="../../">Learning directory</a><a href="#matching">Return to simulator ↑</a></footer>
 <script>
 'use strict';
@@ -175,7 +287,9 @@ let book, trades, incoming, serial, timer, touched, receipt;
 const help = {
  Limit:'Match at your limit or better. Any remainder joins the queue.',
  Market:'Take the best available prices. Any unfilled quantity expires.',
- IOC:'Immediate or cancel. Match now at your limit or better, then expire the rest.',
+ IOC:'Immediate or cancel (IOC). Match now at your limit or better, then expire the rest.',
+ FOK:'Fill or kill (FOK). Trade the entire quantity immediately at the limit or better, or expire it all.',
+ Modify:'Choose a resting order and set its new remaining lots and limit. A reduction at the same price keeps priority. An increase or price change loses it.',
  Cancel:'Remove the selected resting order. A cancellation produces no trade.'
 };
 function levels(side) {
@@ -246,11 +360,13 @@ function renderReceipt() {
 }
 function controls(){
  const type=el('kind').value, busy=!!incoming, cancel=type==='Cancel';
+ const targeted=cancel||type==='Modify';
  el('help').textContent=help[type];
- el('kind').disabled=busy; el('side').disabled=el('qty').disabled=busy||cancel;
+ el('kind').disabled=busy; el('side').disabled=busy||targeted; el('qty').disabled=busy||cancel;
  el('price').disabled=busy||cancel||type==='Market';
- el('cancelField').hidden=!cancel; el('target').disabled=busy||!cancel;
- el('send').disabled=busy||(cancel&&!book.length);
+ el('cancelField').hidden=!targeted; el('target').disabled=busy||!targeted;
+ el('send').disabled=busy||(targeted&&!book.length);
+ el('send').textContent=type==='Modify'?'Modify order':cancel?'Cancel order':'Submit order';
  el('step').disabled=!busy||!!timer; el('play').disabled=!busy;
  el('play').textContent=timer?'Pause':'Auto-play';
 }
@@ -258,7 +374,7 @@ function stop(){clearInterval(timer);timer=null;}
 function reset(){
  stop();book=seed.map(([id,side,price,qty])=>({id,side,price,qty}));
  trades=[]; incoming=null; serial=0; touched='';
- receipt=null; el('ticket').reset(); el('status').textContent='Try buying 6 lots at 101. Predict how many lots of B will remain.'; render();
+ receipt=null; el('ticket').reset(); el('target').replaceChildren(); el('status').textContent='Try buying 6 lots at 101. Predict how many lots of B will remain.'; render();
 }
 function step(){
  const o=incoming;if(!o)return;
@@ -266,6 +382,26 @@ function step(){
  if(o.type==='Cancel'){
    const i=book.findIndex(r=>r.id===o.target);
    const r=book.splice(i,1)[0];touched=(r.side==='Buy'?'buyLevels':'sellLevels')+r.price;msg='Canceled '+r.id+'. Removed '+r.qty+' resting lots at '+r.price+'.'; done=true;
+ }else if(o.type==='Modify'){
+   const old=book.find(r=>r.id===o.target);
+   if(old.price===o.price&&o.qty<=old.qty){
+     old.qty=o.qty;
+     msg=old.id+' keeps its position with '+old.qty+' lots at '+old.price+'.';done=true;
+   }else{
+     book.splice(book.indexOf(old),1);
+     o.id=old.id;o.type='Limit';
+     receipt={id:o.id,side:o.side,total:o.qty,filled:0,disposition:'pending'};
+     msg=o.id+' loses priority. Next step tests the replacement against the opposite side.';
+   }
+   touched=(old.side==='Buy'?'buyLevels':'sellLevels')+old.price;
+ }else if(o.type==='FOK'&&!o.checked){
+   const eligible=book.filter(r=>r.side!==o.side&&(o.side==='Buy'?r.price<=o.price:r.price>=o.price))
+                      .reduce((sum,r)=>sum+r.qty,0);
+   o.checked=true;
+   msg=eligible+' lots eligible for '+o.qty+' requested. ';
+   if(eligible<o.qty){
+     msg+='All lots expire. No maker changes.';receipt.disposition='expired';done=true;
+   }else msg+='Enough to fill the order. Step through the trades.';
  }else{
    const side=o.side==='Buy'?'Sell':'Buy', maker=levels(side)[0]?.orders[0];
    if(maker&&(o.type==='Market'||(o.side==='Buy'?maker.price<=o.price:maker.price>=o.price))){
@@ -281,16 +417,23 @@ function step(){
      book.push({...o});receipt.disposition='rested';touched=(o.side==='Buy'?'buyLevels':'sellLevels')+o.price;msg='No eligible counterparty. '+o.id+' rests at the back of the '+o.price+' queue with '+o.qty+' lots.';done=true;
    }else{receipt.disposition='expired';msg='No eligible counterparty. '+o.qty+' unfilled lots expire.';done=true;}
  }
- if(done){incoming=null;stop();}
+ if(done){
+   incoming=null;stop();
+   if(['Cancel','Modify'].includes(el('kind').value)){
+     el('kind').value='Limit';
+     el('side').value='Buy';el('qty').value=6;el('price').value=101;
+   }
+ }
  el('status').textContent=msg; render();
 }
 el('ticket').onsubmit=e=>{
  e.preventDefault();if(incoming)return;
  const type=el('kind').value;
+ if((type==='Modify'||type==='Cancel')&&!el('target').value)return;
  incoming={type,id:'T'+(++serial),side:el('side').value,price:Number(el('price').value),qty:Number(el('qty').value),target:el('target').value};
- receipt=type==='Cancel' ? null : {id:incoming.id,side:incoming.side,total:incoming.qty,filled:0,disposition:'pending'};
+ receipt=type==='Cancel'||type==='Modify' ? null : {id:incoming.id,side:incoming.side,total:incoming.qty,filled:0,disposition:'pending'};
  renderReceipt();
- el('status').textContent=(type==='Cancel'?'Cancel '+incoming.target:incoming.id+' received')+'. Choose Next step or Auto-play to process it.'; controls();el('step').focus();
+ el('status').textContent=(['Cancel','Modify'].includes(type)?type+' '+incoming.target:incoming.id+' received')+'. Choose Next step or Auto-play to process it.'; controls();el('step').focus();
 };
 el('examples').hidden=false;
 for (const button of el('examples').querySelectorAll('[data-trial]')) {
@@ -304,7 +447,18 @@ for (const button of el('examples').querySelectorAll('[data-trial]')) {
 }
 el('step').onclick=step;
 el('play').onclick=()=>{if(timer)stop();else{timer=setInterval(step,900);step();}controls();};
-el('resetBook').onclick=reset;el('kind').onchange=controls;el('side').onchange=render;
+function selectOrder(){
+ const target=book.find(o=>o.id===el('target').value);
+ if(target&&['Modify','Cancel'].includes(el('kind').value)){
+   el('side').value=target.side;
+   el('qty').value=target.qty;
+   el('price').value=target.price;
+ }
+ render();
+}
+el('resetBook').onclick=reset;
+el('kind').onchange=el('target').onchange=selectOrder;
+el('side').onchange=render;
 let stage=0;
 function trace(){
  const removed=stage>=3, reused=stage===4;

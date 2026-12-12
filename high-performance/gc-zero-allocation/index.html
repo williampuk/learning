@@ -97,7 +97,7 @@
     .reading a { color: var(--accent); }
     .reading span { color: var(--muted); }
     .budget { margin-block: 1.4rem; padding: clamp(1rem, 2.5vw, 1.65rem); border: 1px solid var(--rule); border-radius: .75rem; background: var(--surface); }
-    .budget-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: .6rem 1.15rem; margin-top: .7rem; }
+    .budget-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: .6rem 1.15rem; margin-top: .7rem; }
     .budget-controls label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .15rem .5rem; font-weight: 700; font-size: .88rem; }
     .budget-controls label span { color: var(--accent); }
     input[type="range"] { width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--accent); }
@@ -195,6 +195,18 @@
     @media (max-width: 24rem) {
       .slot { grid-template-columns: minmax(0, 1fr); }
     }
+    #order-42 { --case-color: var(--accent); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body>
@@ -239,6 +251,7 @@
         <a href="#gc">GC mechanics</a>
         <a href="#spotter">Allocation spotter</a>
         <a href="#flyweight">Flyweight lab</a>
+        <a href="#order-42">Order 42 · Ownership</a>
         <a href="#java">Agrona and Panama</a>
       </nav>
 
@@ -253,7 +266,7 @@
         </ol>
         <div class="budget" aria-labelledby="budget-title">
           <h3 id="budget-title">How many heap bytes does the gateway create?</h3>
-          <p class="intro">Suppose a gateway makes 160 bytes of objects per order, including short-lived helpers. Predict what happens if the order rate doubles and the bytes per order halve.</p>
+          <p class="intro">Suppose a gateway makes 160 bytes of objects per order, all kept until processing finishes in this toy model. Predict what happens if the order rate doubles and the bytes per order halve.</p>
           <div class="budget-controls" id="budget-controls" hidden>
             <div>
               <label for="order-rate">Orders per second <span id="rate-label" aria-hidden="true">50,000</span></label>
@@ -263,10 +276,15 @@
               <label for="bytes-per-order">Heap bytes per order <span id="bytes-label" aria-hidden="true">160</span></label>
               <input id="bytes-per-order" type="range" min="0" max="320" step="8" value="160" aria-valuetext="160 bytes per order">
             </div>
+            <div>
+              <label for="lifetime">Time held (ms) <span id="held-label" aria-hidden="true">10</span></label>
+              <input id="lifetime" type="range" min="0" max="1000" step="10" value="10">
+            </div>
             <button type="button" id="budget-reset">Reset</button>
           </div>
           <p class="budget-result" id="budget-result" aria-live="polite" aria-atomic="true">50,000 orders/s × 160 B/order = 8 MB/s</p>
-          <p>The result counts newly allocated heap bytes each second (1 MB = 1,000,000 B). Many of those bytes can be reclaimed soon afterward. If a queue or cache holds orders longer, more of the heap stays live. Heap size, live data, and collector behavior all influence when collection happens and how it affects latency.</p>
+          <p id="live-budget" role="status">At 10 ms per order, about 500 orders overlap, keeping 80,000 bytes live.</p>
+          <p>Doubling orders per second and halving bytes per order leaves the allocation rate unchanged. The first result counts newly allocated heap bytes each second (1 MB = 1,000,000 B). Many of those bytes can be reclaimed soon afterward. If a queue or cache holds orders longer, more of the heap stays live. Heap size, live data, and collector behavior all influence when collection happens and how it affects latency.</p>
         </div>
         <p class="intro">The <strong>hot path</strong> is the work an order must get through before the gateway can respond. “Zero allocation” here means zero new Java heap bytes on the normal path after setup and warm-up. Reducing that path’s allocation rate can reduce GC pressure. A GC pause can still delay it when another thread allocates. Look at <strong>tail latency</strong>, the slow end of your response times, alongside allocation rate and GC logs.</p>
         <nav class="reading" aria-label="Existing GC tutorials">
@@ -276,8 +294,12 @@
           <a href="../../java-gc/04-zgc.html">Generational ZGC</a>
         </nav>
         <h3>Separate allocation rate from live memory</h3>
-        <p>Suppose a decoder handles 100,000 orders per second and allocates 200 bytes per order. That is 20 MB of new objects every second (decimal MB). If each object stays reachable for just 10 ms, about 1,000 orders overlap in steady state: roughly 200 KB of live order data. The heap also contains unreachable objects awaiting collection.</p>
+        <p>In steady traffic, multiply orders per second by average lifetime in seconds to estimate how many orders are present at once. Try 100,000 orders per second and 200 bytes per order. That is 20 MB of new objects every second (decimal MB). If each object stays reachable for just 10 ms, about 1,000 orders overlap in steady state, keeping roughly 200 KB live. The heap also contains unreachable objects awaiting collection.</p>
         <p>Now let a downstream queue hold each order for one second. The decoder still allocates 20 MB/s, but about 20 MB of order data remains reachable. A collector cannot reclaim those queued orders. Measure queue residence time alongside allocation bytes per order to distinguish these cases.</p>
+        <details>
+          <summary>What if some objects die earlier?</summary>
+          <p>Split the 200 bytes into a 160-byte parser scratch object held for 1 ms and a 40-byte order held for 1 second. At 100,000 orders/s, live scratch averages 100 × 160 = 16,000 bytes and live orders average 100,000 × 40 = 4,000,000 bytes. The total allocation rate stays at 20 MB/s. Reuse scratch to cut allocation and drain the queue to cut retention.</p>
+        </details>
         <details>
           <summary>What would a reusable buffer change here?</summary>
           <p>It can remove repeated allocation for decoding. If a consumer still needs earlier orders, each outstanding order needs stable storage until consumption. A bounded ring gives that storage an explicit capacity and requires a policy for a full ring.</p>
@@ -519,6 +541,24 @@ order.moveTo(1);
           </table>
         </details>
         <p class="intro">These 12-byte orders omit protocol headers and use one fixed price scale. Trading codecs such as Simple Binary Encoding (SBE) use the same buffer-and-offset pattern with a defined wire schema, message headers, and versions. A gateway checks the message length and schema before decoding and keeps the receive buffer valid until the consumer finishes reading it. <a href="https://github.com/aeron-io/simple-binary-encoding/wiki/Java-Users-Guide">SBE Java user guide</a></p>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 4 of 8 · View timeline</a>
+          <h3 id="case-title">What must survive a 60 µs wait?</h3>
+          <p>The gateway reads a buy for six lots at 101 ticks. It publishes command 42 at 20 µs. The matching thread first runs at 80 µs. At 30 µs the gateway reuses its receive buffer for a sell at 99. Predict what survives each handoff.</p>
+          <details>
+            <summary>Store the decoder reference in a queue</summary>
+            <p>Moving that decoder changes what its getters read. Even a second decoder at a fixed offset would see replacement bytes when the buffer is reused. The reference can remain reachable while the original order data is already gone.</p>
+          </details>
+          <details>
+            <summary>Copy fields into a preallocated slot</summary>
+            <p>Copy ID, side, price and quantity before publishing. Keep the slot reserved until the consumer finishes. Then six at 101 survives even though the input bytes changed. The cost is a few field copies and bounded storage. When all slots are busy the gateway must slow down or reject work.</p>
+          </details>
+          <details>
+            <summary>Keep the native buffer on loan</summary>
+            <p>Avoiding the copy means postponing reuse. Hand off a lease on the region, keep the allocation alive and return it only after the last reader finishes. The confined arena below only permits its owner thread to access the memory. Cross-thread access needs suitable shared storage and an explicit release protocol.</p>
+          </details>
+          <a class="case-link" href="../java-memory-model/#order-42">Next case · Ring buffers →</a>
+        </article>
       </section>
 
       <section class="chapter" id="java" aria-labelledby="java-title">
@@ -711,15 +751,31 @@ class AgronaOrderScan {
 }</code></pre>
           <p>On the same test JVM, this direct-buffer scan produced the expected checksum and <strong>0 measured Java heap bytes</strong> across 2,500,000 warmed reads.</p>
         </details>
+        <details>
+          <summary>Test the claim of zero allocation with three collectors</summary>
+          <p>Compile the Panama example first so that compiling source is outside the run. On a HotSpot JDK 25 build with these collectors, use a fresh process and the same 256 MiB heap each time.</p>
+          <pre tabindex="0"><code>javac OrderScan.java
+java -Xms256m -Xmx256m -Xlog:gc -XX:+UseG1GC OrderScan
+java -Xms256m -Xmx256m -Xlog:gc -XX:+UseZGC OrderScan
+java -Xms256m -Xmx256m -Xlog:gc -XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC OrderScan</code></pre>
+          <p>In a JDK 25 run, all three collectors produced the same checksum and the same measured deltas. The allocating path alone produces about 60 MB during measurement at 24 bytes × 2,500,000 reads, plus warmup. <a href="https://openjdk.org/jeps/318">Epsilon</a> never recovers that space. It can still finish with this heap. A successful run only sets an upper bound on heap use. Compare the per-thread deltas and checksums, and look for any setup or printing work outside the measured windows.</p>
+          <p>This short scan tests allocation. To choose a collector, use a sustained replay with the same heap, arrival rate and live data. Compare queue delay and CPU as well as pauses. A <a href="../../java-gc/04-zgc.html">ZGC allocation stall</a> can block a thread waiting for space even with short stop-the-world pauses.</p>
+        </details>
       </section>
 
-      <footer><a href="../"><span aria-hidden="true">←</span> Back to the low-latency Java roadmap</a></footer>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../cpu-caches/">← CPU caches</a>
+      <a href="../#roadmap">Lesson 4 of 8</a>
+      <a href="../java-memory-model/">Ring buffers →</a>
+    </nav>
   </main>
   <script>
     (() => {
       const rate = document.querySelector("#order-rate");
       const perOrder = document.querySelector("#bytes-per-order");
+      const held = document.querySelector("#lifetime");
       const rateLabel = document.querySelector("#rate-label");
       const bytesLabel = document.querySelector("#bytes-label");
       const result = document.querySelector("#budget-result");
@@ -732,16 +788,23 @@ class AgronaOrderScan {
         const mb = number.format(orders * bytes / 1_000_000);
         rateLabel.textContent = ordersText;
         bytesLabel.textContent = bytes;
+        const ms = held.valueAsNumber;
+        const active = orders * ms / 1000;
+        document.querySelector("#held-label").textContent = number.format(ms);
+        document.querySelector("#live-budget").textContent =
+          `With a ${number.format(ms)} ms lifetime, about ${number.format(active)} orders overlap, keeping ${number.format(active * bytes)} bytes of new objects live on average.`;
         rate.setAttribute("aria-valuetext", `${ordersText} orders per second`);
         perOrder.setAttribute("aria-valuetext", `${bytes} bytes per order`);
         result.textContent = `${ordersText} orders/s × ${bytes} B/order = ${mb} MB/s`;
       }
 
+      held.addEventListener("input", renderBudget);
       rate.addEventListener("input", renderBudget);
       perOrder.addEventListener("input", renderBudget);
       document.querySelector("#budget-reset").addEventListener("click", () => {
         rate.value = rate.defaultValue;
         perOrder.value = perOrder.defaultValue;
+        held.value = held.defaultValue;
         renderBudget();
       });
       renderBudget();

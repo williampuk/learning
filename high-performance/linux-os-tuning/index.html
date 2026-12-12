@@ -260,6 +260,21 @@
       .route-report ol { grid-template-columns: minmax(0, 1fr); }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+    #order-42 { --case-color: var(--mint); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    #wake-controls { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+    #wake { min-width: 0; flex: 1 1 10rem; height: 2.75rem; accent-color: var(--mint); }
+    .wake-plot { height: 1rem; margin-block: .75rem; background: var(--mint); }
+    #before-wake { display: block; height: 100%; width: 0; background: repeating-linear-gradient(45deg,#8ea4c4 0 5px,#455064 5px 10px); }
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body>
@@ -275,6 +290,7 @@
       </nav>
       <nav class="section-nav" aria-label="Lesson sections">
         <a href="#jitter">Jitter</a>
+        <a href="#order-42">Order 42</a>
         <a href="#packets">Packet journey</a>
         <a href="#numa">NUMA</a>
         <a href="#commands">Commands</a>
@@ -299,18 +315,18 @@
             <span><strong>Server NIC</strong><small>RX queue</small></span><span class="link" aria-hidden="true">→</span>
             <span><strong>Java worker</strong><small>ByteBuffer</small></span>
           </div>
-          <p>The NIC is the network interface card. RX means receive. The 64 bytes are the application payload.</p>
+          <p>The NIC is the network interface card. RX means receive. A worker runs on a logical CPU. Two logical CPUs can share one physical core through simultaneous multithreading (SMT). The 64 bytes are the application payload.</p>
         </figure>
       </div>
       <div class="wrap" style="padding-bottom: clamp(1.5rem, 3.5vw, 2.3rem);">
         <div class="bridge-strip">
           <div class="bridge-card">
-            <strong>What a Java web developer expects (Spring / Tomcat)</strong>
-            <p>Let Linux load-balance 200 threads across any core, sleep idle CPUs to save watts, batch small TCP writes, and wake sleeping readers with kernel interrupts. A 150 µs OS pause disappears inside a 20 ms HTTP request.</p>
+            <strong>What is the size of the problem?</strong>
+            <p>150 µs is 0.75% of a 20 ms HTTP request. For a trading worker with a 50 µs deadline, that one delay alone is three times the budget. Always start with the deadline and the timestamp boundaries.</p>
           </div>
           <div class="bridge-card trading">
-            <strong>What a trading matching engine needs</strong>
-            <p>Dedicate one isolated core to the hot Java thread, keep it awake in C0 on the NIC’s own NUMA socket, flush small writes immediately, and optionally poll the NIC ring from user space to bypass kernel wakeups entirely.</p>
+            <strong>What evidence distinguishes causes?</strong>
+            <p>Check whether the data arrived, whether the worker was ready to run and when it actually got CPU time. Moving a thread cannot make a sender transmit earlier. A faster decoder cannot run while the worker is asleep.</p>
           </div>
         </div>
       </div>
@@ -321,7 +337,7 @@
         <header class="section-head">
           <p class="eyebrow">1 · Interactive latency simulator</p>
           <h2 id="jitter-title">Jitter Dashboard</h2>
-          <p>Jitter is the spread between typical work (p50, the median) and rare slow outliers (p99.9, where only 1 in 1,000 ticks takes longer). Toggle the five hardware and Linux switches one by one: each removes a specific family of spikes and tells you why.</p>
+          <p>Jitter is variation in delay. Compare typical latency (p50, the median) with the slow tail (p99.9). In each group of 2,000 ticks only two ranks sit above p99.9. Toggle one switch at a time. Each suppresses a specific source of delay in the model. Treat the effect as a hypothesis to test on your host.</p>
         </header>
         <div class="panel">
           <div class="panel-head">
@@ -383,7 +399,7 @@
                 <span class="key" aria-hidden="true">●</span>
                 <label for="pin">Pin thread to isolated core (<code>isolcpus</code>)</label>
                 <input class="switch" type="checkbox" role="switch" id="pin" aria-describedby="pin-effect" data-js hidden>
-                <p id="pin-effect">Keeps the matching thread on one dedicated CPU away from cron, GC, and OS daemons. <span class="cause-state">● Scheduler contention</span></p>
+                <p id="pin-effect">Models a worker on a dedicated CPU. Affinity alone still allows competing work there. <span class="cause-state">● Scheduler contention</span></p>
               </div>
 
               <div class="knob" style="--key: var(--yellow)">
@@ -404,7 +420,7 @@
                 <span class="key" aria-hidden="true">▲</span>
                 <label for="nodelay">Enable <code>TCP_NODELAY</code></label>
                 <input class="switch" type="checkbox" role="switch" id="nodelay" aria-describedby="nodelay-effect" data-js hidden>
-                <p id="nodelay-effect">Disables Nagle’s algorithm on the sender so 64-byte ticks flush immediately. <span class="cause-state">▲ Sender batching</span></p>
+                <p id="nodelay-effect">Removes one reason for the sender to delay small writes. Congestion and other queues can still delay packets. <span class="cause-state">▲ Sender batching</span></p>
               </div>
 
               <div class="knob" style="--key: var(--coral)">
@@ -432,13 +448,25 @@
             <li><strong>Solarflare OpenOnload.</strong> An <code>LD_PRELOAD</code>-style user-space TCP/UDP stack for supported AMD Solarflare NICs. Supported sockets run in user space without changing Java’s socket API; unsupported sockets fall back silently to Linux unless monitored with <code>onload_stackdump</code>. Busy-spinning consumes 100% of a logical CPU while active and falls back to interrupts if spin timeouts expire.</li>
           </ul>
         </details>
-        <h3>Reconstruct a scheduling delay</h3>
-        <p>Suppose a packet makes a sleeping worker runnable at 100 µs. The scheduler puts it on a CPU at 160 µs, and it finishes at 168 µs. Assuming it ran continuously during those last 8 µs, the 68 µs from wakeup to finish contains 60 µs waiting for a CPU. Even cutting application work in half would save only 4 µs on this event.</p>
-        <p>To test this explanation on a host, match the worker’s wakeup and switch-in events by thread ID on a common trace clock. Inspect what occupied the CPU in between. A nearby interrupt alone does not establish how long the worker waited.</p>
-        <details>
-          <summary>What delay is invisible if your first timestamp is the wakeup?</summary>
-          <p>Any time the packet spent reaching the wakeup point, including time waiting in a receive queue. To measure that interval you need an earlier receive timestamp on a compatible clock.</p>
-        </details>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 7 of 8 · View timeline</a>
+          <h3 id="case-title">Was the worker ready to run?</h3>
+          <p>At 20 µs the gateway publishes order 42. At 80 µs matching starts. That 60 µs gap has several possible causes. Suppose a sleeping worker wakes once and runs straight through to the reply at 90 µs. When did it become <strong>runnable</strong>, meaning ready for CPU time?</p>
+          <div id="wake-controls" hidden>
+            <label for="wake">Worker wakeup (µs)</label>
+            <input id="wake" type="range" min="20" max="80" value="20">
+            <button type="button" id="wake-reset">Reset</button>
+          </div>
+          <div class="wake-plot" aria-hidden="true"><i id="before-wake"></i></div>
+          <p class="case-result" role="status" id="delay-parts">Wake at 20 µs · 0 µs before wakeup + 60 µs waiting for CPU = 60 µs</p>
+          <p>Move the wakeup to 75 µs. Now only 80 − 75 = 5 µs is scheduler delay. The first 55 µs passed before the worker became runnable. Check when the producer signaled it and whether a wait strategy polls or sleeps between checks.</p>
+          <details>
+            <summary>How would I check a real scheduler trace?</summary>
+            <p>Find the matching thread’s native thread ID (TID). In <a href="#cmd-sched">perf sched timehist</a>, locate the switch-in near the slow order. The <code>sch delay</code> column estimates time ready to run before dispatch. The longer <code>wait time</code> can include sleep since the previous switch-out. Check which other tasks occupied that CPU. Zero migrations still allows contention on a single CPU.</p>
+            <p>Align application and kernel timestamps to a common clock before subtracting. If the worker is already running, a wakeup may be absent. Inspect earlier orders and queue depth instead. A long-running previous order can produce the same 60 µs gap.</p>
+          </details>
+          <a class="case-link" href="../limit-order-book/#order-42">Next case · Limit order book →</a>
+        </article>
       </div>
     </section>
 
@@ -447,7 +475,7 @@
         <header class="section-head">
           <p class="eyebrow">2 · Toy example — receive path</p>
           <h2 id="packet-title">Packet Journey Animator</h2>
-          <p>Watch the same 64-byte market tick race from the NIC wire into your Java <code>ByteBuffer</code>. Compare the standard Linux kernel interrupt path (crossing Hardware → Ring 0 Kernel → Ring 3 User) against an OpenOnload user-space poll loop.</p>
+          <p>Direct memory access (DMA) lets the card write bytes into memory. An interrupt request (IRQ) can alert the CPU to incoming work. Linux can then use NAPI, its network polling mechanism, to process a batch. Watch the same 64-byte market tick race from the NIC wire into your Java <code>ByteBuffer</code>. Compare the standard Linux kernel interrupt path (crossing Hardware → Ring 0 Kernel → Ring 3 User) against an OpenOnload user-space poll loop.</p>
         </header>
         <div class="panel">
           <div class="panel-head">
@@ -520,7 +548,7 @@
           </div>
         </div>
 
-        <p class="note"><strong>Click any stage to jump directly to it.</strong> The lanes compare sequence stages, not a fixed clock scale. On Linux, <code>SO_BUSY_POLL</code> or threaded NAPI can reduce wakeup jitter without specialized NICs, and TCP is a byte stream so one <code>read()</code> may return a partial tick or multiple coalesced ticks.</p>
+        <p class="note"><strong>Click any stage to jump directly to it.</strong> Each step shows a processing stage. Step counts do not predict elapsed time. On Linux, <code>SO_BUSY_POLL</code> or threaded NAPI can reduce wakeup jitter without specialized NICs, and TCP is a byte stream so one <code>read()</code> may return a partial tick or multiple coalesced ticks.</p>
 
         <div class="card-grid">
           <article class="panel text-card">
@@ -535,22 +563,37 @@
 
         <details>
           <summary>What changes in your Java code? (SocketChannel vs. OpenOnload)</summary>
-          <p>For OpenOnload, <strong>zero Java source changes</strong> are required—just reuse a direct <code>ByteBuffer</code> and set <code>TCP_NODELAY</code> on the sending socket:</p>
-          <pre tabindex="0"><code>// Same Java NIO code works on both Linux kernel sockets and OpenOnload:
-SocketChannel channel = SocketChannel.open(exchangeAddress);
-channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
-channel.configureBlocking(false); // non-blocking poll loop
+          <p>Keep the same framing rule for both transports. This example reads a connected, nonblocking channel carrying only fixed-size 64-byte ticks. The caller owns the channel. The handler must consume the bytes before returning.</p>
+          <pre tabindex="0"><code id="tick-reader">import java.io.EOFException;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.ReadableByteChannel;
+import java.util.function.Consumer;
 
-ByteBuffer tickBuf = ByteBuffer.allocateDirect(64);
-while (running) {
-  tickBuf.clear();
-  if (channel.read(tickBuf) &gt; 0) {
-    tickBuf.flip();
-    decodeAndMatch(tickBuf); // zero-allocation flyweight read
-  }
-  Thread.onSpinWait(); // PAUSE hint while spinning
+class TickReader {
+    static void readTicks(ReadableByteChannel channel,
+                          Consumer&lt;ByteBuffer&gt; handle) throws IOException {
+        ByteBuffer tick = ByteBuffer.allocateDirect(64);
+        while (!Thread.currentThread().isInterrupted()) {
+            int n = channel.read(tick);
+            if (n &lt; 0) {
+                if (tick.position() != 0) throw new EOFException("Partial tick");
+                return;
+            }
+            if (n == 0) {
+                Thread.onSpinWait();
+                continue;
+            }
+            if (!tick.hasRemaining()) {
+                tick.flip();
+                handle.accept(tick);
+                tick.clear();
+            }
+        }
+    }
 }</code></pre>
-          <p>Launch normally for the kernel path, or wrap with <code>onload --profile=latency taskset -c 4 java ...</code> on a Solarflare host to move <code>channel.read()</code> into the user-space poll loop.</p>
+          <p>Suppose reads return 20, 0 and 44 bytes. The buffer position moves to 20, stays at 20, then reaches 64. Only then does <code>flip()</code> prepare it for reading. Calling <code>clear()</code> after the first read would lose the position. The buffer holds exactly one tick, so any extra bytes wait for the next read. An end-of-stream result (−1) partway through a tick signals truncation.</p>
+          <p>For a connected <code>SocketChannel</code>, call <code>channel.configureBlocking(false)</code> before this loop. Spinning while empty consumes CPU. Compare with a blocking reader under the same traffic. If you also send small writes, test <code>TCP_NODELAY</code> on the sending socket separately. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/channels/SocketChannel.html#read(java.nio.ByteBuffer)">SocketChannel read contract</a></p>
         </details>
 
         <details>
@@ -566,7 +609,7 @@ while (running) {
         <header class="section-head">
           <p class="eyebrow">3 · Real-world trading server</p>
           <h2 id="numa-title">Dual-Socket NUMA Server Map</h2>
-          <p>A production trading host usually has two physical CPU sockets wired together over an interconnect (Intel UPI or AMD Infinity Fabric). Each socket has its own local RAM and directly attached PCIe slots. Because the exchange feed NIC plugs into Socket 0, every hop across to Socket 1 pays a cross-socket penalty.</p>
+          <p>This example models non-uniform memory access (NUMA) with two physical CPU sockets connected by an interconnect (Intel UPI or AMD Infinity Fabric). Each socket has its own local RAM and directly attached PCIe slots. Because the exchange feed NIC plugs into Socket 0, every hop across to Socket 1 pays a cross-socket penalty.</p>
         </header>
 
         <div class="panel">
@@ -627,7 +670,7 @@ while (running) {
           </div>
         </div>
 
-        <p class="note"><strong>Why "pinning the thread" isn’t enough by itself:</strong> Try <em>Remote RAM on Socket 1</em> above. Even when the NIC, IRQ, and Java thread all sit cleanly on Socket 0, if your order book was first-touched on Socket 1 (or allocated without <code>numactl --membind=0</code>), every LLC cache miss still traverses the inter-socket fabric.</p>
+        <p class="note"><strong>Why "pinning the thread" isn’t enough by itself:</strong> Try <em>Remote RAM on Socket 1</em> above. Even when the NIC, IRQ, and Java thread all sit cleanly on Socket 0, if your order book was first-touched on Socket 1 (or allocated without <code>numactl --membind=0</code>), a last-level cache miss served by those remote pages must cross the interconnect.</p>
         <p class="subtle" style="margin-top: .55rem; font-size: .87rem;">AMD’s Solarflare tuning guide places RX IRQs and the application thread on separate physical cores inside the NIC’s socket, and keeps the polling core and buffers local to the NIC under OpenOnload. <a href="https://www.amd.com/content/dam/amd/en/support/downloads/solarflare/onload/enterprise-onload/SF-104474-CD-34_Onload_User_Guide.pdf#page=21">AMD low-latency quickstart</a></p>
         <noscript><p class="note">Local placement: keep the Feed NIC, RX IRQ (CPU 2), Java matching thread (CPU 4), and order-book RAM all on Socket 0 (NUMA node 0) so all three legs stay local with 0 interconnect crossings.</p></noscript>
       </div>
@@ -636,9 +679,9 @@ while (running) {
     <section id="commands" aria-labelledby="commands-title">
       <div class="wrap">
         <header class="section-head">
-          <p class="eyebrow">4 · Copy-pasteable Linux command reference</p>
+          <p class="eyebrow">4 · Linux lab commands</p>
           <h2 id="commands-title">Measure, place, measure again</h2>
-          <p>Every snippet below is safe to copy-paste as a block—edit the top variables to match your server’s CPU, NIC, and PID values (<code>CPU 2</code>, <code>CPU 4</code>, and <code>Node 0</code> match the map above). Always change one variable per run and compare warmed-up runs.</p>
+          <p>Start with read-only discovery in steps 1 and 2. CPU 2, CPU 4 and Node 0 are examples. Match them to your host before testing. Steps 4 and 5 change live settings. Use a test host you administer, save the old values and restore them after each experiment. Step 7 captures system-wide activity. Run it separately from clean benchmarks. The snippets use Bash and assume the named tools are installed. Replace <code>matching-engine.jar</code> with your own runnable service.</p>
         </header>
 
         <div class="cmd-grid">
@@ -659,10 +702,8 @@ cat /sys/devices/system/cpu/cpu4/topology/thread_siblings_list</code></pre>
             <p>Check whether boot isolation is active and inspect which idle states (C1, C1E, C6) the core is allowed to enter.</p>
             <pre tabindex="0"><code id="cmd-cstate">cat /proc/cmdline
 cat /sys/devices/system/cpu/isolated
-cpupower -c 4 idle-info
-# Test disabling deep sleep states (&gt;10 µs exit latency) on CPU 4:
-sudo cpupower -c 4 idle-set -D 10</code></pre>
-            <p>For persistent boot configuration, add <code>isolcpus=domain,4 nohz_full=4 rcu_nocbs=4</code> (or use cgroup v2 isolated cpusets) and measure thermal impact.</p>
+cpupower -c 4 idle-info</code></pre>
+            <p>Compare allowed states with measured residency before proposing a change. Restricting idle depth can increase power and heat. Scheduler isolation still leaves interrupts and explicitly pinned work to check.</p>
           </article>
 
           <article class="panel command">
@@ -671,40 +712,49 @@ sudo cpupower -c 4 idle-set -D 10</code></pre>
             <pre tabindex="0"><code id="cmd-launch">numactl --physcpubind=0-1,3,5-7 --membind=0 \
   java -Xms4g -Xmx4g -XX:+AlwaysPreTouch \
   -jar matching-engine.jar
-# In another terminal, confirm zero Node 1 allocations:
-numastat -p "$(pgrep -f matching-engine.jar)"</code></pre>
-            <p><code>-XX:+AlwaysPreTouch</code> faults heap pages at startup on Node 0 so page faults don’t stall live market ticks.</p>
+# In another terminal, set PID and inspect page placement:
+numastat -p "${PID:?Set JVM process ID}"</code></pre>
+            <p><code>-XX:+AlwaysPreTouch</code> faults heap pages at startup on Node 0 to reduce first-use heap faults. Other mappings can still fault later.</p>
           </article>
 
           <article class="panel command">
             <div class="command-head"><h3>4. Pin the Java matching thread by TID</h3><button type="button" data-copy="cmd-pin" aria-label="Copy taskset thread pinning commands" hidden>Copy</button></div>
             <p>Find your named Java worker’s hex native ID (<code>nid=0x...</code>) in a thread dump, convert it to decimal OS TID, and pin only that thread to CPU 4.</p>
-            <pre tabindex="0"><code id="cmd-pin">PID=$(pgrep -f matching-engine.jar)
-jcmd "$PID" Thread.print | grep -E 'matching-worker|nid='
-NID_HEX=1a2b  # replace with hex digits after nid=0x
-TID=$((16#$NID_HEX))
-taskset -pc 4 "$TID"
-taskset -pc "$TID"</code></pre>
-            <p>Pinning by <code>TID</code> isolates the matching worker on CPU 4 while GC and compiler threads stay on their launch cores.</p>
+            <pre tabindex="0"><code id="cmd-pin">jcmd -l
+# Set PID to your JVM process ID, then inspect its worker.
+jcmd "${PID:?Set PID}" Thread.print | grep -F matching-worker
+# Set NID_HEX to the digits after nid=0x on that worker line.
+TID=$((16#${NID_HEX:?Set NID_HEX}))
+OLD_CPUS=$(awk '/^Cpus_allowed_list:/ {print $2}' "/proc/$TID/status")
+if [ -n "$OLD_CPUS" ]; then
+  printf 'Original mask %s\n' "$OLD_CPUS"
+  taskset -pc 4 "$TID"
+  taskset -pc "$TID"
+fi</code></pre>
+            <p>If the final mask shows only CPU 4, the matching worker is now restricted to that CPU. This command leaves other thread masks unchanged. Use a platform thread, since virtual threads can move between carriers. Restore the saved mask with <code>taskset -pc "$OLD_CPUS" "$TID"</code> while the same worker is alive.</p>
           </article>
 
           <article class="panel command">
             <div class="command-head"><h3>5. Pin the NIC RX IRQ to Socket 0</h3><button type="button" data-copy="cmd-irq" aria-label="Copy IRQ affinity commands" hidden>Copy</button></div>
             <p>Bind the feed NIC’s RX queue interrupt to CPU 2 (same socket, different physical core from Java on CPU 4). Save the prior value to restore later.</p>
-            <pre tabindex="0"><code id="cmd-irq">IRQ=42  # replace with confirmed RX queue IRQ
-AFFINITY="/proc/irq/$IRQ/smp_affinity_list"
+            <pre tabindex="0"><code id="cmd-irq"># Set IRQ to a confirmed RX queue interrupt number.
+AFFINITY="/proc/irq/${IRQ:?Set IRQ}/smp_affinity_list"
 PREVIOUS=$(cat "$AFFINITY")
-printf '%s\n' 2 | sudo tee "$AFFINITY"
-cat "/proc/irq/$IRQ/effective_affinity_list"
+if [ -n "$PREVIOUS" ]; then
+  printf 'Original mask %s\n' "$PREVIOUS"
+  printf '%s\n' 2 | sudo tee "$AFFINITY"
+  cat "/proc/irq/$IRQ/effective_affinity_list"
+fi
 # Restore after test:
 # printf '%s\n' "$PREVIOUS" | sudo tee "$AFFINITY"</code></pre>
-            <p>Stop or configure <code>irqbalance</code> to ignore your feed NIC IRQs, otherwise it may move the IRQ back across sockets.</p>
+            <p>Recheck effective affinity and interrupt counts under load. Managed interrupts may reject a change, and <code>irqbalance</code> may move the interrupt again.</p>
           </article>
 
           <article class="panel command">
             <div class="command-head"><h3>6. Count switches &amp; migrations (<code>perf stat</code>)</h3><button type="button" data-copy="cmd-stat" aria-label="Copy perf stat command" hidden>Copy</button></div>
-            <p>Measure scheduler context switches, CPU migrations, and minor page faults on the matching thread during a 10-second replay.</p>
-            <pre tabindex="0"><code id="cmd-stat">TID=6699  # replace with matching worker OS TID
+            <p>Measure scheduler context switches, CPU migrations, and page faults on the matching thread during a 10-second replay.</p>
+            <pre tabindex="0"><code id="cmd-stat"># Use the worker TID from step 4.
+: "${TID:?Set worker TID}"
 perf stat -t "$TID" \
   -e task-clock,context-switches,cpu-migrations,page-faults \
   -- sleep 10</code></pre>
@@ -713,8 +763,9 @@ perf stat -t "$TID" \
 
           <article class="panel command">
             <div class="command-head"><h3>7. Measure wakeup delays (<code>perf sched</code>)</h3><button type="button" data-copy="cmd-sched" aria-label="Copy perf sched tracing commands" hidden>Copy</button></div>
-            <p>Capture kernel scheduler tracepoints to see the exact <code>sch delay</code> (runnable-to-running wait) for every wakeup of your worker.</p>
-            <pre tabindex="0"><code id="cmd-sched">TID=6699  # replace with matching worker OS TID
+            <p>Capture scheduler events to estimate <code>sch delay</code>, the runnable-to-running wait. Check for lost events and compare the worker’s TID with the trace.</p>
+            <pre tabindex="0"><code id="cmd-sched"># Use the worker TID from step 4.
+: "${TID:?Set worker TID}"
 sudo perf sched record -a -o matching-sched.data -- sleep 10
 sudo perf sched timehist -i matching-sched.data -t "$TID" | head -n 40</code></pre>
             <p>Tracing adds overhead—never use a <code>perf sched</code> run as your clean latency benchmark; run it specifically to diagnose spikes.</p>
@@ -736,7 +787,7 @@ onload_stackdump lots | head -n 40</code></pre>
         <p class="copy-status" id="copy-status" role="status" data-js hidden></p>
         <details>
           <summary>Benchmark hygiene checklist (what to record with every run)</summary>
-          <p>Log the RX queue IRQ counters (<code>/proc/interrupts</code> before and after), effective IRQ affinity, worker TID affinity, <code>numastat -p "$PID"</code>, CPU utilization, and message rate. Change one toggle per run, warm up the JIT first, collect enough ticks for p99.9 (at least 100,000+ samples for stable tails), and measure across identical timestamp boundaries (single-host round trip or PTP-synced NIC hardware timestamps).</p>
+          <p>Log the RX queue IRQ counters (<code>/proc/interrupts</code> before and after), effective IRQ affinity, worker TID affinity, <code>numastat -p "$PID"</code>, CPU utilization, and message rate. Change one toggle per run, warm up the JIT first, collect enough ticks for p99.9 (100,000 samples leave only 100 above that rank, so repeat across windows), and measure across identical timestamp boundaries (single-host round trip or PTP-synced NIC hardware timestamps).</p>
         </details>
       </div>
     </section>
@@ -755,7 +806,7 @@ onload_stackdump lots | head -n 40</code></pre>
             <p class="prompt">Your Java matching thread is pinned to isolated CPU 4 with zero context switches. During busy bursts p99.9 is 9 µs—but after every 5-second quiet lull, the first incoming tick takes 68 µs. What is the likeliest culprit?</p>
             <div class="quiz-choices" role="group" aria-label="Question 1 choices">
               <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Nagle stalls happen when consecutive small writes collide with unacknowledged data—not after a 5-second idle gap where everything is already ACKed.">Nagle’s algorithm (missing TCP_NODELAY)</button>
-              <button type="button" class="quiz-choice" data-answer="correct" data-msg="Spot on. During the 5-second lull, the kernel dropped CPU 4 into a deep C-state (C3/C6). Exiting deep sleep to handle the first tick costs ~50–80 µs. Limiting C-states or busy-polling keeps the core in C0.">Deep CPU C-state wakeup</button>
+              <button type="button" class="quiz-choice" data-answer="correct" data-msg="Deep idle exit fits this pattern. Confirm residency and compare repeated idle gaps with a shallower idle policy. Check NIC power saving as another possible cause.">Deep CPU C-state wakeup</button>
               <button type="button" class="quiz-choice" data-answer="wrong" data-msg="Remote NUMA adds a steady cache-miss penalty on hot traffic too—it wouldn't disappear during bursts and only strike after quiet gaps.">Cross-socket NUMA memory</button>
             </div>
             <div class="quiz-feedback" aria-live="polite"><strong>Pick an answer</strong> to check your intuition.</div>
@@ -789,6 +840,12 @@ onload_stackdump lots | head -n 40</code></pre>
         </noscript>
       </div>
     </section>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../wire-protocols/">← Wire protocols</a>
+      <a href="../#roadmap">Lesson 7 of 8</a>
+      <a href="../limit-order-book/">Limit order book →</a>
+    </nav>
   </main>
 
   <footer class="sources wrap">
@@ -809,7 +866,6 @@ onload_stackdump lots | head -n 40</code></pre>
       <li><a href="https://man7.org/linux/man-pages/man1/perf-sched.1.html">perf-sched(1)</a></li>
     </ul>
     <div class="back-links">
-      <a href="../">← Back to Low-Latency Java Roadmap</a>
       <a href="../../">← Back to Interactive Learning Directory</a>
     </div>
   </footer>
@@ -834,7 +890,7 @@ onload_stackdump lots | head -n 40</code></pre>
         phases: [2, 17],
         delay: 108,
         onTitle: "Core isolated (isolcpus) · Scheduler contention removed",
-        onBody: "Linux’s scheduler can no longer drop cron jobs, logging daemons, or JVM GC threads onto CPU 4. Those 100+ µs pink-circle (●) preemption stalls vanish because your Java matching thread owns the core.",
+        onBody: "This preset assumes other work was moved off CPU 4. Verify thread masks, interrupts and sibling activity separately on the host.",
         onTradeoff: "Trade-off: One physical core (and ideally its SMT sibling) is reserved exclusively for this thread and cannot absorb bursty background work.",
         offTitle: "Core shared · Scheduler contention returned",
         offBody: "Without core isolation, Linux load-balances other runnable threads onto the same CPU. Each time your Java thread gets preempted, ticks sit unread in the socket buffer for 100+ µs.",
@@ -879,7 +935,7 @@ onload_stackdump lots | head -n 40</code></pre>
         phases: [12, 26],
         delay: 152,
         onTitle: "TCP_NODELAY enabled · Nagle batching stalls removed",
-        onBody: "Small 64-byte ticks now flush immediately onto the wire instead of waiting for an ACK of earlier bytes. The tallest purple-triangle (▲) spikes disappear.",
+        onBody: "The model removes waiting for an earlier acknowledgment. Other queues can still delay a real packet. The tallest purple-triangle (▲) spikes disappear.",
         onTradeoff: "Real-world note: On Linux, Nagle + delayed ACK can stall small writes for up to 40 ms (40,000 µs)! Trade-off: more small packets per second on the wire.",
         offTitle: "Nagle active · Sender batching stalls returned",
         offBody: "When a small write arrives while prior TCP data is unacknowledged, Nagle holds the 64-byte tick hoping to coalesce more bytes—fine for HTTP pages, catastrophic for market ticks.",
@@ -1504,8 +1560,8 @@ onload_stackdump lots | head -n 40</code></pre>
         } else if (preset === "kernel") {
           updateMentorBox(
             "Preset · OS-tuned kernel socket (4/5)",
-            "You eliminated scheduler preemption, C-state wakeups, remote NUMA misses, and Nagle stalls using pure Linux tuning—no special NIC required! Only coral-star (✦) kernel RX wakeup bursts remain.",
-            "This is the best you can get on standard NICs before adding SO_BUSY_POLL or kernel-bypass hardware."
+            "This simulation now suppresses four sources of delay. Only coral-star (✦) kernel RX wakeup bursts remain.",
+            "Compare wakeup delay and CPU use before trying busy polling on your host."
           );
         } else {
           updateMentorBox(
@@ -1565,6 +1621,24 @@ onload_stackdump lots | head -n 40</code></pre>
     });
     byId("numa-bypass").addEventListener("change", renderPlacement);
     renderPlacement();
+  </script>
+  <script>
+    (() => {
+      const wake = document.querySelector("#wake");
+      function splitDelay() {
+        const t = wake.valueAsNumber;
+        document.querySelector("#before-wake").style.width = (t - 20) / 60 * 100 + "%";
+        document.querySelector("#delay-parts").textContent =
+          `Wake at ${t} µs · ${t - 20} µs before wakeup + ${80 - t} µs waiting for CPU = 60 µs`;
+      }
+      wake.addEventListener("input", splitDelay);
+      document.querySelector("#wake-reset").addEventListener("click", () => {
+        wake.value = 20;
+        splitDelay();
+      });
+      document.querySelector("#wake-controls").hidden = false;
+      splitDelay();
+    })();
   </script>
 </body>
 </html>

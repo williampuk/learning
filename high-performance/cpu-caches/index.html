@@ -788,6 +788,23 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     }
+    #order-42 { --case-color: var(--accent); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    #alignment { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    #alignment input { min-width: 0; height: 2.75rem; flex: 1 1 10rem; accent-color: var(--accent); }
+    #alignment button { background: var(--raised); color: var(--ink); padding: .6rem 1rem; border: 1px solid var(--rule); border-radius: .5rem; }
+    #line-map { max-width: 36rem; display: grid; grid-template-columns: auto repeat(8, 1fr); align-items: center; gap: .22rem; margin-block: 1rem; font: 650 .85rem var(--mono); }
+    #line-map span { text-align: center; background: var(--raised); padding-block: .55rem; border-radius: .22rem; }
+    #line-map .used-price { background: var(--accent); color: var(--on-accent); }
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body id="top">
@@ -803,7 +820,7 @@
         <span aria-current="page">CPU Caches</span>
       </nav>
       <div class="top-tools">
-        <span class="pill-tag">5 Interactive Labs</span>
+        <span class="pill-tag">6 Interactive Labs</span>
         <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch color theme">☀ Light</button>
       </div>
     </div>
@@ -825,7 +842,7 @@
           </ul>
           <div class="hero-actions">
             <a class="hero-cta" href="#cache-lines">Start with Cache Lines <span aria-hidden="true">↓</span></a>
-            <span class="prereq">Start with basic Java arrays, objects, and threads.</span>
+            <span class="prereq">Assumes Java arrays, objects and threads. <a href="#order-42">Order 42 · Alignment</a></span>
           </div>
         </div>
 
@@ -868,7 +885,7 @@
         <div class="section-intro">
           <p class="eyebrow">1 · Cache Hierarchy &amp; Cache Lines</p>
           <h2 id="cache-title">One load brings its neighbors (64 bytes at a time)</h2>
-          <p>A Java <code>long</code> takes 8 bytes, but your CPU never fetches a single variable from RAM. Data moves between RAM and caches in fixed <strong>64-byte blocks</strong> called <strong>cache lines</strong>—enough to hold <strong>eight</strong> adjacent Java <code>long</code> values in one trip.</p>
+          <p>A Java <code>long</code> takes 8 bytes. When a load misses in the closest cache (L1), the core usually fetches a block of nearby bytes called a <strong>cache line</strong>. We model 64-byte lines, common on x86-64. Eight adjacent longs fit if the first begins at a line boundary. Later labs change that alignment.</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
             <div><strong>Think of a grocery run:</strong> Walking to the store (RAM) takes forever, so you don't buy one egg at a time—you grab the whole carton (a 64-byte cache line). Once the carton is on your desk (L1 cache), grabbing the next 7 eggs is almost instant.</div>
@@ -905,7 +922,7 @@
 
           <div class="card">
             <h3>Try it: Click any element in <code>long[] prices</code></h3>
-            <p class="card-sub">Watch how reading one <code>long</code> pulls all 7 of its neighbors into L1 for free (<strong>spatial locality</strong>).</p>
+            <p class="card-sub">Read one <code>long</code> and try a neighbor from the same line while the data is still in L1 (<strong>spatial locality</strong>).</p>
 
             <div class="explorer-lines">
               <div class="cache-line-group" id="cl-group-0" data-cached="false">
@@ -924,7 +941,7 @@
               </div>
             </div>
 
-            <div class="explorer-msg" id="cl-msg">Click <code>prices[0]</code> to trigger a cold miss, then click <code>prices[1]</code> to see the free L1 hit.</div>
+            <div class="explorer-msg" id="cl-msg">Click <code>prices[0]</code> to trigger a cold miss, then click <code>prices[1]</code> to see an L1 hit.</div>
             <div class="explorer-footer">
               <div class="legend">
                 <span><i class="swatch red" aria-hidden="true"></i>Cache Miss (~100 ns)</span>
@@ -989,6 +1006,14 @@
               <p>This is a single-core read model without evictions or prefetching. Real CPUs vary in whether caches are inclusive or exclusive. Reference: <a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/cpu-metrics-reference.html" target="_blank" rel="noopener">Intel's Cache Hit and Miss Definitions</a>.</p>
             </div>
           </details>
+          <details>
+            <summary>How can three lines overflow a four-line cache?</summary>
+            <div class="details-body">
+              <p>A <strong>set</strong> is a group of locations where a line may live. Imagine two sets with room for two lines each. Even-numbered lines use set 0, odd lines use set 1. If a set fills, evict its least recently used line.</p>
+              <p>Read lines <code>0, 2, 4, 0</code> from an empty cache. The first three reads are compulsory misses, the first visit to each line. Set 0 holds [0], then [0, 2], then [2, 4]. Line 4 evicts 0. The last read misses again while set 1 sits empty. This is a <strong>conflict miss</strong>.</p>
+              <p>Change 4 to 3. The odd line goes to set 1 and the final 0 hits. Even with flexible placement, repeatedly cycling through five lines can overwhelm four slots. That is a capacity problem. Real machines can use more ways per set, other replacement policies and more complex indexing. <a href="https://www.eng.auburn.edu/~uguin/teaching/E6200_Spring_2017/lectures/lec6_memory_organization_part_I.pdf#page=33">Auburn cache placement examples</a></p>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -996,8 +1021,8 @@
       <section id="false-sharing" class="lesson" aria-labelledby="sharing-title">
         <div class="section-intro">
           <p class="eyebrow">2 · Interactive False-Sharing Simulator</p>
-          <h2 id="sharing-title">Two independent counters trapped on one cache line</h2>
-          <p>Core 1 counts <strong>bid (buy)</strong> updates in <code>bidCounter</code> and Core 2 counts <strong>ask (sell)</strong> updates in <code>askCounter</code>. Your Java code has zero lock contention—yet performance collapses. Because hardware grants write ownership per <strong>whole 64-byte cache line</strong>, alternating writes force repeated coherence handoffs (<strong>false sharing</strong>).</p>
+          <h2 id="sharing-title">Why separate counters can slow each other down</h2>
+          <p>Core 1 counts <strong>bid (buy)</strong> updates in <code>bidCounter</code> and Core 2 counts <strong>ask (sell)</strong> updates in <code>askCounter</code>. Even with no shared lock, the counters can slow each other down. If both threads updated the same counter, that would be <em>true sharing</em>. Padding cannot remove the need to coordinate on one value. Here hardware grants write ownership per <strong>whole 64-byte cache line</strong>. Alternating writes force repeated coherence handoffs (<strong>false sharing</strong>).</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
             <div><strong>Two writers sharing one sheet of paper:</strong> Even if you only write on the top half and your teammate only writes on the bottom half, you still have to yank the sheet back and forth on every write. Giving each person their own sheet (<strong>padding</strong>) ends the tug-of-war.</div>
@@ -1008,7 +1033,7 @@
           <div class="lab-head">
             <div>
               <h3>Bid &amp; Ask Counter Contention Lab</h3>
-              <p>Predict who owns Line A after the second write, then toggle Unpadded vs. Padded to compare throughput.</p>
+              <p>Predict who owns line A after the second write. MESI names four states for a cached line. In this write-only trace, Modified means a core owns the changed line and Invalid means it must fetch it again. Compare the two layouts.</p>
             </div>
             <fieldset class="seg" id="sharing-mode">
               <legend class="label">Memory Layout</legend>
@@ -1121,7 +1146,7 @@
             <div class="details-body">
               <p>In this model, acquiring a cold or invalidated line costs <strong>4 ticks</strong>, while writing to a line you already own in <code>M</code> costs <strong>1 tick</strong>.</p>
               <p><strong>Unpadded (1 write per turn):</strong> Core 1 acquires Line A (4 ticks, M/I). Core 2 steals Line A—carrying Core 1's latest <code>bidCounter</code> along with <code>askCounter</code> (4 ticks, I/M, 1 invalidation). Core 1 steals it back (4 ticks, M/I, 2 invalidations). Throughput stays pinned at <strong>25 writes / 100 ticks</strong>.</p>
-              <p><strong>Padded (separate lines):</strong> Core 1 acquires Line A (4 ticks) and Core 2 acquires Line B (4 ticks). Every subsequent write hits locally for 1 tick with <strong>0 peer invalidations</strong>, climbing toward <strong>100 writes / 100 ticks</strong>.</p>
+              <p><strong>Padded (separate lines):</strong> Core 1 acquires Line A (4 ticks) and Core 2 acquires Line B (4 ticks). In this model every subsequent write hits locally for 1 tick with <strong>0 peer invalidations</strong>, climbing toward <strong>100 writes / 100 ticks</strong>.</p>
               <p>Reference: <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/fast-core-to-core-communications.html" target="_blank" rel="noopener">Intel's Core-to-Core Communications Overview</a>.</p>
             </div>
           </details>
@@ -1143,7 +1168,7 @@ java  --add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED \
         <div class="section-intro">
           <p class="eyebrow">3 · Toy Example · Locality &amp; Hardware Prefetching</p>
           <h2 id="memory-title">Contiguous <code>long[]</code> vs. <code>ArrayList</code> vs. <code>LinkedList</code></h2>
-          <p>All three loops scan the exact same 32 prices. In a contiguous <code>long[]</code>, the CPU's <strong>hardware prefetcher</strong> spots the straight-line stride and loads upcoming cache lines before your loop even asks. In <code>LinkedList&lt;Order&gt;</code>, every node hides the address of the next node—forcing serial <strong>pointer chasing</strong> across random RAM blocks.</p>
+          <p>All three loops scan the exact same 32 prices. In a contiguous <code>long[]</code>, the CPU's <strong>hardware prefetcher</strong> can detect the stride and request upcoming cache lines before your loop even asks. In <code>LinkedList&lt;Order&gt;</code>, reading the next address depends on the current node. This <strong>pointer chasing</strong> limits overlap when nodes are scattered, as they are in this model.</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
             <div><strong>Reading a book vs. a scavenger hunt:</strong> A <code>long[]</code> is reading pages 1, 2, 3, 4 in order—an assistant can open page 3 while you finish page 2 (<strong>prefetching</strong>). A <code>LinkedList</code> is a scavenger hunt where each clue hides the address of the next clue in a random room—no one can look ahead.</div>
@@ -1244,10 +1269,10 @@ java  --add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED \
         <div class="section-intro">
           <p class="eyebrow">4 · Real-World Trading Example · AoS vs. SoA</p>
           <h2 id="book-title">Storing 10,000 order book levels: <code>Order[]</code> vs. parallel <code>long[]</code></h2>
-          <p>A trading engine scans one side of an order book thousands of times per second. Each level holds a <strong>price in ticks</strong> (minimum price increments) and a <strong>size in lots</strong> (units of quantity). Storing 10,000 Java <code>Order</code> objects (<strong>Array of Structs</strong>) wastes more than half of every cache line hauling JVM object headers, alignment padding, and references.</p>
+          <p>A trading engine scans one side of an order book thousands of times per second. Each level holds a <strong>price in ticks</strong> (minimum price increments) and a <strong>size in lots</strong> (units of quantity). The first layout groups both fields in each object. It resembles an <strong>array of structs (AoS)</strong>, but Java’s <code>Order[]</code> stores references to separate objects. The second layout puts all prices together and all sizes together, a <strong>struct of arrays (SoA)</strong>.</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
-            <div><strong>Hidden JVM object weight:</strong> Every <code>new Order(price, size)</code> adds a 12-byte header + 4 bytes of alignment padding + a 4-byte array pointer = <strong>20 bytes of metadata</strong> just to store 16 bytes of numbers. Parallel primitive arrays (<strong>Struct of Arrays</strong>) shrink that overhead to ~0.02%.</div>
+            <div><strong>Hidden JVM object weight:</strong> In the modeled JVM layout, one order in the array costs a 12-byte header + 4 bytes of alignment padding + a 4-byte array pointer = <strong>20 bytes of metadata</strong> just to store 16 bytes of numbers. Parallel primitive arrays (<strong>Struct of Arrays</strong>) shrink that overhead to ~0.02%.</div>
           </div>
         </div>
 
@@ -1390,17 +1415,34 @@ for (int i = 0; i &lt; N; i++) {
             <div class="details-body">
               <p><strong>Use SoA</strong> on hot-path scans, order-book sweeps, and analytics loops where you stream sequentially over thousands of levels—especially when queries touch only one field.</p>
               <p><strong>Keep AoS</strong> for cold business logic or single-record updates, since parallel arrays require keeping every index in sync on inserts, removals, and reorders.</p>
-              <p>Model assumptions: 64-bit JDK 25 HotSpot with 12-byte object headers, 4-byte compressed references, and 8-byte alignment. For 10,000 levels: AoS = (16 + 40,000) + 320,000 = 360,016 B (626 + 5,000 = 5,626 lines); SoA = 2 × (16 + 80,000) = 160,032 B (1,251 lines per array). References: <a href="https://blogs.oracle.com/java/the-arrival-of-java-25" target="_blank" rel="noopener">Oracle JDK 25 Overview</a> · <a href="https://openjdk.org/projects/code-tools/jol/" target="_blank" rel="noopener">JOL</a>.</p>
+              <p>The model aligns the start of each array header to a line boundary and packs the order objects into a separate aligned region. It counts distinct lines, including headers. Actual heap placement varies. We assume 64-bit JDK 25 HotSpot with 12-byte object headers, 4-byte compressed references, and 8-byte alignment. For 10,000 levels: AoS = (16 + 40,000) + 320,000 = 360,016 B (626 + 5,000 = 5,626 lines); SoA = 2 × (16 + 80,000) = 160,032 B (1,251 lines per array). References: <a href="https://blogs.oracle.com/java/the-arrival-of-java-25" target="_blank" rel="noopener">Oracle JDK 25 Overview</a> · <a href="https://openjdk.org/projects/code-tools/jol/" target="_blank" rel="noopener">JOL</a>.</p>
             </div>
           </details>
         </div>
-        <h3>Count the lines a price scan touches</h3>
-        <p>Take 16 levels from the book. Suppose their 8-byte prices occupy an aligned primitive array and a cache line holds 64 bytes. Prices 0–7 share one line and prices 8–15 share the next. A cold scan can fetch all 128 price bytes in two lines. Moving the first price eight bytes past a line boundary spreads the same scan over three lines.</p>
-        <p>In an array of order references, adjacent references can share a line while the price fields live in separate objects. Counting references alone misses the second load needed to reach each price. Actual line traffic depends on object placement and which lines are already cached.</p>
-        <details>
-          <summary>Would splitting fields help equally when a lookup reads every field of one level?</summary>
-          <p>A lookup uses the fields together. Keeping those fields near each other can let one line serve several loads. Compare a price-only scan and a whole-level lookup separately before choosing a layout.</p>
-        </details>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 3 of 8 · View timeline</a>
+          <h3 id="case-title">How many lines does a price scan touch?</h3>
+          <p>Before order 42 trades, suppose a risk check scans 16 price levels. Each price is an 8-byte long. The diagram shows three consecutive 64-byte lines. Each number is a price index. A dot marks bytes outside the scan.</p>
+          <div id="alignment" hidden>
+            <label for="base-offset">First price starts <output id="shift" for="base-offset">0</output> bytes into line 0</label>
+            <input id="base-offset" type="range" min="0" max="56" step="8" value="0">
+            <button type="button" id="align-reset">Reset</button>
+          </div>
+          <div id="line-map" aria-hidden="true"></div>
+          <p class="case-result" id="line-count" role="status">Bytes 0–127 touch two lines. Both lines contain eight prices.</p>
+          <details>
+            <summary>Predict the split at offsets 8 and 16</summary>
+            <div class="details-body">
+              <p>At offset 8, bytes 8–135 hold 7, 8 and 1 prices across three lines. At offset 16, bytes 16–143 split 6, 8 and 2. Divide the final byte address by 64 and round down to find its line number. Add one because the scan starts on line 0.</p>
+              <p>That second split is what a 16-byte array header would give if the header began on a line boundary. The scan still uses 128 bytes. Three distinct lines cover 192 bytes, so 128 ÷ 192 ≈ 67% of those bytes serve the scan. Some lines may already be cached. This calculation alone cannot predict the number of RAM trips.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Would splitting fields help a single lookup?</summary>
+            <div class="details-body"><p>If the matcher reads both price and quantity of one level, keeping them together may serve both loads from one line. Test that access pattern separately from the scan. A smaller footprint alone cannot predict the winner.</p></div>
+          </details>
+          <a class="case-link" href="../gc-zero-allocation/#order-42">Next case · Heap allocation →</a>
+        </article>
       </section>
 
       <!-- SECTION 5: BRANCH PREDICTION MINI-GAME -->
@@ -1408,7 +1450,7 @@ for (int i = 0; i &lt; N; i++) {
         <div class="section-intro">
           <p class="eyebrow">5 · Branch Prediction Mini-Game</p>
           <h2 id="branch-title">How input order changes branch predictions</h2>
-          <p>Modern CPUs overlap 15–20 instructions at once in a <strong>pipeline</strong>. At <code>if (price &gt;= 100)</code>, the CPU doesn't stall waiting for the comparison—it <strong>guesses</strong> Keep vs. Reject and starts running ahead. A wrong guess forces a <strong>pipeline flush</strong>, discarding ~15–20 cycles of unfinished work.</p>
+          <p>A CPU overlaps work on many instructions in a <strong>pipeline</strong>. Suppose the compiler emits a conditional branch for <code>if (price &gt;= 100)</code>. The processor predicts which path to follow before it knows the result. A wrong prediction discards work on that path. This model charges 15 cycles for each miss. Real penalties and predictors vary.</p>
           <div class="mental-model">
             <span class="mm-badge">Mental Model</span>
             <div><strong>A train approaching a track switch:</strong> If the next 8 trains all go Left and the following 8 all go Right (<strong>sorted data</strong>), trains fly through at full speed. If trains alternate randomly (<strong>unsorted data</strong>), the operator guesses wrong constantly and trains have to slam the brakes and reverse.</div>
@@ -1510,7 +1552,7 @@ for (long price : prices) {
           <details>
             <summary>Trace the 2-bit predictor by hand (and branchless Java tips)</summary>
             <div class="details-body">
-              <p>A 2-bit predictor resists single blips by needing <strong>two</strong> surprises to flip its guess. In sorted order (92→107), prices 92–99 stay at state 0 (0 flushes). Prices 100 and 101 cause two flushes while the counter climbs 0 → 1 → 2, then 102–107 all hit—only <strong>2 flushes total</strong>.</p>
+              <p>From a strong state the predictor needs two contrary outcomes to change its guess. From a weak state one is enough. In sorted order (92→107), prices 92–99 stay at state 0 (0 flushes). Prices 100 and 101 cause two flushes while the counter climbs 0 → 1 → 2, then 102–107 all hit—only <strong>2 flushes total</strong>.</p>
               <p>In unsorted order, the counter constantly oscillates across the threshold, suffering <strong>12 flushes</strong> on the exact same 16 numbers!</p>
               <p><strong>Real-world note:</strong> Sorting has its own cost, so don't sort just for a single pass. For unpredictable branches, HotSpot's C2 JIT can sometimes emit a branchless conditional move (<code>CMOV</code>) instead of a jump. Reference: <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/technical-documentation/hardware-behavior-related-to-speculative-execution.html" target="_blank" rel="noopener">Intel Speculative Execution Documentation</a>.</p>
             </div>
@@ -1533,10 +1575,12 @@ for (long price : prices) {
           </div>
           <div class="bench-card">
             <strong>3. Branch Prediction</strong>
-            <p>Compare sorted vs. shuffled arrays with <code>perf stat -e branches,branch-misses</code> to verify the JIT emitted a real branch rather than <code>CMOV</code>.</p>
+            <p>Compare sorted vs. shuffled arrays with <code>perf stat -e branches,branch-misses</code> to compare miss rates. Those counts cover many branches. Inspect the compiled loop to distinguish a jump from a conditional move.</p>
           </div>
         </div>
         <div class="bench-links">
+          <a href="https://docs.kernel.org/kernel-hacking/false-sharing.html">Linux guide to detecting false sharing</a>
+          <a href="../tail-latency/#practice">Run a JMH comparison</a>
           <a href="#top">↑ Back to top</a>
           <a href="#cache-lines">Replay Cache Lookup</a>
           <a href="#false-sharing">Replay False Sharing</a>
@@ -1544,6 +1588,12 @@ for (long price : prices) {
         </div>
       </footer>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../jvm-profiling/">← JVM profiling</a>
+      <a href="../#roadmap">Lesson 3 of 8</a>
+      <a href="../gc-zero-allocation/">Heap allocation →</a>
+    </nav>
   </main>
 
   <script>
@@ -1685,7 +1735,7 @@ for (long price : prices) {
           cachedLines.add(line);
           byId("cl-msg").innerHTML = "<strong>Cache Miss (~100 ns):</strong> Reading <code>prices[" + idx + "]</code> fetched the entire 64-byte Cache Line " + line + " (<code>prices[" + start + ".." + end + "]</code>) into L1! Now click any neighbor in Line " + line + ".";
         } else {
-          byId("cl-msg").innerHTML = "<strong>Free L1 Hit (~1 ns):</strong> <code>prices[" + idx + "]</code> was already sitting in L1 Cache Line " + line + "—zero trip to RAM!";
+          byId("cl-msg").innerHTML = "<strong>L1 Hit (~1 ns):</strong> <code>prices[" + idx + "]</code> was already sitting in L1 Cache Line " + line + "—zero trip to RAM!";
         }
         renderExplorer(idx, wasHit);
       }
@@ -2067,7 +2117,7 @@ for (long price : prices) {
           detail = "Read price from Order " + prices + (hit ? " (hit on the line just fetched for its node)." : " (cache miss on a random heap block!).");
           prices++;
         } else if (slot === "price") {
-          detail = "prices[" + prices + "] " + (hit ? (prefetched ? "hit because the prefetcher already loaded this line!" : "hit in L1 cache.") : "missed and fetched 8 neighboring prices.");
+          detail = "prices[" + prices + "] " + (hit ? (prefetched ? "hit because the prefetcher already loaded this line!" : "hit in L1 cache.") : "missed and fetched this price plus seven neighbors.");
           if ((!hit || prefetched) && line >= 1 && line < 3 && byId("prefetch").checked) {
             const ahead = line + 1;
             cache.add(ahead);
@@ -2279,6 +2329,45 @@ for (long price : prices) {
       byId("branch-mode").addEventListener("change", () => { reset(); announce(); });
       reset();
     }
+  </script>
+  <script>
+    (() => {
+      const offset = document.querySelector("#base-offset");
+      const map = document.querySelector("#line-map");
+      function drawLines() {
+        const start = offset.valueAsNumber;
+        document.querySelector("#shift").textContent = start;
+        map.replaceChildren();
+        const counts = [];
+        for (let line = 0; line < 3; line++) {
+          const label = document.createElement("b");
+          label.textContent = "Line " + line;
+          map.append(label);
+          let count = 0;
+          for (let i = 0; i < 8; i++) {
+            const index = line * 8 + i - start / 8;
+            const cell = document.createElement("span");
+            cell.textContent = "·";
+            if (index >= 0 && index < 16) {
+              cell.className = "used-price";
+              cell.textContent = index;
+              count++;
+            }
+            map.append(cell);
+          }
+          if (count) counts.push(count);
+        }
+        document.querySelector("#line-count").textContent =
+          `Bytes ${start}–${start + 127} touch ${counts.length} lines. Prices per line · ${counts.join(" + ")} = 16.`;
+      }
+      offset.addEventListener("input", drawLines);
+      document.querySelector("#align-reset").addEventListener("click", () => {
+        offset.value = 0;
+        drawLines();
+      });
+      document.querySelector("#alignment").hidden = false;
+      drawLines();
+    })();
   </script>
 </body>
 </html>

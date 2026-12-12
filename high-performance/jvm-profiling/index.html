@@ -214,6 +214,22 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
+    #order-42 { --case-color: var(--rust); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    #profile-controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+    #profile-controls input { flex: 1 1 10rem; min-width: 0; height: 2.75rem; accent-color: var(--rust); }
+    .cpu-bars { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5rem 1rem; margin-block: 1rem; font: .88rem var(--mono); }
+    .cpu-track { background: var(--line); }
+    .cpu-track i { display: block; height: 1rem; background: var(--rust); }
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body>
@@ -234,7 +250,7 @@
         <div>
           <p class="tag">Weeks 3–4 · Low-latency Java</p>
           <h1>JVM Profiling, Flame Graphs <em>&amp; JIT Internals</em></h1>
-          <p class="hero-copy">Your order validation rules look cheap, yet <code>POST /orders/validate</code> burns CPU and creates garbage. Read an async-profiler flame graph to find where the work happens, then follow how HotSpot turns a frequently called Java method into machine code.</p>
+          <p class="hero-copy">Your order validation rules look cheap, yet <code>POST /orders/validate</code> burns CPU and creates garbage. Use async-profiler, a sampling tool for the Java Virtual Machine (JVM). Read its flame graph to find where the work happens, then follow how HotSpot turns a frequently called Java method into machine code.</p>
           <p class="prereq">Assumes Java interfaces, primitives and objects. For the measurement basics, see <a href="../tail-latency/">Tail Latency, Coordinated Omission &amp; JMH</a>.</p>
         </div>
         <div class="hero-path">
@@ -251,6 +267,7 @@
     <div class="shell">
       <nav class="jump" aria-label="On this page">
         <a href="#flame-graph">Flame graph</a>
+        <a href="#order-42">Order 42 · Compare profiles</a>
         <a href="#jit-lifecycle">JIT lifecycle</a>
         <a href="#trading-example">Trading example</a>
         <a href="#commands">Profiling commands</a>
@@ -346,13 +363,28 @@
           <p>Why might a <code>Map&lt;Long, Limit&gt;</code> lookup show a boxing tower? When Java converts a primitive <code>long</code> to <code>Long</code>, an out-of-cache value can allocate a wrapper. HotSpot can eliminate the allocation in some compiled paths if it can prove the wrapper never escapes. This toy profile models a path where the allocation survives.</p>
           <p>Can you tell whether JSON decoding caused a single slow request? A capture groups many requests and threads. Compare a capture from the slow window with request timing, thread names or a trace of the endpoint to test that hypothesis.</p>
         </details>
-        <h3>Read a stack as a fraction of samples</h3>
-        <p>Imagine 100 CPU samples from an order worker. Forty stacks contain decode, and 30 of those also contain its child parsePrice. The decode frame spans 40 samples including its children. If parsePrice is its only sampled child, 10 samples ended in decode itself. Adding 40 and 30 would count the same 30 stacks twice.</p>
-        <p>Suppose the worker then spends half a second parked waiting for input. A CPU profile samples running work and can still show the same proportions. To investigate the delay, compare elapsed timestamps and wall-clock stacks for the affected worker over the same interval.</p>
-        <details>
-          <summary>After a change, parsePrice rises from 30% to 40%. Did it get slower?</summary>
-          <p>First compare CPU time per order on the same replay. If that falls from 10 µs to 5 µs, the estimated parsePrice cost falls from 3 µs to 2 µs per order despite the wider frame. Small sample counts make these estimates noisy.</p>
-        </details>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 2 of 8 · View timeline</a>
+          <h3 id="case-title">Can a wider frame mean less CPU work?</h3>
+          <p>Order 42 spends 20 µs in the gateway, then waits 60 µs to run. Is decoding worth optimizing? Imagine two CPU profiles of a replay of many similar orders. Both cover only the gateway thread. The decoder takes 30% of its samples before a change and 40% afterward.</p>
+          <p>Start with 10 CPU-seconds for a million orders, or 10 µs of CPU per order. The decoder accounts for about 0.30 × 10 = 3 µs. Change the total CPU time for the second run. Where do the two estimates meet?</p>
+          <div id="profile-controls" hidden>
+            <label for="cpu-after">After · CPU per order <output for="cpu-after" id="cpu-value">5 µs</output></label>
+            <input id="cpu-after" type="range" min="2.5" max="12.5" step=".5" value="5">
+            <button type="button" id="reset-cpu">Reset</button>
+          </div>
+          <div class="cpu-bars">
+            <span>Before · 3 µs</span><span class="cpu-track"><i style="width:60%"></i></span>
+            <span id="decoder-cost">After · 2 µs</span><span class="cpu-track"><i id="cpu-fill" style="width:40%"></i></span>
+          </div>
+          <p id="cpu-verdict" class="case-result" role="status">40% × 5 µs = 2 µs. Decoder cost fell by 1 µs per order.</p>
+          <details>
+            <summary>Check the crossover and investigate the missing time</summary>
+            <p>At 3 ÷ 0.40 = 7.5 µs per order, estimated decoder CPU is unchanged. These estimates assume representative samples and a comparable input mix. A small sample or unrelated work on the thread can distort them.</p>
+            <p>To explain one slow order, correlate its timestamps with a wall-clock profile of the matching thread and a <a href="../linux-os-tuning/#order-42">scheduler trace</a>. A CPU profile skips time off CPU. A wall sample can catch an idle worker waiting for its next order, so check that order 42 was actually pending during the sample.</p>
+          </details>
+          <a class="case-link" href="../cpu-caches/#order-42">Next case · CPU caches →</a>
+        </article>
       </section>
       <section id="jit-lifecycle" aria-labelledby="jit-title">
         <p class="tag">Follow a HotSpot call</p>
@@ -379,7 +411,7 @@
                 <button type="button" id="jit-reset">Reset</button>
               </div>
               <div class="controls">
-                <button type="button" id="jit-trigger" disabled>Trigger Megamorphic Call</button>
+                <button type="button" id="jit-trigger" disabled>Switch fee policy</button>
               </div>
               <p class="helper" id="jit-help">After C2, predict the fee when the policy changes from 4 to 6 basis points, then trigger the first non-stock call in a five-type mix. Scrubbing or stepping returns to the stock-only warmup.</p>
             </div>
@@ -556,7 +588,13 @@ grep -A 1 "&lt;uncommon_trap thread=.*reason='class_check'" flip.xml</code></pre
 
       <section id="commands" aria-labelledby="commands-title">
         <p class="tag">Capture a profile</p>
-        <h2 id="commands-title">async-profiler command cheat sheet</h2>
+        <h2 id="commands-title">Choose a profile for the symptom</h2>
+        <p>For rising CPU per order, start with CPU stacks. For rising heap traffic, sample allocations. For long requests at flat CPU, start with wall time. If many workers stop on the same monitor, use a lock capture to locate the waiters and inspect what holds the lock.</p>
+        <details>
+          <summary>Plan a comparison that could prove you wrong</summary>
+          <p>Suppose Jackson is wide under CPU but the worst delays happen only during quiet periods. Capture both a burst and the first order after a quiet gap. Keep the same order fields and record queue entry, worker pickup and reply time. If only pickup shifts, parser CPU is a weak explanation for that delay. Investigate wakeup or dispatch before rewriting the parser.</p>
+          <p>Take a baseline with profiling off, a diagnostic recording, then another clean run. Compare throughputs and latency counts. Short events can fall between samples. Repeat the recording before relying on a small difference.</p>
+        </details>
         <p class="lede">Download the async-profiler release for your operating system and CPU, then put its <code>bin</code> directory on your <code>PATH</code>. Run <code>jcmd -l</code> to find the target JVM’s process ID and set <code>PID=12345</code> using that ID. Run <code>asprof</code> as the user that owns the JVM, with access to the same PID namespace.</p>
         <div class="panel">
           <h3>Capture 30 seconds of Java Flight Recorder (JFR) data</h3>
@@ -706,6 +744,16 @@ jfrconv --alloc --total "/tmp/replay-$mode.jfr" "/tmp/replay-$mode.html"</code><
           <p class="copy-status" id="replay-copy-status" role="status"></p>
         </details>
         <details>
+          <summary>Verify the three orders before comparing profiles</summary>
+          <p>The replay accepts up to 50 units for account 1001 and 20 for account 1002. An accepted order returns quantity times price in cents. A rejection returns −1.</p>
+          <ol>
+            <li>Account 1001 buys 12 at 2,500 cents. The result is 30,000.</li>
+            <li>Account 1001 asks for 51. This exceeds 50, so the result is −1.</li>
+            <li>Account 1002 buys seven at 4,000 cents. The result is 28,000.</li>
+          </ol>
+          <p>The first 24,000 orders contain 8,000 copies of this sequence. Both modes print the same checksum, (30,000 − 1 + 28,000) × 8,000 = <strong>463,992,000</strong>. Matching checksums help detect a changed workload. The individual startup checks catch errors that cancel out in the sum.</p>
+        </details>
+        <details>
           <summary>Compare with a recorded run</summary>
           <p>These are 30-second allocation captures on Temurin HotSpot 25.0.4 with async-profiler 4.6. Both modes processed about 720,000 orders over their capture windows, with the same checksum at equal order counts.</p>
           <div class="table-scroll" role="region" aria-label="Recorded allocations by parser mode" tabindex="0">
@@ -721,6 +769,12 @@ jfrconv --alloc --total "/tmp/replay-$mode.jfr" "/tmp/replay-$mode.html"</code><
         </details>
       </section>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../tail-latency/">← Tail latency</a>
+      <a href="../#roadmap">Lesson 2 of 8</a>
+      <a href="../cpu-caches/">CPU caches →</a>
+    </nav>
   </main>
 
   <footer class="shell" aria-labelledby="sources-title">
@@ -1133,6 +1187,29 @@ jfrconv --alloc --total "/tmp/replay-$mode.jfr" "/tmp/replay-$mode.html"</code><
           }
         });
       }
+    })();
+  </script>
+  <script>
+    (() => {
+      const after = document.querySelector("#cpu-after");
+      function compareCosts() {
+        const cpu = after.valueAsNumber;
+        const cost = cpu * 0.4;
+        document.querySelector("#cpu-value").textContent = cpu + " µs";
+        document.querySelector("#decoder-cost").textContent = "After · " + cost.toFixed(1) + " µs";
+        document.querySelector("#cpu-fill").style.width = cost / 5 * 100 + "%";
+        const change = cost === 3 ? "stayed the same" :
+          (cost < 3 ? "fell" : "rose") + " by " + Math.abs(cost - 3).toFixed(1) + " µs per order";
+        document.querySelector("#cpu-verdict").textContent =
+          `40% × ${cpu} µs = ${cost.toFixed(1)} µs. Estimated decoder cost ${change}.`;
+      }
+      after.addEventListener("input", compareCosts);
+      document.querySelector("#reset-cpu").addEventListener("click", () => {
+        after.value = after.defaultValue;
+        compareCosts();
+      });
+      document.querySelector("#profile-controls").hidden = false;
+      compareCosts();
     })();
   </script>
 </body>

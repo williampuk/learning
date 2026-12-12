@@ -796,6 +796,19 @@
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition: none !important; }
     }
+    #order-42 { --case-color: var(--mint); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    #reuse-controls { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+    #finished { min-width: 0; height: 2.75rem; flex: 1 1 10rem; accent-color: var(--mint); }
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body id="top">
@@ -835,7 +848,7 @@
           <h1>Java Memory Model, Atomics &amp; <span class="accent">Lock-Free Ring Buffers</span></h1>
           <p class="lead">A producer writes a price into a slot and signals that an order is ready. What lets another thread trust the price it reads? Start with a familiar synchronized handoff, then build the same visibility guarantee into a reusable ring.</p>
           <div class="prereq-bar">
-            <span>Assumes you know:</span>
+            <a href="#order-42">Order 42 · Slot reuse</a><span>Assumes familiarity with</span>
             <span class="chip"><code>synchronized</code></span>
             <span class="chip"><code>ExecutorService</code></span>
             <span class="chip"><code>ArrayBlockingQueue</code></span>
@@ -850,11 +863,11 @@
             </li>
             <li>
               <span class="hero-num">2</span>
-              <div><strong>Publish sequence with release fence</strong><code>PUBLISHED.setRelease(this, next);</code></div>
+              <div><strong>Publish with a release write</strong><code>PUBLISHED.setRelease(this, next);</code></div>
             </li>
             <li>
               <span class="hero-num">3</span>
-              <div><strong>Observe sequence with acquire fence</strong><code>PUBLISHED.getAcquire(this);</code></div>
+              <div><strong>Check the sequence with an acquire read</strong><code>(long) PUBLISHED.getAcquire(this) &gt;= next</code></div>
             </li>
           </ol>
         </figure>
@@ -872,39 +885,40 @@
         </header>
 
         <div class="callout mint">
-          <strong>30-Second Analogy — The Whiteboard &amp; Sticky Notes:</strong> Imagine shared RAM as a team whiteboard. Walking to the whiteboard on every variable write is slow, so each CPU core keeps a private <strong>store buffer</strong> (a sticky-note outbox on its desk). A core scribbles <code>x = 1</code> on a sticky note and moves on immediately. Until that sticky note reaches the whiteboard, other cores still see <code>x = 0</code>.
+          <strong>What can another thread observe?</strong> The Java Memory Model (JMM) describes which reads are allowed. A <strong>happens-before</strong> relationship orders actions so earlier writes are visible to later reads. Program order links actions on one thread. A matching synchronization action connects two threads. The links chain together.
+          <p>For example, a producer writes a price inside a <code>synchronized</code> block. It unlocks. A consumer locks the same object and reads the price. If nobody else writes the price, the consumer sees that update. Locking a different object would leave a gap in the chain.</p>
         </div>
 
         <div class="ladder" role="list">
           <article class="ladder-step" role="listitem">
             <span class="ladder-tag t1">You Know This</span>
             <h3>synchronized</h3>
-            <p>Mutual exclusion + visibility. Only one thread enters; exiting flushes writes to the whiteboard.</p>
-            <div class="ladder-cost">Cost: OS lock + thread park/wake</div>
+            <p>One thread holds a monitor at a time. Unlocking it publishes prior writes to the next holder.</p>
+            <div class="ladder-cost">Contention can park a thread</div>
           </article>
           <article class="ladder-step" role="listitem">
             <span class="ladder-tag t2">Part 1</span>
             <h3>volatile</h3>
-            <p>No lock, full ordering. Forces the core to flush its sticky-note outbox before later volatile reads.</p>
-            <div class="ladder-cost">Cost: StoreLoad CPU fence</div>
+            <p>Volatile accesses have a total order. A write publishes to subsequent reads of that field.</p>
+            <div class="ladder-cost">Separate reads and writes can interleave</div>
           </article>
           <article class="ladder-step" role="listitem">
             <span class="ladder-tag t3">Part 1 &amp; 3</span>
             <h3>VarHandle acq/rel</h3>
-            <p>One-way handoff. <code>setRelease</code> publishes earlier writes; <code>getAcquire</code> sees them cleanly.</p>
-            <div class="ladder-cost">Cost: Near-free on x86, light on ARM</div>
+            <p>A VarHandle gives controlled access to a field. An acquire read that sees a release write also orders the payload.</p>
+            <div class="ladder-cost">Requires a matching publication</div>
           </article>
           <article class="ladder-step" role="listitem">
             <span class="ladder-tag t4">Part 2</span>
             <h3>CAS Loop</h3>
-            <p>Optimistic atomic update. Checks "is it still 0? Change to 1" in one CPU instruction; retries if beaten.</p>
-            <div class="ladder-cost">Cost: Atomic instruction, no OS park</div>
+            <p>Compare-and-set checks the expected value and updates it atomically. Retry if another writer won.</p>
+            <div class="ladder-cost">Retries cost CPU time</div>
           </article>
           <article class="ladder-step" role="listitem">
             <span class="ladder-tag t5">Part 3 &amp; 4</span>
             <h3>Ring Buffer</h3>
             <p>Fixed array of reusable objects indexed by <code>seq &amp; 7</code>. Threads coordinate via cursors alone.</p>
-            <div class="ladder-cost">Cost: Zero locks, zero GC</div>
+            <div class="ladder-cost">Full slots require backpressure</div>
           </article>
         </div>
       </section>
@@ -921,13 +935,13 @@
           <div class="lab-top">
             <div>
               <h3>Interactive Reordering &amp; Store-Buffer Sandbox</h3>
-              <p>Step through the CPU store buffers, then insert a memory barrier to lock order in place.</p>
+              <p>A store buffer can hold a core’s writes until they become visible to others. Step through one possible machine model. The shared view represents what the other core can read through cache coherence. Java specifies ordering without requiring a particular instruction or a trip to RAM.</p>
             </div>
             <label class="select-label">Schedule
               <select id="memory-schedule">
                 <option value="early">Reads as early as allowed (A first)</option>
                 <option value="reverse">Reads as early as allowed (B first)</option>
-                <option value="drain">Both writes drain to RAM first</option>
+                <option value="drain">Both writes become visible first</option>
               </select>
             </label>
           </div>
@@ -983,7 +997,7 @@
 
               <article class="ram-box" id="shared-memory">
                 <div class="core-head">
-                  <h4>Shared Cache / RAM</h4>
+                  <h4>Shared view</h4>
                   <span class="core-pill">Visible to All</span>
                 </div>
                 <dl class="ram-grid">
@@ -1028,12 +1042,12 @@
         <div class="handoff-strip">
           <h3>Wait — why did <code>VarHandle acquire/release</code> still allow <code>(0, 0)</code> above, yet power the Ring Buffer?</h3>
           <p style="font-size:0.9rem;color:var(--muted);margin-bottom:0.8rem;">
-            <strong>Key insight:</strong> <code>setRelease</code> stops earlier writes from drifting <em>after</em> it. <code>getAcquire</code> stops later reads from drifting <em>before</em> it. Neither stops a <code>setRelease</code> followed by a <code>getAcquire</code> on a <em>different</em> variable from passing each other (only <code>volatile</code> adds that heavy <code>StoreLoad</code> fence). In a ring buffer, you don't need both threads to race—you only need a <strong>one-way handoff</strong>:
+            <strong>Key insight:</strong> <code>setRelease</code> stops earlier writes from drifting <em>after</em> it. <code>getAcquire</code> stops later reads from drifting <em>before</em> it. In the two-zero outcome each read sees the initial value, so neither read observes the other thread’s release. In the ring, the consumer waits for the producer’s sequence before touching the price. Here the sequence starts at −1 and only the producer writes 0. A second handoff protects reuse.
           </p>
           <div class="handoff-flow">
             <div class="handoff-node"><strong>1. Producer</strong><code>slot.price = 108420</code></div>
-            <div class="handoff-node sync"><strong>2. Release Fence</strong><code>seq.setRelease(0)</code></div>
-            <div class="handoff-node sync"><strong>3. Acquire Fence</strong><code>seq.getAcquire() == 0</code></div>
+            <div class="handoff-node sync"><strong>2. Release write</strong><code>seq.setRelease(0)</code></div>
+            <div class="handoff-node sync"><strong>3. Acquire read</strong><code>seq.getAcquire() == 0</code></div>
             <div class="handoff-node"><strong>4. Consumer</strong>Reads <code>108420</code> safely</div>
           </div>
         </div>
@@ -1055,12 +1069,12 @@
                   <tr>
                     <td><strong>VarHandle <code>setRelease</code> / <code>getAcquire</code></strong></td>
                     <td class="num" style="color:var(--sky-text)">(0, 0) allowed</td>
-                    <td>No <code>StoreLoad</code> fence between writing <code>x</code> and reading <code>y</code>. Try the "Both writes drain first" schedule to see matching reads form a happens-before edge.</td>
+                    <td>No <code>StoreLoad</code> fence between writing <code>x</code> and reading <code>y</code>. Try the "Both writes become visible first" schedule to see matching reads form a happens-before edge.</td>
                   </tr>
                   <tr>
                     <td><strong><code>volatile</code> (Full Barrier)</strong></td>
                     <td class="num" style="color:var(--mint-text)">(0, 1) / (1, 0) / (1, 1)</td>
-                    <td>All volatile accesses form a single total <em>synchronization order</em>. Each thread's store drains before its later volatile load, making <code>(0, 0)</code> impossible.</td>
+                    <td>All volatile accesses form a single total <em>synchronization order</em>. The order respects each thread’s program order, making <code>(0, 0)</code> impossible.</td>
                   </tr>
                 </tbody>
               </table>
@@ -1076,7 +1090,7 @@
         <header class="section-head">
           <p class="eyebrow"><span class="step-pill">Part 2</span> Lock-Free Atomic Updates</p>
           <h2 id="atomics-title">Why <code>volatile counter++</code> Loses Updates — and How CAS Fixes It</h2>
-          <p class="intro"><code>volatile</code> guarantees visibility, not atomicity. <code>counter++</code> is actually three separate steps (<strong>Read → Add 1 → Write</strong>). Compare-And-Set (<strong>CAS</strong>) replaces locking with an optimistic retry loop backed by a single atomic CPU instruction.</p>
+          <p class="intro"><code>volatile</code> guarantees visibility, not atomicity. <code>counter++</code> is actually three separate steps (<strong>Read → Add 1 → Write</strong>). Compare-And-Set (<strong>CAS</strong>) combines a comparison and conditional write into one indivisible operation. A loop can retry if the comparison fails. The JVM chooses the machine instructions.</p>
         </header>
 
         <div class="lab">
@@ -1131,11 +1145,19 @@
         </div>
 
         <details>
+          <summary>Do lock-free updates always finish quickly?</summary>
+          <div class="details-body">
+            <p><strong>Lock-free</strong> describes progress of the system. While threads keep taking steps, some operation completes. One unlucky thread may keep losing its compare-and-set attempts. <strong>Wait-free</strong> is stronger. Each operation finishes within a bounded number of its own steps.</p>
+            <p>In the counter example, a failed strong CAS means the value changed since the read. A competitor made progress. That does little for an order whose thread lost ten attempts. Measure retries per update and the slow tail separately.</p>
+            <p>A bounded <code>tryPublish</code> below can finish by returning false. A caller spinning until it succeeds can still wait forever if the consumer stops. Decide how to handle a full queue before choosing a waiting policy.</p>
+          </div>
+        </details>
+        <details>
           <summary>Deep Dive: Contention, Multi-Producer Sequencers &amp; the ABA Problem</summary>
           <div class="details-body">
             <p><strong>No side effects inside a CAS loop:</strong> Because the loop body can run multiple times under contention, never log, send network packets, or mutate external state inside it. For a simple counter, just call <code>counter.incrementAndGet()</code> (<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html" target="_blank" rel="noopener noreferrer">AtomicInteger API</a>).</p>
             <p><strong>Single vs. Multi-Producer Ring Buffers:</strong> A <em>single</em> producer owns its sequence exclusively and never even needs CAS! A <em>multi-producer</em> Disruptor uses CAS to let multiple threads claim unique sequence numbers without a lock (<a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/MultiProducerSequencer.java" target="_blank" rel="noopener noreferrer">MultiProducerSequencer</a>).</p>
-            <p><strong>The ABA Problem:</strong> CAS only checks "is the value equal to A right now?" If another thread changed it <code>A → B → A</code> while you paused, CAS still succeeds. Monotonic sequence counters avoid ABA; pointer-based structures can pair a version stamp using <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicStampedReference.html" target="_blank" rel="noopener noreferrer">AtomicStampedReference</a>.</p>
+            <p><strong>The ABA Problem:</strong> CAS only checks "is the value equal to A right now?" If another thread changed it <code>A → B → A</code> while you paused, CAS still succeeds. Increasing sequence numbers distinguish slot generations until the counter wraps. Pointer-based structures can pair a version stamp using <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicStampedReference.html" target="_blank" rel="noopener noreferrer">AtomicStampedReference</a>.</p>
           </div>
         </details>
       </section>
@@ -1145,7 +1167,7 @@
         <header class="section-head">
           <p class="eyebrow"><span class="step-pill">Part 3</span> LMAX Disruptor Mechanics</p>
           <h2 id="ring-title">When can a producer reuse one of eight slots?</h2>
-          <p class="intro">Instead of allocating a new node per message like a linked queue, a Ring Buffer pre-allocates a fixed power-of-two array (<code>size = 8</code>) at startup. An ever-increasing <strong>sequence</strong> maps to an array index via a fast bitmask: <code>slot = sequence &amp; 7</code>.</p>
+          <p class="intro">This single-producer, single-consumer (SPSC) ring preallocates eight slots. One producer fills slots and one consumer reads them. We use a power of two so the low three bits select a slot. For example, 10 in binary is 1010. Keeping the last three bits gives 010, or slot 2. The bitwise AND operator keeps those bits in <code>slot = sequence &amp; 7</code>.</p>
         </header>
 
         <div class="lab">
@@ -1170,7 +1192,7 @@
                 <div class="ring-center">
                   <strong id="ring-count">0 / 8</strong>
                   <span class="center-sub">unread ticks</span>
-                  <span class="zero-gc">0 GC allocs · 0 locks</span>
+                  <span class="zero-gc">Preallocated slots · 0 locks</span>
                 </div>
                 <ol class="ring-slots" id="ring-slots" aria-label="Eight reusable ring buffer slots clockwise">
                   <li class="slot" style="--x:50%;--y:13%"><span class="slot-idx">Slot 0</span><strong class="slot-tick">Ready</strong><span class="slot-price">—</span><span class="slot-flags" aria-hidden="true"></span></li>
@@ -1239,7 +1261,7 @@
           </article>
           <article class="info-card">
             <h3>Rule 2: Why keep a Cached Sequence <code>K</code>?</h3>
-            <p>Reading the consumer's cursor <code>C</code> crosses CPU cores. The producer only pays for an <code>acquire</code> read of <code>C</code> when <code>next − 8 &gt; K</code>—meaning it is about to lap the consumer.</p>
+            <p>Reading <code>C</code> can transfer a cache line between cores after a consumer update. The producer only pays for an <code>acquire</code> read of <code>C</code> when <code>next − 8 &gt; K</code>—meaning it is about to lap the consumer.</p>
           </article>
         </div>
 
@@ -1274,13 +1296,13 @@ final class TickRing {
             if (wrapPoint &gt; cached) return false;    // Backpressure: ring is full
         }
         slots[(int) (next &amp; (SIZE - 1))].price = price; // 1. Mutate pre-allocated slot
-        PUBLISHED.setRelease(this, next);               // 2. Release fence publishes payload
+        PUBLISHED.setRelease(this, next);               // 2. Release write publishes payload
         return true;
     }
 
     boolean tryRead(Tick out) {
         long next = consumed + 1;
-        if (next &gt; (long) PUBLISHED.getAcquire(this)) return false; // 1. Acquire fence
+        if (next &gt; (long) PUBLISHED.getAcquire(this)) return false; // 1. Check publication
         out.price = slots[(int) (next &amp; (SIZE - 1))].price;         // 2. Safe payload copy
         CONSUMED.setRelease(this, next);                            // 3. Release slot for reuse
         return true;
@@ -1294,7 +1316,33 @@ final class TickRing {
         }
     }
 }</code></pre>
+            <p>The producer and consumer each own one cursor. A second producer could choose the same next slot before either publishes. A second consumer could release a slot while the first still reads it. The signed comparisons also assume the long sequences never overflow during the run.</p>
             <p>See the <a href="https://lmax-exchange.github.io/disruptor/user-guide/index.html" target="_blank" rel="noopener noreferrer">LMAX Disruptor User Guide</a> and <a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/SingleProducerSequencer.java" target="_blank" rel="noopener noreferrer">SingleProducerSequencer.java</a>.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Run the empty, full and wraparound checks</summary>
+          <div class="details-body">
+            <p>Save this as <code>RingTest.java</code> beside TickRing.java. Run <code>javac TickRing.java RingTest.java</code> then <code>java RingTest</code>. The output should be <code>Read 0 through 8 in order</code>.</p>
+            <pre tabindex="0"><code>class RingTest {
+    static void check(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+    public static void main(String[] args) {
+        TickRing ring = new TickRing();
+        TickRing.Tick out = new TickRing.Tick();
+        check(!ring.tryRead(out));
+        for (int i = 0; i &lt; 8; i++) check(ring.tryPublish(i));
+        check(!ring.tryPublish(8));
+        check(ring.tryRead(out) &amp;&amp; out.price == 0);
+        check(ring.tryPublish(8));
+        for (int i = 1; i &lt;= 8; i++)
+            check(ring.tryRead(out) &amp;&amp; out.price == i);
+        check(!ring.tryRead(out));
+        System.out.println("Read 0 through 8 in order");
+    }
+}</code></pre>
+            <p>This deterministic test checks queue logic on one thread. It could pass with the release operations missing. For concurrency testing use one producer and one consumer, send distinct increasing values through many wraps and check for gaps, repeats and stalls. A passing stress run still needs the ordering argument below.</p>
           </div>
         </details>
         <h3>Why the return handoff matters</h3>
@@ -1304,6 +1352,25 @@ final class TickRing {
           <summary>Can a consumer pass a slot reference to another thread and immediately report completion?</summary>
           <p>Reporting completion gives the producer permission to overwrite the slot. Finish downstream use before reporting completion, or transfer the needed fields into independently owned storage first.</p>
         </details>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 5 of 8 · View timeline</a>
+          <h3 id="case-title">Can command 42 reuse slot 2?</h3>
+          <p>Assume one command per sequence. The last publication is 41. The producer wants 42, and 42 &amp; 7 = 2. The previous occupant was 42 − 8 = 34. The consumer reports the last sequence it has completely finished. Move that cursor one step at a time.</p>
+          <div id="reuse-controls" hidden>
+            <label for="finished">Last finished sequence</label>
+            <input type="range" id="finished" min="33" max="41" value="33">
+            <button type="button" id="reuse-reset">Reset</button>
+          </div>
+          <p class="case-result" role="status" id="reuse-result">C = 33 · 41 − 33 = 8 unread. Wait. Slot 2 still belongs to sequence 34.</p>
+          <details>
+            <summary>What if the producer’s cached value is still 33?</summary>
+            <div class="details-body">
+              <p>The producer refreshes its cached lower bound with an acquire read. Seeing 34 or higher permits reuse. Seeing 33 can cause a conservative retry. Because the consumer moves forward only after finishing, an old value cannot grant permission early.</p>
+              <p>Once published at 20 µs, order 42 might sit untouched until 80 µs. Correct publication lets the consumer trust the data when it runs. It gives no deadline for the scheduler to run it.</p>
+            </div>
+          </details>
+          <a class="case-link" href="../wire-protocols/#order-42">Next case · Wire protocols →</a>
+        </article>
       </section>
 
       <!-- SECTION 4: REAL-WORLD TRADING PIPELINE & LATENCY -->
@@ -1369,7 +1436,7 @@ final class TickRing {
           <div class="lab-top">
             <div>
               <h3>Tail Latency Curves: <code>ArrayBlockingQueue</code> vs. <code>BusySpinWaitStrategy</code></h3>
-              <p>Illustrative 10,000-event model (log scale). Click any percentile below to inspect the gap.</p>
+              <p>The numbers below are invented to isolate the trade-off. The model adds a wait to 2 µs of work for each of 10,000 events. Compare p50 with p99.9 on shared cores. The vertical scale is logarithmic.</p>
             </div>
             <div class="controls" role="group" aria-label="CPU core placement">
               <button type="button" id="cpu-dedicated" aria-pressed="true">Dedicated Cores (Pinned)</button>
@@ -1409,16 +1476,16 @@ final class TickRing {
               </div>
             </div>
 
-            <p class="status" id="chart-status" role="status">On dedicated cores, p99.9 drops from 15.00 µs (blocking queue) to 3.10 µs (busy spin) because consumers never park or wake through the OS kernel.</p>
+            <p class="status" id="chart-status" role="status">On dedicated cores, p99.9 drops from 15.00 µs (blocking queue) to 3.10 µs (busy spin) in this model of extra wakeup costs.</p>
 
             <div class="cards-2">
               <article class="info-card">
-                <h3 style="color:var(--amber-text)">Why <code>ArrayBlockingQueue</code> Spikes at p99.9</h3>
-                <p>Both <code>put()</code> and <code>take()</code> compete for one <code>ReentrantLock</code>. When empty or full, the OS parks the thread. Waking it costs a kernel context switch plus cold L1/L2 CPU caches (<a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ArrayBlockingQueue.java" target="_blank" rel="noopener noreferrer">OpenJDK source</a>).</p>
+                <h3 style="color:var(--amber-text)">What can delay a blocking queue?</h3>
+                <p>Both <code>put()</code> and <code>take()</code> compete for one <code>ReentrantLock</code>. A consumer waiting on empty or producer waiting on full can park. The time until it runs again depends on scheduling and contention (<a href="https://github.com/openjdk/jdk/blob/jdk-25%2B36/src/java.base/share/classes/java/util/concurrent/ArrayBlockingQueue.java" target="_blank" rel="noopener noreferrer">OpenJDK source</a>).</p>
               </article>
               <article class="info-card">
-                <h3 style="color:var(--mint-text)">Why <code>BusySpinWaitStrategy</code> Stays Flat (and Its Catch)</h3>
-                <p>The consumer loops in user space calling <code>Thread.onSpinWait()</code>—zero syscalls, hot caches. <strong>The catch:</strong> it burns 100% of a CPU core. Switch to <strong>Shared Cores</strong> above to see OS preemption destroy its tail latency (<a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/BusySpinWaitStrategy.java" target="_blank" rel="noopener noreferrer">BusySpinWaitStrategy source</a>).</p>
+                <h3 style="color:var(--mint-text)">What does spinning cost?</h3>
+                <p>The consumer repeatedly checks progress and calls <code>Thread.onSpinWait()</code>. This can occupy a logical CPU even with no work. Try <strong>Shared Cores</strong> to see what happens if the waiting consumer competes with the producer (<a href="https://github.com/LMAX-Exchange/disruptor/blob/master/src/main/java/com/lmax/disruptor/BusySpinWaitStrategy.java" target="_blank" rel="noopener noreferrer">BusySpinWaitStrategy source</a>).</p>
               </article>
             </div>
           </div>
@@ -1478,7 +1545,7 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
             <h3>3. You have 4 CPU cores and 12 active threads. Should you use <code>BusySpinWaitStrategy</code>?</h3>
             <div class="quiz-opts">
               <button type="button" class="quiz-opt" data-correct="false">Yes — spinning is always fastest</button>
-              <button type="button" class="quiz-opt" data-correct="true">No — spinning starves other threads and spikes tail latency</button>
+              <button type="button" class="quiz-opt" data-correct="true">Usually no — spinning can delay the producer</button>
             </div>
             <p class="quiz-exp" id="quiz-exp-2">Pick an answer to check.</p>
           </article>
@@ -1493,6 +1560,12 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
         </ul>
       </footer>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../gc-zero-allocation/">← Heap allocation</a>
+      <a href="../#roadmap">Lesson 5 of 8</a>
+      <a href="../wire-protocols/">Wire protocols →</a>
+    </nav>
   </main>
 
   <script>
@@ -1616,19 +1689,19 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
         if (activeAction === 'store') {
           pending[activeThread] = true;
           done[action] = true;
-          msg = `<strong>${t.name}</strong> writes <code>${t.own} = 1</code> into its <em>private store buffer</em>. Shared RAM still holds <code>${t.own} = 0</code>.`;
+          msg = `<strong>${t.name}</strong> writes <code>${t.own} = 1</code> into its <em>private store buffer</em>. The shared view still holds <code>${t.own} = 0</code>.`;
         } else if (activeAction === 'drain') {
           pending[activeThread] = false;
           shared[t.own] = 1;
-          msg = `<strong>Store buffer drains:</strong> ${t.name}'s <code>${t.own} = 1</code> reaches Shared Cache / RAM and is now visible to ${t.peer}.`;
+          msg = `<strong>Store buffer drains:</strong> ${t.name}'s <code>${t.own} = 1</code> reaches the shared view and is now visible to ${t.peer}.`;
           if (memMode === 'volatile') {
-            msg += ` The <code>volatile</code> StoreLoad fence forced this flush before ${t.name}'s load could run.`;
+            msg += ` This model enforces volatile order by draining the write before ${t.name}'s load could run.`;
           }
         } else {
           const val = shared[t.other];
           regs[activeThread] = val;
           done[action] = true;
-          msg = `<strong>${t.name}</strong> reads <code>${t.other} = ${val}</code> from Shared Cache into <code>${t.reg}</code>.`;
+          msg = `<strong>${t.name}</strong> reads <code>${t.other} = ${val}</code> from the shared view into <code>${t.reg}</code>.`;
           if (memMode !== 'plain' && val === 1) {
             edges.push(`${t.peer} writes ${t.other}=1 → ${t.name} reads ${t.other}=1`);
             msg += ' That establishes a cross-thread <strong>happens-before</strong> edge!';
@@ -1925,7 +1998,7 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
       const trace = [`Compute target: <code>${next} &amp; 7 = Slot ${idx}</code>, wrap point = <code>${wrap}</code>.`];
 
       if (wrap > ring.cached) {
-        trace.push(`Cache miss: <code>${wrap} &gt; K (${fmtSeq(ring.cached)})</code> → call <code>CONSUMED.getAcquire()</code> = <strong>${fmtSeq(ring.consumer)}</strong>.`);
+        trace.push(`Refresh cached progress. <code>${wrap} &gt; K (${fmtSeq(ring.cached)})</code> → call <code>CONSUMED.getAcquire()</code> = <strong>${fmtSeq(ring.consumer)}</strong>.`);
         ring.cached = ring.consumer;
         if (wrap > ring.cached) {
           trace.push(`Still blocked: consumer has not released unread tick <strong>#${wrap}</strong> in Slot ${idx}.`);
@@ -1962,7 +2035,7 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
       trace.push(`Called <code>PUBLISHED.setRelease(this, ${next})</code> — payload is now safely visible.`);
       const msg = replaced < 0
         ? `<strong>Published tick #${next}</strong> into pre-allocated Slot ${slot.index}.`
-        : `<strong>Reused Slot ${slot.index}</strong> for tick #${next} (same Java object that held #${replaced} — zero GC!).`;
+        : `<strong>Reused Slot ${slot.index}</strong> for tick #${next} (same Java object that held #${replaced}).`;
       return { message: msg, tone: 'success', trace, active: slot.index };
     }
 
@@ -2015,7 +2088,7 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
       { published: 7, checked: 7, matched: -1, stage: 'receiver', tone: 'warning', blockedSlot: 0, orders: [0,1,2,3,4,5,6,7], msg: '<strong>Backpressure!</strong> Receiver tries to put Order 8 into Slot 0, but <strong>Match (−1)</strong> still needs Order 0. Risk finishing is not enough!' },
       { published: 7, checked: 7, matched: 0, stage: 'match', tone: 'success', blockedSlot: -1, orders: [0,1,2,3,4,5,6,7], msg: '<strong>Match</strong> finishes Order 0 and advances to <code>0</code>. Slot 0 is finally free for the Receiver.' },
       { published: 8, checked: 7, matched: 0, stage: 'receiver', tone: 'success', blockedSlot: -1, orders: [8,1,2,3,4,5,6,7], msg: '<strong>Receiver</strong> reuses Slot 0 for Order 8! Notice Match can process 1–7 in parallel while Risk checks Order 8.' },
-      { published: 8, checked: 8, matched: 8, stage: 'match', tone: 'success', blockedSlot: -1, orders: [8,1,2,3,4,5,6,7], msg: '<strong>All caught up:</strong> Risk checks Order 8, Match finishes 1–8. Every slot is reusable with zero copies and zero locks.' },
+      { published: 8, checked: 8, matched: 8, stage: 'match', tone: 'success', blockedSlot: -1, orders: [8,1,2,3,4,5,6,7], msg: '<strong>All caught up:</strong> Risk checks Order 8, Match finishes 1–8. Every slot is available for reuse.' },
     ];
     let pipeStep = 0;
 
@@ -2169,8 +2242,8 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
       }
 
       const msg = cpuMode === 'dedicated'
-        ? `<strong>Dedicated cores (${lbl}):</strong> BusySpin (${sv.toFixed(2)} µs) avoids lock contention and kernel wake-ups that push ArrayBlockingQueue to ${qv.toFixed(2)} µs.`
-        : `<strong>Shared cores warning (${lbl}):</strong> Spinning threads fight the OS scheduler for CPU time, pushing BusySpin to ${sv.toFixed(2)} µs vs ${qv.toFixed(2)} µs for a parking queue!`;
+        ? `<strong>Dedicated cores (${lbl}):</strong> Here we assign less waiting to a spinning consumer (${sv.toFixed(2)} µs total) than to the blocking queue (${qv.toFixed(2)} µs). Measure CPU use alongside the latency difference.`
+        : `<strong>Shared cores warning (${lbl}):</strong> Modeled busy spin takes ${sv.toFixed(2)} µs and the blocking queue takes ${qv.toFixed(2)} µs. Compare median and tail to see when preemption outweighs the wakeup savings.`;
       setStatus('chart-status', msg, cpuMode === 'dedicated' ? 'success' : 'warning');
 
       // Update table
@@ -2201,7 +2274,7 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
     const quizExplanations = [
       '<strong>Correct!</strong> Sequence 21 wraps onto slot 5 (<code>21 &amp; 7 = 5</code>), whose wrap point is <code>21 − 8 = 13</code>. Match is only at 12, so Receiver must wait for Match to finish 13.',
       '<strong>Correct!</strong> Publishing hands ownership of Slot 4 to the consumer. The producer cannot touch Slot 4 again until the consumer advances past it via its own release write.',
-      '<strong>Correct!</strong> <code>BusySpinWaitStrategy</code> assumes dedicated physical cores. On oversubscribed CPUs, spinning starves other threads and causes huge OS preemption spikes.',
+      '<strong>Correct!</strong> <code>BusySpinWaitStrategy</code> assumes dedicated physical cores. On oversubscribed CPUs, spinning can starve other threads and increase scheduling delay.',
     ];
     document.querySelectorAll('.quiz-card').forEach((card) => {
       const qIdx = Number(card.dataset.quiz);
@@ -2225,6 +2298,24 @@ RingBuffer&lt;Order&gt; ring = disruptor.start();</code></pre>
     resetRing();
     renderPipeline();
     renderChart();
+  </script>
+  <script>
+    (() => {
+      const cursor = document.querySelector("#finished");
+      function testReuse() {
+        const c = cursor.valueAsNumber;
+        const decision = c < 34 ? "Wait. Slot 2 still belongs to sequence 34." :
+          "Reuse slot 2. Sequence 34 is finished. Publishing 42 leaves " + (42 - c) + " unread.";
+        document.querySelector("#reuse-result").textContent = `C = ${c} · 41 − ${c} = ${41 - c} unread. ${decision}`;
+      }
+      cursor.addEventListener("input", testReuse);
+      document.querySelector("#reuse-reset").addEventListener("click", () => {
+        cursor.value = 33;
+        testReuse();
+      });
+      document.querySelector("#reuse-controls").hidden = false;
+      testReuse();
+    })();
   </script>
 </body>
 </html>

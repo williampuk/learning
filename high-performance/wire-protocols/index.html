@@ -1314,6 +1314,27 @@
       *, *::before, *::after { transition: none !important; animation: none !important; }
       html { scroll-behavior: auto; }
     }
+    #order-42 { --case-color: var(--mint); margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+    @media (max-width: 60rem) {
+      .topbar { position: static; }
+      .lesson, #order-42 { scroll-margin-top: .75rem; }
+    }
+    #wire-lab { scroll-margin-top: 5rem; }
+    #frame-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    #received { flex: 1 1 10rem; min-width: 0; height: 2.75rem; accent-color: var(--mint); }
+    .frame-track { margin-block: .7rem; height: 1.25rem; background: var(--border); position: relative; }
+    .frame-track::after { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 2px solid var(--ink); }
+    #frame-fill { display: block; height: 100%; width: 48.33%; background: var(--mint); }
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body>
@@ -1350,6 +1371,7 @@
           <p class="eyebrow">Trading Connectivity Lab · Java Web → Low-Latency</p>
           <h1>From JSON &amp; Sockets to <span class="accent">SBE, Aeron &amp; Chronicle Queue</span></h1>
           <p class="lead">How does <strong>BUY 500 AAPL @ $185.25</strong> become bytes that another process can read? Encode this example order three ways, follow it through a shared-memory transport, then recover the trading state from a journal after a simulated crash.</p>
+          <p>Start with Java fields and arrays. Review <a href="../../fix/">FIX order messages</a> or <a href="../gc-zero-allocation/#flyweight">buffer offsets</a> as needed. <a href="#order-42">Try order 42</a>.</p>
           <div class="hero-pipeline" aria-label="Typical inbound trading pipeline">
             <span class="pipe-step fix">FIX 4.4 Client</span>
             <span class="pipe-arrow" aria-hidden="true">→</span>
@@ -1391,23 +1413,24 @@
       <section class="lesson" id="wire" aria-labelledby="wire-title">
         <p class="section-kicker"><span class="dot" aria-hidden="true"></span> Part 1 · Wire Encoding</p>
         <h2 id="wire-title">One Order, Three Wire Formats</h2>
-        <p class="intro">In a typical Spring Boot API, Jackson turns JSON text into Java objects and allocates dozens of short-lived <code>String</code> and <code>BigDecimal</code> objects per request. In low-latency trading, every byte scanned and every object allocated adds GC pressure and tail latency.</p>
+        <p class="intro">A gateway needs to answer three questions. How are the fields written as bytes? How do those bytes reach the next process? Which facts can we recover after a crash? Here we compare encodings first. The business fields are similar, but the <strong>Financial Information eXchange (FIX)</strong> message also carries session metadata and a client order ID. The small binary example omits both.</p>
+        <p>Use the same order in all three columns. Compare the byte counts, then change just the quantity. The allocation notes describe possible Java implementations. The browser measures encoded length only. For measured allocations see the <a href="../jvm-profiling/#order-replay">Jackson replay</a>.</p>
 
         <div class="analogy-grid" aria-label="Mental model comparison">
           <article class="analogy-card json">
             <p class="analogy-tag">Web Default · Text</p>
-            <h3>JSON: Sticky-Note Shipping Box</h3>
+            <h3>JSON names the fields</h3>
             <p>Every field repeats its full English name (<code>"symbol"</code>, <code>"price"</code>). Human-friendly, but the parser must scan every character, match keys, and convert text digits into numbers.</p>
           </article>
           <article class="analogy-card fix">
             <p class="analogy-tag">Street Standard · Tag-Value</p>
-            <h3>FIX 4.4: Numbered Telegram</h3>
+            <h3>FIX 4.4 uses numbered tags</h3>
             <p>Replaces long field names with numeric tags (<code>55=AAPL</code>) separated by invisible <code>SOH</code> (<code>0x01</code>) bytes, plus session sequencing and a checksum. Still ASCII text parsing.</p>
           </article>
           <article class="analogy-card sbe">
             <p class="analogy-tag">Ultra-Low Latency · Binary</p>
-            <h3>SBE: Molded Foam Tray</h3>
-            <p>Both sides agree on a schema beforehand. Every field sits at a fixed byte offset in raw little-endian binary. A reusable <strong>flyweight</strong> reads numbers straight off the buffer — zero parsing, zero heap objects.</p>
+            <h3>SBE uses a shared layout</h3>
+            <p>Both sides agree on a schema beforehand. In this Simple Binary Encoding (SBE) schema, numeric fields start at known offsets, least significant byte first. A reusable view can read them without constructing an order object. Other SBE schemas can include variable-length data.</p>
           </article>
         </div>
 
@@ -1436,6 +1459,7 @@
               <button type="button" class="chip" data-preset="default">Default (AAPL · 500)</button>
               <button type="button" class="chip" data-preset="short">1-Letter Symbol (F)</button>
               <button type="button" class="chip" data-preset="huge">Huge Qty (1000000)</button>
+              <button type="button" class="chip" data-preset="course">Order 42 · Buy 6 at $1.01</button>
               <button type="button" class="chip" data-preset="highprice">High Price ($9999.99)</button>
             </div>
             <p class="error-msg" id="order-error" role="status"></p>
@@ -1447,17 +1471,17 @@
               <div class="compare-item json">
                 <div class="compare-head"><strong>JSON (UTF-8)</strong><span class="compare-bytes" id="cmp-json-bytes">79 B</span></div>
                 <div class="bar-track"><div class="bar-fill" id="cmp-json-bar" style="width:54%"></div></div>
-                <div class="compare-meta"><span>Parse: Scan keys + digits</span><span>Alloc: High (DTO + Strings)</span></div>
+                <div class="compare-meta"><span>Parse: Scan keys + digits</span><span>Example · DTO and strings</span></div>
               </div>
               <div class="compare-item fix">
                 <div class="compare-head"><strong>FIX 4.4 (incl. session)</strong><span class="compare-bytes" id="cmp-fix-bytes">145 B</span></div>
                 <div class="bar-track"><div class="bar-fill" id="cmp-fix-bar" style="width:100%"></div></div>
-                <div class="compare-meta"><span>Parse: Scan SOH + ASCII</span><span>Alloc: Medium (or pooled)</span></div>
+                <div class="compare-meta"><span>Parse: Scan SOH + ASCII</span><span>Example · pooled fields</span></div>
               </div>
               <div class="compare-item sbe">
                 <div class="compare-head"><strong>SBE Binary (Fixed)</strong><span class="compare-bytes" id="cmp-sbe-bytes">30 B</span></div>
                 <div class="bar-track"><div class="bar-fill" id="cmp-sbe-bar" style="width:21%"></div></div>
-                <div class="compare-meta"><span>Parse: Direct offset read</span><span>Alloc: 0 bytes (flyweight)</span></div>
+                <div class="compare-meta"><span>Parse: Direct offset read</span><span>Example · reused view</span></div>
               </div>
             </div>
 
@@ -1536,7 +1560,7 @@
           <details>
             <summary>Java Code Bridge: Spring Boot Jackson DTO vs SBE Zero-Copy Flyweight</summary>
             <div class="details-body">
-              <p>In a standard web service, deserializing JSON allocates a new DTO, internal <code>String</code> arrays, and a <code>BigDecimal</code> on every request. An SBE flyweight is a tiny reusable wrapper object whose <code>wrap(buffer, offset)</code> method just moves an integer pointer — reading primitives directly from off-heap or direct byte buffers with <strong>zero allocations</strong>.</p>
+              <p>Binding JSON into this data transfer object (DTO) can allocate strings and a decimal price. An SBE flyweight is a tiny reusable wrapper object whose <code>wrap(buffer, offset)</code> method just moves an integer pointer — reading primitives directly from off-heap or direct byte buffers with <strong>zero allocations</strong>.</p>
               <div class="code-pair">
                 <div class="code-box">
                   <div class="code-box-head"><span>Standard Java Web (Jackson)</span><span style="color:var(--blue)">Allocates per message</span></div>
@@ -1548,7 +1572,8 @@
                 <div class="code-box">
                   <div class="code-box-head"><span>Trading Engine (SBE Flyweight)</span><span style="color:var(--mint)">0 heap allocations</span></div>
                   <pre><code><span class="cm">// Reusable decoder allocated ONCE at startup</span>
-decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version);
+<span class="cm">// offset points to the message header. Field comments are message-relative.</span>
+decoder.<span class="fn">wrap</span>(directBuffer, offset + 8, blockLength, version);
 <span class="kw">long</span> mantissa = decoder.<span class="fn">price</span>().<span class="fn">mantissa</span>(); <span class="cm">// offset +17</span>
 <span class="kw">byte</span> exponent = decoder.<span class="fn">price</span>().<span class="fn">exponent</span>(); <span class="cm">// offset +25</span>
 <span class="kw">long</span> qty      = decoder.<span class="fn">qty</span>();              <span class="cm">// offset +26</span></code></pre>
@@ -1560,23 +1585,45 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
           <details>
             <summary>Why doesn't SBE size change when you shorten AAPL to F? (And FIX framing math)</summary>
             <div class="details-body">
-              <p><strong>Fixed-width slots:</strong> SBE reserves 8 bytes (offsets <code>8–15</code>) for the symbol and fills unused trailing slots with <code>0x00</code>. Because the slot never shrinks or grows, the decoder always knows that <code>Side</code> is at offset <code>16</code> and <code>Price Mantissa</code> is at offset <code>17</code> — no delimiter scanning required.</p>
+              <p><strong>Fixed-width slots:</strong> This SBE schema reserves 8 bytes (offsets <code>8–15</code>) for the symbol and fills unused trailing slots with <code>0x00</code>. Because the slot never shrinks or grows, the decoder always knows that <code>Side</code> is at offset <code>16</code> and <code>Price Mantissa</code> is at offset <code>17</code> — no delimiter scanning required.</p>
               <p><strong>FIX framing &amp; session overhead:</strong> FIX includes session headers (<code>49=DESK</code>, <code>56=VENUE</code>, sequence number <code>34=1</code>, UTC timestamps <code>52</code> and <code>60</code>) plus framing: Tag <code>9</code> (<code>BodyLength</code>) counts bytes from the start of <code>35=D</code> through the SOH before tag <code>10</code>; Tag <code>10</code> (<code>CheckSum</code>) is the sum of all preceding bytes modulo 256, zero-padded to 3 digits.</p>
               <p><strong>Schema evolution (v1 ↔ v2):</strong> Notice what happens when you switch SBE Writer to <code>v2</code> and Reader to <code>v1</code>. The writer appends a 2-byte <code>uint16</code> Route ID at offsets <code>30–31</code> and sets header <code>blockLength = 24</code>. The v1 reader reads offsets <code>0–29</code> normally and skips the extra 2 bytes using <code>blockLength</code>.</p>
             </div>
           </details>
         </div>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 6 of 8 · View timeline</a>
+          <h3 id="case-title">Can the decoder read six lots yet?</h3>
+          <p>Choose the Order 42 preset in the <a href="#wire-lab">byte inspector</a>. One lot is one share and one tick is one cent. Price 101 is stored as <code>65 00 00 00 00 00 00 00</code> in hex, scaled by 10<sup>−2</sup>. Quantity six is <code>06 00 00 00</code>. Command number 42 belongs to the engine’s sequence and is outside this message.</p>
+          <p>Now take two consecutive copies of that v1 message on a byte stream. Each has an 8-byte header and a 22-byte fixed block. Slide the boundary of the first read. At 29 bytes, the first three quantity bytes already look like six. Should we dispatch?</p>
+          <div id="frame-controls" hidden>
+            <label for="received">Bytes received <output for="received" id="byte-total">29</output></label>
+            <input id="received" type="range" min="0" max="60" value="29">
+            <button type="button" id="frame-reset">Reset</button>
+          </div>
+          <div class="frame-track" aria-hidden="true"><i id="frame-fill"></i></div>
+          <p class="case-result" id="framing" role="status">0 complete · Keep 29 bytes. Wait for 1 more byte before reading quantity.</p>
+          <details>
+            <summary>Check 29, 30 and 37 bytes</summary>
+            <div class="details-body">
+              <p>At 29 the missing high byte could change the quantity. At 30 we can decode the first message. At 37 we still have only one complete message, with seven bytes of the next header. Keep those bytes for the next read. A larger backing array can contain stale bytes beyond the read limit.</p>
+              <p>Here the fixed block is the whole body. In general <code>blockLength</code> excludes repeating groups and variable fields. Use the transport’s message boundary or an outer length prefix, check bounds and supported schema and template IDs, then use the incoming version and block length to decode. Reject malformed lengths before advancing. See the <a href="../linux-os-tuning/#packets">partial TCP read loop</a>.</p>
+            </div>
+          </details>
+          <a class="case-link" href="../linux-os-tuning/#order-42">Next case · Linux scheduling →</a>
+        </article>
       </section>
 
       <!-- SECTION 2: ZERO-COPY IPC VS KERNEL SOCKET -->
       <section class="lesson" id="transport" aria-labelledby="transport-title">
         <p class="section-kicker"><span class="dot" aria-hidden="true"></span> Part 2 · Transport &amp; Memory</p>
         <h2 id="transport-title">Zero-Copy IPC vs Kernel Socket</h2>
-        <p class="intro">Even if your payload is a compact 30-byte SBE message, sending it over a standard HTTP/TCP socket forces the CPU to cross the <strong>User Space ↔ OS Kernel</strong> boundary multiple times, copying bytes and triggering context switches. Memory-mapped IPC (<code>mmap</code>) lets two processes share the exact same physical RAM pages.</p>
+        <p class="intro">Inter-process communication (IPC) moves data between processes. This model counts payload copies across the user/kernel boundary. Ordinary buffered TCP uses one on send and one on receive in each direction. A system call enters the kernel. A context switch happens only when the CPU changes tasks. Neither count alone measures latency.</p>
+        <p>The right lane follows one message. Select <strong>Request Only</strong> for a one-way comparison. The animation omits network headers, application copies, cache traffic and scheduling. It uses a fixed 30-byte order independently of the inspector.</p>
 
         <div class="callout blue">
           <div>
-            <strong>Toy Analogy — Two Post Offices vs One Shared Whiteboard:</strong> A standard TCP socket is like writing an order on paper, handing it to your local post office (client kernel), mailing it to the other post office (server kernel), and having the recipient copy it onto their own notepad. <strong>Aeron IPC</strong> and <strong>Chronicle Queue</strong> bolt a shared whiteboard (<code>mmap</code> ring buffer) between both rooms: the writer writes once in place, flips a sequence number, and the reader reads the exact same bytes immediately.
+            <strong>Shared memory.</strong> Mapping a file with <code>mmap</code> lets two processes access the same underlying pages. In Aeron IPC a publisher writes into a rotating log buffer and commits the frame for the subscriber. Chronicle Queue appends documents to rolling files. Readers can return to retained documents later. Both designs need a rule for when a reader may trust the bytes.
           </div>
         </div>
 
@@ -1684,38 +1731,47 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
           <details>
             <summary>Java Code Bridge: Aeron tryClaim() &amp; Chronicle Queue writingDocument()</summary>
             <div class="details-body">
-              <p>Both Aeron IPC and Chronicle Queue avoid intermediate byte arrays by handing your SBE encoder a direct pointer into the shared mapped memory region.</p>
+              <p>These sketches show publication boundaries. The encoder and error handlers depend on your application. A successful Aeron claim reserves payload space. A commit publishes it to the transport. Neither action confirms that the matching engine processed the order.</p>
               <div class="code-pair">
                 <div class="code-box">
-                  <div class="code-box-head"><span>Aeron IPC (Zero-Copy Publish)</span><span style="color:var(--mint)">Shared Ring Buffer</span></div>
-                  <pre><code><span class="kw">if</span> (publication.<span class="fn">tryClaim</span>(msgLength, claim) &gt; <span class="num">0</span>) {
-  <span class="kw">try</span> {
-    <span class="cm">// Encode SBE directly into shared mmap term</span>
-    encoder.<span class="fn">wrap</span>(claim.<span class="fn">buffer</span>(), claim.<span class="fn">offset</span>());
-    encoder.<span class="fn">symbol</span>(<span class="num">"AAPL"</span>).<span class="fn">qty</span>(<span class="num">500</span>);
-    claim.<span class="fn">commit</span>(); <span class="cm">// Flip frame length → visible!</span>
-  } <span class="kw">catch</span> (<span class="ty">Exception</span> e) { claim.<span class="fn">abort</span>(); }
+                  <div class="code-box-head">Aeron · claim exactly one complete message</div>
+                  <pre tabindex="0"><code>// Java sketch, 8-byte header + 22-byte body
+long result = publication.tryClaim(30, claim);
+if (result &gt; 0) {
+    try {
+        encodeV1HeaderAndBody(claim.buffer(), claim.offset());
+    } catch (RuntimeException | Error failure) {
+        claim.abort();
+        throw failure;
+    }
+    claim.commit();
+} else {
+    handleOfferFailure(result);
 }</code></pre>
                 </div>
                 <div class="code-box">
-                  <div class="code-box-head"><span>Chronicle Queue (mmap Append)</span><span style="color:var(--blue)">Rolling .cq4 File</span></div>
-                  <pre><code><span class="kw">try</span> (<span class="ty">DocumentContext</span> dc = appender.<span class="fn">writingDocument</span>()) {
-  <span class="ty">Bytes</span>&lt;?&gt; bytes = dc.<span class="fn">wire</span>().<span class="fn">bytes</span>();
-  <span class="cm">// Write directly into page-cached mapped file</span>
-  encoder.<span class="fn">wrap</span>(directBuf, bytes.<span class="fn">writePosition</span>());
-  bytes.<span class="fn">writeSkip</span>(msgLength);
-} <span class="cm">// Closing context atomically commits record</span></code></pre>
+                  <div class="code-box-head">Chronicle Queue · append one document</div>
+                  <pre tabindex="0"><code>// Pseudocode for a file-backed input log
+validate command and reserve its sequence
+open a writingDocument context
+try
+    write sequence and complete order to its wire
+on encoding failure
+    mark the document for rollback and propagate
+close the context
+apply only after a successful commit</code></pre>
                 </div>
               </div>
-            </div>
+              <p>Keep claims short. If <code>BACK_PRESSURED</code> is returned, there is no claim to commit. Retain the pending order and retry within a bound or reject it explicitly. A closed publication needs recovery. The <a href="https://aeron.io/docs/aeron/publications-subscriptions/">Aeron publication guide</a> lists return codes and the maximum unfragmented payload for a claim.</p>
+              <p>Retry exercise. Command 42 is pending when 43 arrives. If this stream requires order, hold 43 behind 42 or record a rejection for 42 before advancing. Silently moving on breaks the replay sequence.</p>
           </details>
 
           <details>
             <summary>When do you use Aeron IPC vs Aeron UDP vs Chronicle Queue?</summary>
             <div class="details-body">
               <ul>
-                <li><strong>Aeron IPC:</strong> Two JVMs on the <em>same machine</em> (e.g., FIX Gateway → Matching Engine). Uses a rotating ring buffer in <code>/dev/shm</code>. Fastest possible handoff; older terms are overwritten once consumed.</li>
-                <li><strong>Aeron UDP:</strong> Two JVMs on <em>different machines</em>. A separate <strong>Media Driver</strong> handles UDP sockets, flow-control status messages, and gap recovery via <strong>NAK</strong> (negative acknowledgment) retransmission. Your app still talks to the Media Driver via zero-copy mmap.</li>
+                <li><strong>Aeron IPC:</strong> Two JVMs on the <em>same machine</em> (e.g., FIX Gateway → Matching Engine). Uses a rotating log buffer, often in <code>/dev/shm</code> on Linux. Old terms are reused as the stream advances. Use a separate journal for later replay.</li>
+                <li><strong>Aeron UDP:</strong> Two JVMs on <em>different machines</em>. A <strong>Media Driver</strong> (embedded or separate) handles UDP sockets, flow-control status messages, and gap recovery via <strong>NAK</strong> (negative acknowledgment) retransmission. Your app still talks to the Media Driver via zero-copy mmap.</li>
                 <li><strong>Chronicle Queue:</strong> When you need <em>both</em> low-latency IPC and an ordered, file-backed journal that survives process restarts for deterministic replay and compliance auditing.</li>
               </ul>
             </div>
@@ -1727,7 +1783,7 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
       <section class="lesson" id="replay" aria-labelledby="replay-title">
         <p class="section-kicker"><span class="dot" aria-hidden="true"></span> Part 3 · Persistence &amp; Recovery</p>
         <h2 id="replay-title">Deterministic Crash Replay with Chronicle Queue</h2>
-        <p class="intro">Instead of updating a slow SQL database on every order tick, low-latency engines append every inbound event to a <strong>Chronicle Queue</strong> journal first, then feed it into a pure, deterministic in-memory state machine. If the JVM crashes, a fresh process replays the journal from sequence 1 and lands in the exact same state.</p>
+        <p class="intro">This desk follows a fixed 500-share order. For each event, first append a record, then apply the update to the in-memory balance. On a process crash, replay the committed records in order. A record may have committed just before the crash, so recovered state can be one step ahead of the old in-memory state.</p>
 
         <div class="callout amber">
           <div>
@@ -1872,6 +1928,14 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
             </div>
           </details>
         </div>
+        <details>
+          <summary>Replay by hand · What if the snapshot forgot a fill ID?</summary>
+          <div class="details-body">
+            <p>Use a smaller independent example. Buy six, then receive execution X for four. Save a snapshot after that fill. It has four filled, two open and X in the set of processed IDs. Now replay a duplicate X for four, followed by execution Y for two.</p>
+            <p>Skipping X and applying Y produces six filled and zero open. Restoring only the totals would let the duplicate drive filled quantity to eight before Y even arrives. Check that filled + canceled + open equals the accepted quantity and that all three counts stay nonnegative. Reject inconsistent events and investigate gaps in the input sequence.</p>
+            <p>The snapshot must preserve the last applied position, balances and deduplication state for the retry window. Use the venue’s identity rules. A correction or bust is a separate business event that can legitimately change a previous fill.</p>
+          </div>
+        </details>
         <h3>A recovered balance and a sent reply are different facts</h3>
         <p>Imagine that applying one committed fill updates the position and sends a confirmation. The process dies immediately after sending. On restart the journal tells you which fill to apply, but the same journal contents are possible if the process died just before sending. Reading the fill again recovers the position in either case.</p>
         <p>The lab mutes outgoing messages during replay. In a service that must also recover delivery, give each intended confirmation a stable ID, persist the intent with the state transition, and retry outstanding delivery. A receiver that records processed IDs together with its own update can safely recognize a retry.</p>
@@ -1932,6 +1996,12 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
         </ul>
       </footer>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../java-memory-model/">← Ring buffers</a>
+      <a href="../#roadmap">Lesson 6 of 8</a>
+      <a href="../linux-os-tuning/">Linux scheduling →</a>
+    </nav>
   </main>
 
   <script>
@@ -2329,9 +2399,10 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
 
     const presets = {
       default:   { symbol: 'AAPL', side: 'BUY',  price: '185.25',  qty: '500' },
-      short:     { symbol: 'F',    side: 'BUY',  price: '12.50',   qty: '100' },
-      huge:      { symbol: 'NVDA', side: 'SELL', price: '138.40',  qty: '1000000' },
-      highprice: { symbol: 'BRK.A',side: 'BUY',  price: '9999.99', qty: '10' }
+      short:     { symbol: 'F',    side: 'BUY',  price: '185.25',  qty: '500' },
+      course:    { symbol: 'AAPL', side: 'BUY',  price: '1.01',    qty: '6' },
+      huge:      { symbol: 'AAPL', side: 'BUY', price: '185.25',  qty: '1000000' },
+      highprice: { symbol: 'AAPL',side: 'BUY',  price: '9999.99', qty: '500' }
     };
     document.querySelectorAll('[data-preset]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2367,17 +2438,17 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
       ipc: {
         label: 'Aeron IPC (Shared Ring Buffer)',
         socketCopies: [0, 0, 0, 0],
-        note: 'Both JVMs mmap the exact same physical RAM pages in /dev/shm. Zero syscalls and zero socket copies on the hot path.',
+        note: 'The JVMs map common log pages, often in /dev/shm on Linux. No socket copy is needed for the payload.',
         coords: [[80, 51], [230, 146], [230, 146], [230, 146], [380, 51]],
         steps: [
           ['Publisher claims a slot', 'tryClaim(30, claim) reserves 30 bytes at the ring buffer tail — no allocation, no syscall.'],
           ['SBE encodes directly in place', 'Flyweight writes the 30 order bytes straight into the shared mapped RAM buffer.'],
           ['Atomic commit', 'claim.commit() writes the frame length header with release semantics, making it visible.'],
-          ['Subscriber reads same bytes', 'Subscriber polls the ring buffer and wraps its flyweight around the exact same RAM address.']
+          ['Subscriber reads same bytes', 'Subscriber polls the ring buffer and wraps its flyweight around the same bytes. The virtual addresses can differ.']
         ],
         svg: `
           <rect x="6" y="6" width="448" height="178" rx="8" fill="#0d1920" stroke="#243646"/>
-          <text x="16" y="22" fill="#34d399" font-family="ui-monospace,monospace" font-size="10" font-weight="700">USER SPACE ONLY · ZERO KERNEL CROSSINGS</text>
+          <text x="16" y="22" fill="#34d399" font-family="ui-monospace,monospace" font-size="10" font-weight="700">SHARED LOG · ZERO SOCKET COPIES</text>
           <g id="r-node-0">
             <rect x="20" y="32" width="120" height="38" rx="6" fill="#152330" stroke="#365066" stroke-width="1.5"/>
             <text x="80" y="55" text-anchor="middle" fill="#eef4f8" font-family="system-ui,sans-serif" font-size="12" font-weight="650">Publisher JVM</text>
@@ -2401,7 +2472,7 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
       queue: {
         label: 'Chronicle Queue (mmap File)',
         socketCopies: [0, 0, 0, 0],
-        note: 'Appender and Tailer map the same rolling .cq4 file via OS page cache. Zero socket copies, plus full crash-replay durability.',
+        note: 'Appender and Tailer map the same rolling .cq4 file via OS page cache. Zero socket copies. Power-loss recovery depends on the flush or replication policy.',
         coords: [[80, 51], [230, 146], [230, 146], [230, 146], [380, 51]],
         steps: [
           ['Appender opens DocumentContext', 'writingDocument() reserves space at the end of the active memory-mapped .cq4 file.'],
@@ -2833,6 +2904,29 @@ decoder.<span class="fn">wrap</span>(directBuffer, offset, blockLength, version)
       }, { rootMargin: '-25% 0px -65% 0px' });
       sections.forEach(s => observer.observe(s));
     }
+  </script>
+  <script>
+    (() => {
+      const received = document.querySelector("#received");
+      function splitFrames() {
+        const bytes = received.valueAsNumber;
+        const complete = Math.floor(bytes / 30);
+        const pending = bytes % 30;
+        document.querySelector("#byte-total").textContent = bytes;
+        document.querySelector("#frame-fill").style.width = bytes / 60 * 100 + "%";
+        const need = pending < 8 ? 8 - pending : 30 - pending;
+        const explanation = pending === 0 ? "No partial message." :
+          `Keep ${pending} byte${pending === 1 ? "" : "s"}. Need ${need} more to finish the ${pending < 8 ? "header" : "body"}.`;
+        document.querySelector("#framing").textContent = `${complete} complete · ${explanation}`;
+      }
+      received.addEventListener("input", splitFrames);
+      document.querySelector("#frame-reset").addEventListener("click", () => {
+        received.value = 29;
+        splitFrames();
+      });
+      document.querySelector("#frame-controls").hidden = false;
+      splitFrames();
+    })();
   </script>
 </body>
 </html>

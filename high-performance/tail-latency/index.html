@@ -162,6 +162,18 @@
       .step-controls button { flex: 1 0 42%; }
       #fx-chart { height: 13.5rem; }
     }
+    #order-42 { --case-color: #cef18c; margin-block: 1.6rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-top: 3px solid var(--case-color); border-radius: .7rem; scroll-margin-top: 6rem; }
+    #order-42 h3 { margin: .35rem 0 .75rem; font-size: 1.32rem; letter-spacing: -.02em; line-height: 1.3; }
+    #order-42 p { margin: .6rem 0; max-width: 78ch; line-height: 1.6; }
+    #order-42 .case-link { color: var(--case-color); font: bold .83rem/1.6 var(--mono); text-underline-offset: .2em; }
+    #order-42 .case-result { font-variant-numeric: tabular-nums; color: var(--case-color); font-weight: 650; }
+
+    .course-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1.25rem; width: min(72rem, calc(100% - 2rem)); margin: 1rem auto; padding: .6rem 0; border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .course-nav a { padding-block: .65rem; font-size: .92rem; font-weight: 650; text-underline-offset: .2em; }
+    @media (max-width: 39rem) {
+      .course-nav { flex-direction: column; align-items: start; }
+      .course-nav a:nth-child(2) { order: -1; }
+    }
   </style>
 </head>
 <body>
@@ -197,6 +209,7 @@
     <div class="shell">
       <nav class="jump" aria-label="On this page">
         <a href="#airport">Airport queue</a>
+        <a href="#order-42">Order 42 · Clocks</a>
         <a href="#jmh">JMH walkthrough</a>
         <a href="#fx">FX pricing lab</a>
         <a href="#practice">Quiz &amp; Java exercise</a>
@@ -268,6 +281,23 @@
         </div>
 
         <p class="note"><strong>Coordinated omission</strong> occurs here because the closed-loop generator slows down with the scanner. Each arrival needs the previous clearance and at least 100 ms between arrivals, so the measurements omit waits a fixed schedule would have created. The open-loop run records 63 passengers above 20 ms compared with one in the closed-loop run. A closed loop can model a client that really does wait for each response. For independently arriving traffic, measure from the intended send time and account for late sends, drops, and timeouts. <a href="https://github.com/giltene/wrk2#readme">wrk2’s worked explanation</a></p>
+        <article id="order-42" aria-labelledby="case-title">
+          <a class="case-link" href="../#order-42">Order 42 · 1 of 8 · View timeline</a>
+          <h3 id="case-title">Did we meet the 50 µs deadline?</h3>
+          <p>The last byte arrives at 0 µs. A gateway finishes decoding and publishes the order at 20 µs. The worker starts at 80 µs, finishes matching at 86 µs and has a reply ready at 90 µs. Which measurement answers the buyer’s question about time inside this server?</p>
+          <div class="controls" id="clocks" hidden>
+            <button type="button" data-start="80">Worker start</button>
+            <button type="button" data-start="20">Publication</button>
+            <button type="button" data-start="0">Last byte</button>
+            <button type="button" id="clear-clock">Reset</button>
+          </div>
+          <p class="case-result" id="clock-answer" role="status">Keep the stop time fixed at 90 µs. Choose a starting point.</p>
+          <details>
+            <summary>Check all three intervals</summary>
+            <p>Worker start gives 90 − 80 = 10 µs and hides the wait for CPU. Publication gives 70 µs and hides decoding. Only last byte to reply ready covers the full 90 µs inside this boundary. The server missed by 40 µs. A client-side clock would include network delays too.</p>
+          </details>
+          <a class="case-link" href="../jvm-profiling/#order-42">Next case · JVM profiling →</a>
+        </article>
       </section>
 
       <section id="jmh" aria-labelledby="jmh-title">
@@ -311,16 +341,18 @@
 
       <section id="fx" aria-labelledby="fx-title">
         <h2 id="fx-title">What a 20 ms stall does to FX quotes</h2>
-        <p class="lede">A foreign-exchange (FX) pricing service turns each market update, or tick, into a quote. At 10,000 evenly spaced ticks per second, a tick arrives every 100 µs. One worker takes 10 µs to publish a quote and stalls once during the minute, just before starting a tick. A quote that takes <strong>more than 1 ms</strong> from scheduled arrival to publication counts as stale in this lab.</p>
+        <p class="lede">A foreign-exchange (FX) pricing service turns each market update, or tick, into a quote. At 10,000 evenly spaced ticks per second, a tick arrives every 100 µs. One worker initially takes 10 µs to publish a quote and stalls once during the minute, just before starting a tick. A quote that takes <strong>more than 1 ms</strong> from scheduled arrival to publication counts as stale in this lab.</p>
 
         <div class="panel">
           <div id="fx-controls" hidden>
             <div class="label-row"><label class="control-label" for="stall">Worker stall duration <span class="muted">(log scale)</span></label><output id="stall-value" for="stall" aria-live="off">20 ms</output></div>
             <input type="range" id="stall" min="0" max="120" value="60" aria-describedby="stall-help">
             <div class="scale" id="stall-help"><span>313 µs</span><span>10 steps doubles duration</span><span>1.28 s</span></div>
+            <div class="label-row"><label class="control-label" for="service">Worker time per tick</label><output for="service" id="service-value">10 µs</output></div>
+            <input type="range" id="service" min="10" max="100" step="5" value="10">
             <div class="controls">
               <button type="button" id="fx-double">Double stall</button>
-              <button type="button" id="fx-reset">Reset to 20 ms</button>
+              <button type="button" id="fx-reset">Reset FX lab</button>
             </div>
             <p class="lab-task"><strong>Predict the miss count at twice the stall.</strong> Double it, then move the slider farther right until p99.9 changes.</p>
           </div>
@@ -330,13 +362,13 @@
               <h3>HdrHistogram percentile plot</h3>
               <canvas id="fx-chart" role="img" aria-label="Percentile plot comparing scheduled-to-publish latency and worker-only time, with a 1 ms deadline" aria-describedby="fx-chart-note"></canvas>
               <ul class="chart-key"><li>Scheduled arrival to publish</li><li class="worker">Worker start to publish</li><li class="deadline">1 ms deadline</li></ul>
-              <figcaption id="fx-chart-note" class="status">Each vertical grid step multiplies latency by ten. Moving from p99 to p99.9 makes the share above that rank ten times smaller. The worker-only clock sees 10 µs at every percentile because the modeled stall happens before work starts. The table reports the scheduled-arrival clock.</figcaption>
+              <figcaption id="fx-chart-note" class="status">Each vertical grid step multiplies latency by ten. Moving from p99 to p99.9 makes the share above that rank ten times smaller. The worker-only clock sees the selected service time at every percentile because the modeled stall happens before work starts. The table reports the scheduled-arrival clock.</figcaption>
             </figure>
             <div class="well" id="fx-summary">
               <h3>One minute · 600,000 ticks</h3>
               <dl class="fx-stats">
                 <div><dt>Arrive during stall</dt><dd id="fx-during">200</dd></div>
-                <div><dt>Delayed beyond 10 µs</dt><dd id="fx-delayed">223</dd></div>
+                <div><dt>Delayed by backlog</dt><dd id="fx-delayed">223</dd></div>
                 <div><dt>Stale above 1 ms</dt><dd id="fx-stale">212 (0.0353%)</dd></div>
               </dl>
               <table>
@@ -355,7 +387,7 @@
           </div>
           <p class="status" id="fx-reading" role="status">A 99.99% on-time target allows 60 misses in 600,000 ticks. This run misses the target by 152 quotes.</p>
           <details>
-            <summary>Work through the first three quotes</summary>
+            <summary>Work through the first three quotes at the default settings</summary>
             <p>Take the start of the 20 ms stall as time zero. Each tick waits until both it has arrived and the worker is free.</p>
             <table>
               <caption>Times in µs at the default 20 ms stall</caption>
@@ -371,12 +403,13 @@
           </details>
         </div>
         <p class="note">A histogram counts measurements in buckets so it can summarize many events without storing each timing. The browser uses HdrHistogram’s three-significant-digit bucket boundaries. It displays the bucket’s upper edge, so 14,610 µs appears as 14,615 µs. The deadline count uses exact elapsed times. The simulation processes ticks in arrival order and keeps every tick. A production feed can burst, consolidate updates, or drop work. Report those outcomes and compare multiple time windows. <a href="https://github.com/HdrHistogram/HdrHistogram/tree/HdrHistogram-2.2.2">HdrHistogram precision and counts</a></p>
-        <h3>Follow the first three ticks after the stall begins</h3>
-        <p>Set time zero at the start of the 20 ms stall. The tick due at 0 µs starts at 20,000 µs and finishes at 20,010 µs. The tick due at 100 µs finishes at 20,020 µs, so its latency is 19,920 µs. The third finishes at 20,030 µs and has waited since 200 µs: its latency is 19,830 µs.</p>
-        <p>While there is a backlog, each tick gains 100 µs on the arrival clock and costs 10 µs of service. Latency therefore falls by 90 µs per tick. This slope explains why some ticks arriving after the worker resumes still miss their deadline.</p>
+        <h3>Why can a short stall keep hurting later arrivals?</h3>
+        <p>Each tick gives the worker 100 µs until the next arrival. Spending 10 µs on a quote leaves 90 µs to catch up. Try 90 µs of work instead. That leaves only 10 µs to catch up. Predict how many ticks the same stall delays.</p>
+        <p id="recovery" class="note" role="status">20,000 µs ÷ 90 µs per tick rounds up to 223 delayed ticks. The next tick starts on time.</p>
         <details>
-          <summary>What if service also took 100 µs per tick?</summary>
-          <p>Every new arrival would use all the capacity released by the previous completion. The backlog would persist until arrivals slowed or capacity increased.</p>
+          <summary>What happens at 90 or 100 µs per tick?</summary>
+          <p>At 90 µs the same 20 ms stall delays 20,000 ÷ 10 = 2,000 ticks. The first takes 20,090 µs. Quote number 1,910 takes exactly 1,000 µs, so only 1,909 miss the deadline. At 100 µs the worker uses all its capacity. Every remaining tick keeps the full 20 ms wait.</p>
+          <p>The stall begins ten seconds into this run. We stop scheduling at one minute and finish all 500,000 ticks from the stall onward. In the Java exercise, pass the stall in microseconds followed by service time, for example <code>lesson.FxTail 20000 90</code>.</p>
         </details>
       </section>
 
@@ -543,7 +576,10 @@ public class FxTail {
         }
 
         final long intervalUs = 100;
-        final long serviceUs = 10;
+        long serviceUs = args.length &lt; 2 ? 10 : Long.parseLong(args[1]);
+        if (serviceUs &lt; 10 || serviceUs &gt; intervalUs) {
+            throw new IllegalArgumentException("Service must be 10..100 microseconds");
+        }
         final long deadlineUs = 1_000;
         final int stallTick = 100_000; // Ten seconds into the minute.
         final int ticks = 600_000;
@@ -591,12 +627,55 @@ public class FxTail {
           </details>
         </div>
 
+        <details>
+          <summary>Optional JMH lab · Can an array replace a boxed lookup?</summary>
+          <p>Save as <code>src/main/java/lesson/LookupBench.java</code> alongside QuoteBench. We have one price per ID, with no gaps. For IDs 0–3 the prices are 100, 101, 102 and 103. A stride of 17 wraps to 1, 2, 3, 0 on four entries. On a power-of-two-sized array the same odd stride visits every index before repeating.</p>
+          <button type="button" data-copy="lookup-java" hidden>Copy LookupBench.java</button>
+          <pre tabindex="0"><code id="lookup-java">package lesson;
+
+import java.util.HashMap;
+import java.util.concurrent.TimeUnit;
+import org.openjdk.jmh.annotations.*;
+
+@State(Scope.Thread)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.NANOSECONDS)
+@Warmup(iterations = 3, time = 1)
+@Measurement(iterations = 3, time = 1)
+@Fork(2)
+public class LookupBench {
+    @Param({"1024", "65536"}) public int size;
+    private int[] prices;
+    private HashMap&lt;Integer, Integer&gt; map;
+    private int cursor;
+
+    @Setup public void setup() {
+        prices = new int[size];
+        map = new HashMap&lt;&gt;();
+        for (int i = 0; i &lt; size; i++) {
+            prices[i] = 100 + i;
+            map.put(i, prices[i]);
+        }
+        for (int i = 0; i &lt; size; i++)
+            if (prices[i] != map.get(i)) throw new AssertionError(i);
+    }
+
+    private int next() { return cursor = (cursor + 17) &amp; (size - 1); }
+    @Benchmark public int boxed() { return map.get(next()); }
+    @Benchmark public int indexed() { return prices[next()]; }
+}</code></pre>
+          <p>After packaging, run <code>java -jar target/benchmarks.jar LookupBench -prof gc</code>. Compare nanoseconds per lookup and <code>gc.alloc.rate.norm</code> (estimated bytes per operation) at each size. Both methods include advancing the cursor. Setup and the equality check happen before timing. Boxing a key can allocate, though the compiler may eliminate that object.</p>
+          <p><strong>Check a surprising allocation result.</strong> A short JDK 25 smoke test (<code>-wi 1 -i 1 -f 1 -w 100ms -r 100ms -prof gc</code>) reported about 14 B/op at 1,024 keys and 15.97 B/op at 65,536 for the boxed lookup. Suppose keys 0–127 reuse <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html#valueOf(int)">cached wrappers</a> and every other lookup creates a 16-byte wrapper. Then 16 × (1,024 − 128) ÷ 1,024 = 14 B/op. At 65,536 the same calculation gives 15.96875. This is a hypothesis about that run. Check the allocation stack and object size on your JVM before attributing the bytes.</p>
+          <p>Try to explain a gap using the <a href="../cpu-caches/#memory-map">memory map</a>. Then consider IDs 1 and 1,000,000,000. A directly indexed array would need over a billion entries for just two prices. The map also handles absent keys. This benchmark tests only successful dense lookups.</p>
+        </details>
         <div class="controls"><button type="button" data-copy="commands" hidden>Copy commands</button></div>
         <pre tabindex="0"><code id="commands">mvn clean package
 java -jar target/benchmarks.jar QuoteBench
 java -cp target/benchmarks.jar lesson.FxTail 0
 java -cp target/benchmarks.jar lesson.FxTail
-java -cp target/benchmarks.jar lesson.FxTail 40000</code></pre>
+java -cp target/benchmarks.jar lesson.FxTail 40000
+java -cp target/benchmarks.jar lesson.FxTail 20000 90
+java -cp target/benchmarks.jar lesson.FxTail 20000 100</code></pre>
         <details>
           <summary>Read an example JMH result</summary>
           <pre tabindex="0"><code>Benchmark             (cents)  Mode  Cnt  Score   Error  Units
@@ -607,7 +686,7 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
         </details>
         <details>
           <summary>Check the FX output and the correction</summary>
-          <p>The simulation should print 600,000 ticks in every run. At 0, 20,000, and 40,000 µs the stale counts should be 0, 212, and 434. At 20,000 µs the expected p50 is 10 µs and p99.99 is 14,615 µs.</p>
+          <p>The simulation should print 600,000 ticks in every run. With the default 10 µs of service and stalls of 0, 20,000, and 40,000 µs the stale counts should be 0, 212, and 434. With a 20,000 µs stall and 10 µs service, expect p50 of 10 µs and p99.99 of 14,615 µs. The last two commands raise service time to 90 and 100 µs. Expect 1,909 and 500,000 stale quotes respectively.</p>
           <p>The separate one-sample demo starts with one 20,010 µs observation. <code>recordValueWithExpectedInterval</code> records that sample and adds estimates at 19,910 µs, 19,810 µs and so on down to 110 µs. The count becomes 200. This assumes a 100 µs arrival interval. The queue model already measures every scheduled tick and clears the backlog at its own service rate, so it uses plain <code>recordValue</code>. Applying the correction there would count extra synthetic work.</p>
         </details>
 
@@ -625,9 +704,14 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
         </ul>
       </section>
     </div>
+
+    <nav class="course-nav" aria-label="Full lessons">
+      <a href="../">← Study plan</a>
+      <a href="../#roadmap">Lesson 1 of 8</a>
+      <a href="../jvm-profiling/">JVM profiling →</a>
+    </nav>
   </main>
 
-  <footer class="shell"><a href="../#measurement">← Back to the roadmap</a></footer>
   <script>
     (() => {
       "use strict";
@@ -809,8 +893,8 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
 
       const fxTicks = 600000;
       const tickIntervalUs = 100;
-      const serviceUs = 10;
-      const recoveryPerTick = tickIntervalUs - serviceUs;
+      const serviceControl = byId("service");
+      let serviceUs = serviceControl.valueAsNumber;
       const deadlineUs = 1000;
       const allowedMisses = fxTicks / 10000; // 99.99% on-time target.
       const stallControl = byId("stall");
@@ -825,13 +909,24 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
 
       function fxDistribution(stallUs) {
         const during = Math.ceil(stallUs / tickIntervalUs);
-        const delayed = Math.ceil(stallUs / recoveryPerTick);
-        const stale = Math.max(0, Math.ceil((stallUs + serviceUs - deadlineUs) / recoveryPerTick));
+        const remaining = fxTicks - 100_000;
+        const recoveryPerTick = tickIntervalUs - serviceUs;
+        // Count positive terms of a decreasing sequence of waits, capped by the run.
+        function affected(initial) {
+          if (initial <= 0) return 0;
+          return recoveryPerTick === 0 ? remaining : Math.min(remaining, Math.ceil(initial / recoveryPerTick));
+        }
+        const delayed = affected(stallUs);
+        const stale = affected(stallUs + serviceUs - deadlineUs);
         const counts = new Map([[serviceUs, fxTicks - delayed]]);
         // Record delayed ticks shortest first. The rest have the baseline latency.
-        for (let i = delayed - 1; i >= 0; i -= 1) {
-          const bucket = highBucketEdge(stallUs + serviceUs - recoveryPerTick * i);
-          counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+        if (recoveryPerTick === 0) {
+          counts.set(highBucketEdge(stallUs + serviceUs), delayed);
+        } else {
+          for (let i = delayed - 1; i >= 0; i -= 1) {
+            const bucket = highBucketEdge(stallUs + serviceUs - recoveryPerTick * i);
+            counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+          }
         }
 
         let rank = 0;
@@ -951,7 +1046,14 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
         const step = Number(stallControl.value);
         const stallUs = Math.round(20000 * 2 ** ((step - 60) / 10));
         const duration = latencyText(stallUs);
+        serviceUs = serviceControl.valueAsNumber;
         fxModel = fxDistribution(stallUs);
+        byId("service-value").textContent = serviceUs + " µs";
+        const spare = tickIntervalUs - serviceUs;
+        byId("recovery").textContent = spare
+          ? format(stallUs) + " µs ÷ " + spare + " µs of spare time per tick gives " +
+            format(fxModel.delayed) + " delayed ticks after rounding up. The next tick starts on time."
+          : "No spare time. All 500,000 ticks from the stall onward wait " + duration + " each.";
         doubleStall.disabled = step + 10 > Number(stallControl.max);
         stallControl.setAttribute("aria-valuetext", duration);
         byId("stall-value").textContent = duration;
@@ -969,6 +1071,7 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
         drawChart();
       }
 
+      serviceControl.addEventListener("input", renderFx);
       stallControl.addEventListener("input", renderFx);
       doubleStall.addEventListener("click", () => {
         stallControl.stepUp(10);
@@ -976,6 +1079,7 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
       });
       byId("fx-reset").addEventListener("click", () => {
         stallControl.value = 60;
+        serviceControl.value = 10;
         renderFx();
       });
       byId("fx-controls").hidden = false;
@@ -1005,6 +1109,26 @@ QuoteBench.mixPrice     12345  avgt    6  0.475 ± 0.013  ns/op</code></pre>
           }
         });
       }
+    })();
+  </script>
+  <script>
+    (() => {
+      const choices = document.querySelector("#clocks");
+      const answer = document.querySelector("#clock-answer");
+      const prompt = answer.textContent;
+      const reasons = {
+        80: "Looks fast, but the first 80 µs are missing.",
+        20: "Already late, even before including decoding.",
+        0: "This covers the whole server interval. The reply is 40 µs late."
+      };
+      choices.addEventListener("click", event => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const start = button.dataset.start;
+        answer.textContent = start === undefined ? prompt :
+          `90 − ${start} = ${90 - start} µs. ${reasons[start]}`;
+      });
+      choices.hidden = false;
     })();
   </script>
 </body>
