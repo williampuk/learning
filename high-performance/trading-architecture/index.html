@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090e19">
+<title>Trading Firm &amp; Exchange Architecture</title>
+<meta name="description" content="Follow an order across a trading firm and exchange. Test ring buffers, consistency, risk limits, latency and data center failover in interactive labs for Java and Go developers.">
+<style>
+:root{
+  color-scheme:dark;--bg:#090e19;--panel:#10192a;--deep:#0b1220;--line:#27344b;
+  --ink:#f4f7ff;--text:#c0ccdf;--muted:#9cacc7;--blue:#96afff;--mint:#55e4c4;--gold:#ffc77d;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --pad:clamp(18px,4.6vw,70px)
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.65 system-ui,-apple-system,sans-serif}
+h1,h2,h3,h4,p,figure,ol,ul,dl,dd,pre{margin:0}
+h1,h2,h3,h4,b,strong,summary{color:var(--ink)}
+h1,h2,h3,h4{line-height:1.16;letter-spacing:-.035em}
+h1{font-size:clamp(3.45rem,5.55vw,5rem);line-height:1.02;letter-spacing:-.055em;margin:19px 0 21px;font-weight:730}
+h2{font-size:clamp(2.12rem,3.4vw,3.05rem);letter-spacing:-.045em;margin:10px 0 18px}
+h3{font-size:1.45rem;margin-bottom:12px}
+h4{font-size:1.12rem;margin-bottom:8px}
+p,li{max-width:75ch}
+p+p,p+ul,p+ol,li+li{margin-top:.8em}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:white}
+:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+button,select,input{font:inherit;accent-color:var(--blue)}
+button,select,.cta{border:1px solid #415475;border-radius:8px;background:#162139;color:var(--ink);font-size:.9rem;line-height:1.3;font-weight:600;cursor:pointer;padding:11px 16px}
+button:hover:enabled,select:hover{border-color:var(--blue);background:#202e49}
+button:disabled{opacity:.43;cursor:default}
+.primary,.cta{color:#081125;background:var(--blue);border-color:transparent}
+.primary:hover:enabled,.cta:hover{color:#081125;background:#b2c5ff}
+button svg,.cta svg{vertical-align:middle}
+svg{max-width:100%}
+[hidden]{display:none!important}
+.skip{position:absolute;left:1rem;top:-100px;background:var(--panel);padding:10px;z-index:10}
+.skip:focus{top:1rem}
+.wrap{max-width:calc(1160px + 2 * var(--pad));margin:auto;padding-inline:var(--pad)}
+.row,.actions,.breadcrumb,.eyebrow,.tabs,.legend,.key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.row{justify-content:space-between}
+.breadcrumb{min-height:67px;font-size:.86rem;line-height:1.4;padding-block:13px;color:var(--muted)}
+.breadcrumb a,.tabs a,.cta{text-decoration:none}
+.breadcrumb a{display:flex;align-items:center;gap:10px;color:var(--text)}
+.breadcrumb a:first-child{font-weight:650;color:var(--ink)}
+.breadcrumb a:hover{text-decoration:underline}
+.breadcrumb span[aria-hidden]{color:#576882}
+.top,.strip{border-bottom:1px solid var(--line)}
+.hero{background:radial-gradient(ellipse at 76% 60%,#1423437a,transparent 53%),linear-gradient(100deg,#0b1120,transparent);overflow:hidden}
+.hero .wrap{display:grid;align-items:center;grid-template-columns:45% 55%;padding-block:clamp(40px,4.3vw,68px)}
+.eyebrow,.label,.code,dt,th,.ref,.lane{font:600 .76rem/1.5 var(--mono);letter-spacing:.105em;text-transform:uppercase;color:var(--blue)}
+.eyebrow:before{content:"";background:currentColor;width:29px;height:2px}
+.hero p{font-size:clamp(1.04rem,1.38vw,1.22rem);line-height:1.55;max-width:43ch}
+.cta{display:inline-flex;align-items:center;gap:16px;padding:14px 20px;font-size:.98rem}
+.hero .actions{margin-top:28px;gap:20px}
+.small,small,figcaption{font-size:.89rem;line-height:1.58;color:var(--muted)}
+.hero figure{margin:0 -5% 0 -1%}
+.hero figure>svg{display:block;width:100%;height:auto}
+.legend{justify-content:center;gap:10px 26px;color:var(--text);font:500 .805rem var(--mono)}
+.key{gap:8px}
+.key:before{content:"";width:18px;height:3px;border-radius:2px;background:var(--c)}
+.blue,h1 span{color:var(--blue)}.mint{color:var(--mint)}.gold{color:var(--gold)}
+.strip{position:sticky;top:0;background:#0c1321;z-index:4;border-top:1px solid var(--line)}
+.tabs{gap:20px;justify-content:space-between;overflow:auto;flex-wrap:nowrap;scrollbar-width:thin;scrollbar-color:#384763 transparent}
+.tabs a{flex:none;color:var(--muted);font-weight:550;font-size:.91rem;padding:17px 0 15px;border-bottom:2px solid transparent}
+.tabs a:hover,.tabs [aria-current]{color:var(--ink);border-color:var(--blue)}
+.tabs a:focus-visible{outline-offset:-3px}
+.tabs i{font:500 .78rem var(--mono);margin-right:8px;color:var(--blue)}
+section{padding-block:clamp(42px,5vw,75px);border-bottom:1px solid var(--line)}
+.intro{max-width:84ch;font-size:1.09rem}
+.pair,.three,.split,.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:26px}
+.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.split{grid-template-columns:1.2fr 1fr;gap:clamp(20px,4vw,58px);align-items:start;margin-top:36px}
+.columns{gap:36px}
+.box,details,.lab,.example{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.box,.example{padding:clamp(18px,2vw,28px)}
+.box p,.example,details,td,.list{font-size:.97rem}
+.box .label,.example .label{display:block;margin-bottom:9px}
+details{margin-top:14px;padding:16px 21px;background:#0f1726;border-radius:9px}
+summary{cursor:pointer;font-weight:610}
+summary::marker{color:var(--blue)}
+details[open] summary{margin-bottom:14px}
+.example{margin-top:24px;background:linear-gradient(110deg,#122535,#101827);border-color:#254453}
+.example p,.wide{max-width:97ch}
+.example .label{color:var(--mint)}
+.example a{color:var(--mint)}
+.sub{margin:36px 0 12px}
+.lab{margin:26px 0 18px;overflow:hidden}
+.toolbar,.controls,.readout,.labfoot{padding:17px 24px}
+.toolbar,.controls,.readout{border-bottom:1px solid var(--line)}
+.toolbar h3{margin:0;font-size:1.12rem;letter-spacing:-.02em}
+select{max-width:100%;padding:9px 12px}
+.gridpaper{background-color:var(--deep);background-image:radial-gradient(#263651a6 1px,transparent 1px);background-size:17px 17px}
+.map{padding:21px 26px 25px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 5.5%;position:relative}
+.lane{grid-column:1/-1;margin-bottom:10px}
+.lane.end{margin:12px 0 0;color:var(--mint)}
+.node{--c:var(--blue);position:relative;display:flex;align-items:center;justify-content:center;gap:10px;padding:16px 6px;border-radius:8px;background:#141f33;border:1px solid #344970;color:#d8e2f7;font-size:.94rem;font-weight:600;text-align:center}
+.node.venue{--c:var(--mint);background:#10272c;border-color:#24514e}
+.node b{font:500 .8rem var(--mono);color:var(--c)}
+.node.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c),0 0 22px color-mix(in srgb,var(--c) 18%,transparent);color:white}
+.node.on b{font-weight:800}
+.right:after,.left:before{position:absolute;left:100%;width:26%;content:"→";font:1.45rem var(--mono);color:#859ac1}
+.left:before{left:auto;right:100%;content:"←"}
+.paths{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1/-1;gap:5.5%;align-items:center;text-align:center;font:600 .8rem/1.4 var(--mono);padding:21px 0}
+.paths span:nth-child(2){grid-column:2/4}
+.readout{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);gap:10px}
+dt{color:var(--muted);font-size:.7rem;letter-spacing:.06em}
+dd{font:500 1.22rem/1.6 var(--mono);color:var(--ink)}
+.tracecopy{padding:22px 24px 10px;min-height:150px}
+.tracecopy p{max-width:90ch;font-size:1rem}
+.tracecopy h4{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.actions{gap:9px}
+.track{height:4px;background:#293753}
+.track div{height:100%;width:11.11%;background:var(--blue)}
+.labfoot{gap:10px}
+ul,ol{padding-left:1.25em}
+li::marker{color:var(--blue)}
+table{border-collapse:collapse;width:100%;margin:16px 0}
+td,th{text-align:left;vertical-align:top;padding:12px 13px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);background:#111c2e;letter-spacing:.06em}
+code,pre,output{font:500 .92em/1.6 var(--mono);color:#c6d5ff}
+code{overflow-wrap:anywhere}
+pre{padding:16px;margin:14px 0;background:#080e1a;overflow:auto;border-radius:8px;line-height:1.6}
+.list{display:grid;gap:20px}
+.list h4{margin-bottom:5px}
+input[type=range]{width:100%;margin:12px 0 17px;cursor:pointer}
+output{font-size:1rem;color:var(--mint)}
+.calc{background:var(--deep);border-radius:8px;padding:16px;font:500 .94rem/1.7 var(--mono);margin:9px 0 15px}
+.flowrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.flowrow>*{flex:1;min-width:0}
+.flowrow>.direction{flex:none}
+.part{border:1px solid #34476a;background:#14223a;border-radius:8px;font-size:.9rem;color:#dae4fa;padding:12px;text-align:center}
+.part b{display:block;color:var(--blue)}
+.green{background:#10292e;border-color:#265454}
+.green b{color:var(--mint)}
+.divider{text-align:center;color:var(--muted);font:500 .82rem/1.45 var(--mono)}
+.diagram{padding:22px}
+.diagram figcaption{margin-top:18px}
+.chart{display:grid;grid-template-columns:7em 1fr;gap:18px 12px;align-items:center;font-size:.92rem;margin-top:20px}
+.bar{height:36px;background:#1b2941;border-radius:4px;display:flex;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--blue)}
+.bar .wait{background:repeating-linear-gradient(125deg,#a87940 0 4px,var(--gold) 4px 8px)}
+.bar .work{background:var(--mint)}
+.chartlabel{line-height:1.4}
+.chartlabel b{display:block;font:500 .92rem var(--mono)}
+.sources{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
+.source{border-bottom:1px solid var(--line);padding:19px 0;font-size:.95rem}
+.source a{display:inline-block;font-weight:630;margin-bottom:5px}
+.guide-links{font-size:.97rem}
+.slots,.sites{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.sites{grid-template-columns:repeat(3,minmax(0,1fr))}
+.slots .part,.sites .part{display:grid;align-content:start;gap:6px}
+.slots b,.sites b{font:600 1rem/1.4 var(--mono)}
+.slots .part{min-height:113px}
+.slots .part.next-slot{outline:2px solid var(--gold);outline-offset:2px}
+.part.lost{border-color:#866039;background:#302419}
+.part.lost b{color:var(--gold)}
+.lab .notes{padding:16px 24px;border-top:1px solid var(--line);font-size:.96rem}
+.notes p{max-width:94ch}
+.notes p+p{margin-top:4px}
+.notes+ .labfoot{padding-top:0}
+.control-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 32px}
+.control-grid label{display:block;font-size:.96rem;font-weight:600;color:var(--ink)}
+.control-grid select{display:block;width:100%;margin-top:6px}
+.control-grid input{margin-bottom:0}
+.compare{display:grid;grid-template-columns:minmax(160px,.85fr) minmax(0,1.2fr) minmax(0,2fr);gap:14px;align-items:center;font-size:.94rem}
+.compare+.compare{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.compare b{display:block}
+.sharebar{display:flex;gap:3px;margin:6px 0 4px}
+.sharebar i{height:21px;border-radius:3px;flex:1;background:#2a3852}
+.sharebar .a{background:var(--blue)}
+.sharebar .b{background:var(--mint)}
+.sharebar .over{background:repeating-linear-gradient(125deg,#a87940 0 4px,var(--gold) 4px 8px)}
+.sharebar i:nth-child(11){margin-left:6px}
+.matrix{table-layout:fixed}
+.matrix thead th:first-child{width:19%}
+.matrix tbody th{font:600 .96rem/1.5 system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--ink)}
+.matrix td{font-size:.935rem}
+footer{padding-block:30px 50px;font-size:.95rem}
+@media(max-width:960px){
+ .hero .wrap{grid-template-columns:48% 52%}
+ .hero figure{margin-inline:-5%}
+ .legend{gap:8px 13px;font-size:.74rem}
+ .node{gap:6px;font-size:.85rem}
+ .three{grid-template-columns:1fr}
+ .split{grid-template-columns:1fr}
+ .hero .actions{gap:12px}
+ .map{padding-inline:18px}
+}
+@media(max-width:780px){
+ .control-grid,.compare{grid-template-columns:1fr}
+ .compare{gap:6px}
+ .lab .notes{padding:16px}
+ .matrix,.matrix tbody,.matrix tr,.matrix td,.matrix tbody th{display:block;width:100%}
+ .matrix thead{position:absolute;clip-path:inset(50%);width:100%;height:1px;overflow:hidden;left:0}
+ .matrix tr{margin-top:18px}
+ .matrix td,.matrix tbody th{padding:10px 12px}
+ .matrix td:before{display:block;content:attr(data-topic);font:600 .75rem/1.6 var(--mono);color:var(--blue)}
+ .slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .slots .part{min-height:98px}
+ body{font-size:16px}
+ .hero .wrap,.pair,.columns,.sources{grid-template-columns:1fr}
+ .hero .wrap{gap:12px;padding-block:36px}
+ .hero p{max-width:55ch}
+ .hero figure{width:min(100%,540px);margin:auto;justify-self:center}
+ h1{font-size:clamp(2.85rem,9vw,4rem)}
+ .breadcrumb{gap:5px 9px;font-size:.78rem}
+ .tabs{gap:24px}
+ .tabs a{font-size:.86rem;padding-block:14px}
+ .map{gap:0 4.8%}
+ .node{flex-direction:column;padding:9px 2px;line-height:1.25;font-size:.82rem}
+ .right:after,.left:before{font-size:1rem;width:22%}
+ .toolbar,.controls,.readout,.labfoot,.tracecopy,.diagram{padding:16px}
+ .tracecopy{min-height:0;padding-bottom:0}
+ .paths{gap:4.8%;font-size:.73rem}
+ .readout{grid-template-columns:1fr 1fr}
+ .labfoot button{padding:10px 13px}
+ .flowrow{gap:6px}
+ td,th{padding:9px 6px;font-size:.88rem}
+ th{font-size:.7rem}
+ .split>*{min-width:0}
+}
+@media(max-width:530px){
+ .sites{grid-template-columns:1fr;gap:8px}
+ .sites .part{grid-template-columns:1fr 1fr;align-items:center;gap:2px}
+ .sites .part b{grid-row:span 2}
+ .control-grid select{font-size:.82rem;padding-inline:7px}
+ details .diagram{padding:10px 0}
+ .flowrow:has(> :nth-child(3)){flex-direction:column}
+ .flowrow:has(> :nth-child(3))>.part{width:100%}
+ .part{overflow-wrap:anywhere}
+ .flowrow>.direction{transform:rotate(90deg);line-height:1}
+ .lab .flowrow:has(> :nth-child(3)){flex-direction:row}
+ .map{padding:16px 10px;gap:0 4.5%}
+ .node{font-size:clamp(.66rem,2.8vw,.82rem);overflow-wrap:anywhere}
+ .node b{font-size:.72rem}
+ .right:after,.left:before{font-size:.76rem;width:22%}
+ .paths{font-size:.66rem;gap:4.5%;padding:15px 0}
+ .legend{font-size:.68rem;gap:11px}
+ .key{gap:5px}.key:before{width:12px}
+ .part{padding:10px 5px;font-size:.82rem}
+ .labfoot{justify-content:flex-start;gap:6px;flex-wrap:wrap}
+ .labfoot button{font-size:.8rem;padding:10px 9px}
+ .actions{gap:6px}
+ .toolbar .actions{width:100%}
+ .toolbar select{width:100%}
+ .hero .actions{font-size:.82rem}
+ .hero .cta{padding:13px 15px}
+ .breadcrumb span[aria-current]{margin-left:0}
+ .breadcrumb a:first-child{flex-basis:100%}
+ .breadcrumb a:first-child+span{display:none}
+ .breadcrumb a:nth-child(3){margin-left:34px}
+ .hero .actions .small{font-size:.78rem}
+ .tracecopy h4{display:grid;gap:5px}
+}
+@media(max-width:365px){
+ .map{padding-inline:6px;gap:0 4%}
+ .node{padding-inline:0;letter-spacing:-.03em}
+ .right:after,.left:before{width:18%}
+ .toolbar h3 .small{font-size:.78rem}
+ .toolbar select{font-size:.83rem}
+ .labfoot button{padding-inline:6px;font-size:.75rem}
+ #trace .labfoot{display:grid;grid-template-columns:1fr 1fr;padding-inline:9px}
+ #trace .labfoot .actions{display:contents}
+ #trace .labfoot button{padding-block:12px}
+ .readout dt{letter-spacing:0;font-size:.65rem}
+ .hero .legend{gap:7px;font-size:.62rem}
+ .breadcrumb a:nth-child(3){margin-left:0}
+ h1{font-size:12.9vw}
+}
+@media(prefers-reduced-motion:reduce){.pulse{display:none}}
+@media print{.strip,button,.cta,.controls,.labfoot,.skip{display:none}section{break-before:page}details>*{display:block!important}}
+</style>
+</head>
+<body>
+<a href="#flow" class="skip">Skip to the lesson</a>
+<header class="top">
+<nav class="wrap breadcrumb" aria-label="Breadcrumb">
+<a href="../../"><svg width="25" height="25" viewBox="0 0 26 26" fill="none" stroke="#96afff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 11-6 11 6-11 6Z" fill="#293e75"/><path d="m2 13 11 6 11-6M2 18l11 6 11-6"/></svg>Interactive Learning</a>
+<span aria-hidden="true">/</span><a href="../">Low-Latency Java Roadmap</a>
+<span aria-hidden="true">/</span><span aria-current="page">Trading Architecture</span>
+</nav>
+</header>
+<main>
+<div class="hero" id="top">
+<div class="wrap">
+<div>
+<div class="eyebrow">Trading systems &nbsp; / &nbsp; System design</div>
+<h1>Trading Firm &amp;<br>Exchange<br><span>Architecture</span></h1>
+<p>Your app sees nine shares for sale and asks to buy six. How could it end up with only two? Follow the messages between a trading firm and an exchange to find out.</p>
+<div class="actions"><a class="cta" href="#trace">Trace an order <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M10 2V17M4 11l6 6 6-6"/></svg></a><span class="small">For Java &amp; Go developers</span></div>
+</div>
+<figure>
+<svg viewBox="0 0 670 397" role="img" aria-labelledby="networkTitle networkDesc" xmlns="http://www.w3.org/2000/svg">
+<title id="networkTitle">The three message paths</title>
+<desc id="networkDesc">The trading firm sends orders to the exchange. The exchange sends back public market data and private execution reports.</desc>
+<defs>
+  <pattern id="grid" width="60" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 30 0 60 15 30 30Z" fill="none" stroke="#6684bb" stroke-opacity=".22" stroke-width=".8"/></pattern>
+  <radialGradient id="fade"><stop offset=".45" stop-color="white"/><stop offset="1" stop-color="black"/></radialGradient>
+  <mask id="edge"><ellipse cx="335" cy="223" rx="365" ry="177" fill="url(#fade)"/></mask>
+  <linearGradient id="deck" x2=".9" y2="1"><stop stop-color="#293b5a"/><stop offset=".65" stop-color="#132039"/><stop offset="1" stop-color="#263654"/></linearGradient>
+  <linearGradient id="face"><stop stop-color="#233551"/><stop offset=".48" stop-color="#16253e"/><stop offset=".5" stop-color="#13203a"/><stop offset="1" stop-color="#0b1222"/></linearGradient>
+  <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  <g id="base">
+    <path d="m-141 0 141-70 141 70v10L0 81l-141-71z" fill="#0a1223" stroke="#3d5273"/>
+    <path d="M-141 0 0-70 141 0 0 71Z" fill="#16233a" stroke="#415e89"/>
+    <path d="M-132 0 0-66 132 0 0 66Z" fill="none" stroke="currentColor" stroke-opacity=".65"/>
+  </g>
+  <g id="server">
+    <path d="M-116 0 0-58 116 0v28L0 86l-116-58Z" fill="url(#face)" stroke="#4c6187" stroke-linejoin="round"/>
+    <path d="M-116 0 0-58 116 0 0 58Z" fill="url(#deck)" stroke="currentColor" stroke-opacity=".85"/>
+    <path d="M-114 28 0 85l114-57" fill="none" stroke="currentColor" stroke-width="3" filter="url(#glow)"/>
+    <path d="M-114 28 0 85l114-57" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <g transform="matrix(1 .5 0 1 -108 11)">
+      <rect width="99" height="14" fill="#0b1526" stroke="#44577a" rx="2"/>
+      <path d="M5 7h8m4 0h4m5 0h4" stroke="currentColor" stroke-width="4"/>
+      <path d="M38 7h54" stroke="#3a5278" stroke-width="8" stroke-dasharray="2 3"/>
+    </g>
+    <g transform="matrix(1 -.5 0 1 8 61)">
+      <rect width="98" height="13" fill="#0a1222" stroke="#344565" rx="2"/>
+      <path d="M6 6h55" stroke="#324264" stroke-width="8" stroke-dasharray="2 3"/>
+      <path d="M67 6h6m5 0h6m5 0h4" stroke="currentColor" stroke-width="3"/>
+    </g>
+  </g>
+  <g id="tower">
+    <use href="#base" y="118"/>
+    <use href="#server" y="72"/><use href="#server" y="36"/><use href="#server"/>
+    <path d="M-105 0 0-52 105 0 0 52Z" fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-opacity=".6"/>
+    <path d="M-84 0 0-42 84 0 0 42Z" fill="#0b172b" stroke="currentColor" stroke-opacity=".6"/>
+  </g>
+  <g id="circuit" fill="none" stroke="#435982" stroke-width="1.3">
+    <path d="M0 23l-36 18h-39l-35 18h-15M-16 11l-50 25h-27l-22 11h-27M-32 3l-56 28h-31M22 24l64 32h30l33 17M41 20l58 29h41"/>
+    <g fill="#7891c3" stroke="none"><circle cx="-125" cy="59" r="2.5"/><circle cx="-142" cy="47" r="2.5"/><circle cx="-119" cy="31" r="2.5"/><circle cx="149" cy="73" r="2.5"/><circle cx="140" cy="49" r="2.5"/></g>
+  </g>
+  <path id="feed" d="M423 185 382 164H288L247 185"/>
+  <path id="ord" d="M244 222 290 199H380L426 222"/>
+  <path id="rep" d="M429 258 383 235H287L241 258"/>
+  <g id="links" stroke-width="2.3" fill="none">
+    <use href="#feed" stroke="#55e4c4"/><use href="#ord" stroke="#92acff"/><use href="#rep" stroke="#ffc77d" stroke-dasharray="6 4"/>
+    <path d="m342 157-10 7 10 7" stroke="#55e4c4"/><path d="m328 192 10 7-10 7" stroke="#92acff"/><path d="m342 228-10 7 10 7" stroke="#ffc77d"/>
+  </g>
+</defs>
+<path fill="url(#grid)" mask="url(#edge)" d="M0 0h670v397H0Z"/>
+<use href="#circuit" x="162" y="292"/><use href="#circuit" transform="translate(508 292) scale(-1 1)"/>
+<use href="#circuit" transform="translate(162 145) scale(1 -1)"/><use href="#circuit" transform="translate(508 145) scale(-1 -1)"/>
+<use href="#tower" x="162" y="150" color="#86a5ff"/>
+<use href="#tower" x="508" y="150" color="#51dfc2"/>
+<g transform="matrix(1 .5 -1 .5 162 150)" stroke="#9cb8ff" stroke-width="4.5" stroke-linejoin="round" fill="none">
+<path d="M-28-25V28H29" opacity=".65"/><path d="M-20 14-6-4 6 3 27-25m-16 0h16v16"/>
+</g>
+<g transform="matrix(1 .5 -1 .5 508 150)" stroke="#62edd3" stroke-width="6">
+<path d="M-29-20h31m6 0h20M-29-7h18m6 0h33M-29 7h37m6 0h14M-29 20h23m6 0h28"/>
+</g>
+<use href="#links" filter="url(#glow)"/><use href="#links"/>
+<g class="pulse" fill="white">
+ <circle r="3"><animateMotion dur="3s" repeatCount="1" fill="freeze"><mpath href="#feed"/></animateMotion></circle>
+ <circle r="3"><animateMotion dur="4s" repeatCount="1" fill="freeze"><mpath href="#ord"/></animateMotion></circle>
+ <circle r="3"><animateMotion dur="4.8s" repeatCount="1" fill="freeze"><mpath href="#rep"/></animateMotion></circle>
+</g>
+<g text-anchor="middle" font-size="19" font-weight="600" font-family="system-ui,sans-serif">
+ <text x="162" y="40" fill="#b6caff">Trading firm</text><text x="508" y="40" fill="#81efda">Exchange</text>
+</g>
+<path d="M162 52v39m346-39v39" stroke="#8499bb" stroke-dasharray="3 4"/>
+<circle cx="162" cy="91" r="3" fill="#aec1ff"/><circle cx="508" cy="91" r="3" fill="#81efda"/>
+</svg>
+<figcaption class="legend">
+<span class="key" style="--c:var(--mint)">Market data</span>
+<span class="key" style="--c:var(--blue)">Orders</span>
+<span class="key" style="--c:var(--gold)">Private reports</span>
+</figcaption>
+</figure>
+</div>
+</div>
+
+<nav class="strip" aria-label="Lesson sections">
+<div class="wrap tabs">
+<a href="#flow" aria-current="location"><i>01</i>Order flow</a>
+<a href="#firm"><i>02</i>Trading firm</a>
+<a href="#exchange"><i>03</i>Exchange</a>
+<a href="#latency"><i>04</i>Latency</a>
+<a href="#handoffs"><i>05</i>Ring buffers</a>
+<a href="#consistency"><i>06</i>Consistency</a>
+<a href="#recovery"><i>07</i>Recovery</a>
+<a href="#sites"><i>08</i>Data centers</a>
+<a href="#practice"><i>09</i>Practice</a>
+<a href="#sources">Sources</a>
+</div>
+</nav>
+<div class="wrap">
+<section id="flow">
+<div class="eyebrow">01 &nbsp; Order flow</div>
+<h2>Who knows what, and when?</h2>
+<p class="intro">Imagine building a ticket store. Two people see the same seats. Only the store can decide who gets them. A share is a small unit of ownership in a company. In our market, the <strong>trading firm</strong> is a buyer and the <strong>exchange</strong> runs the store. Other traders supply the shares for sale.</p>
+<p>All you need is experience with a request handler and a map of keys to values. By the end, you’ll be able to sketch both systems, explain which service owns each decision and diagnose a missing reply. No trading experience required.</p>
+<p class="guide-links">Already know the order flow? Use the <a href="#component-guide">component guide</a> to decide where to put a queue, which decisions must agree and how close the machines should be. Then <a href="#site-lab">take a data center offline</a> to test your design.</p>
+<div class="three">
+<div class="box"><span class="label mint">← Market data</span><h3>What can I see?</h3><p>The exchange keeps an <strong>order book</strong>, a list of waiting buys and sells. It sends subscribers a stream of updates called a feed. The firm builds its own copy of the visible book.</p></div>
+<div class="box"><span class="label">Orders →</span><h3>What do I want?</h3><p>An order is an instruction. For fictional stock XYZ, buy six shares for <strong>at most $10 each</strong>. That ceiling is the limit price. Trade immediately and cancel any leftover quantity.</p></div>
+<div class="box"><span class="label gold">← Private reports</span><h3>What did I get?</h3><p>The exchange can accept an order, then report one or more trades called <strong>fills</strong>. A private report identifies your order. A change in public quantity alone can’t tell you who bought.</p></div>
+</div>
+<div class="lab" id="trace">
+<div class="row toolbar">
+<h3>Order 42 <span class="small"> &nbsp; / &nbsp; Buy 6 XYZ · $10 limit</span></h3>
+<label class="actions small js" hidden>Scenario
+<select id="scenario">
+<option value="race">Other buyer goes first</option>
+<option value="clear">No competing buyer</option>
+<option value="delay">Private report delayed</option>
+<option value="block">Firm limit cut to 5</option>
+</select></label>
+</div>
+<div class="map gridpaper" role="img" aria-label="Trading firm flow from feed handler through strategy and risk gate to order port. Orders travel to the exchange gateway, sequencer and matcher. The publisher updates the feed and private reports return to the order port.">
+<div class="lane">Trading firm</div>
+<div class="node right on" data-node="1"><b>01</b>Feed handler</div><div class="node right" data-node="2"><b>02</b>Strategy</div>
+<div class="node right" data-node="3"><b>03</b>Risk gate</div><div class="node" data-node="4"><b>04</b>Order port</div>
+<div class="paths"><span class="mint">↑ Feed</span><span class="gold">↗ Private reports to port</span><span class="blue">Order ↓</span></div>
+<div class="node venue" data-node="8"><b>08</b>Publisher</div><div class="node venue left" data-node="7"><b>07</b>Matcher</div>
+<div class="node venue left" data-node="6"><b>06</b>Sequencer</div><div class="node venue left" data-node="5"><b>05</b>Gateway</div>
+<div class="lane end">Exchange</div>
+</div>
+<dl class="readout">
+<div><dt>For sale at $10</dt><dd class="mint" id="actual">9 shares</dd></div>
+<div><dt>Firm’s copy</dt><dd id="local">9 shares</dd></div>
+<div><dt>Reserved to buy</dt><dd id="reserved">0 shares</dd></div>
+<div><dt>Confirmed holdings</dt><dd class="gold" id="position">0 shares</dd></div>
+</dl>
+<div class="track"><div id="progress"></div></div>
+<div class="tracecopy" aria-live="polite" aria-atomic="true">
+<h4><span class="label" id="stepnum">Step 1 / 9</span><span id="stepname">The firm sees nine shares</span></h4>
+<p id="explain">The feed handler reads the exchange’s update. Seller A offers four shares and seller B offers five. The firm records 4 + 5 = 9 at $10. Neither seller has promised these shares to us.</p>
+</div>
+<div class="row labfoot js" hidden>
+<div class="actions"><button id="back" disabled>← Back</button><button class="primary" id="next">Next step →</button></div>
+<div class="actions"><button id="play">▶ Play</button><button id="reset">↺ Reset</button></div>
+</div>
+</div>
+<p class="small">Teaching model of a continuous market where orders can trade as they arrive. Boxes are jobs that software performs. Several can share one process. Playback speed is for reading. This variation on the roadmap’s order 42 uses fictional shares and dollar prices.</p>
+<details>
+<summary>Walk through the race by hand</summary>
+<p>Our strategy asks for six. The firm sets aside room to buy six shares so a second request can’t use the same allowance. The order port sends the request. At the exchange, the gateway checks the message and the sequencer puts another buyer first.</p>
+<p>That buyer takes seven, leaving 9 − 7 = 2. The matcher gives us both. The remaining 6 − 2 = 4 expire under our <strong>immediate-or-cancel</strong> instruction. We spent 2 × $10 = $20 before fees. No shares remain at $10.</p>
+<p>The publisher reports the changes to subscribers. Separately, the firm learns that it bought two shares in one trade with the second seller. It moves two from reserved to owned and releases the other four on cancellation. Either communication path can lag.</p>
+</details>
+<h3 class="sub">Where did the HTTP response go?</h3>
+<p>A web handler might hold a connection open while a database transaction reserves inventory. Here, the firm sends many instructions over a long-lived connection called a <strong>session</strong>. It keeps a record keyed by order ID, then handles messages whenever they arrive. That record can outlive the connection.</p>
+<table>
+<thead><tr><th>Familiar web concept</th><th>In this system</th><th>What to watch for</th></tr></thead>
+<tbody>
+<tr><td>Product cache</td><td>Local book built from updates</td><td>Newer updates can be in flight.</td></tr>
+<tr><td>POST request ID</td><td>Client order reference</td><td>One order can produce many reports.</td></tr>
+<tr><td>Database transaction</td><td>One ordered change to the exchange book</td><td>Competing requests must agree on who was first.</td></tr>
+<tr><td>Background jobs</td><td>Reports, history and alerts</td><td>Some checks must finish before sending an order.</td></tr>
+</tbody>
+</table>
+<aside class="example"><span class="label">Read a real protocol · Nasdaq</span>
+<p>A protocol specifies the messages two computers can exchange. In the <a href="https://nasdaqtrader.com/content/technicalsupport/specifications/TradingProducts/OUCH5.0.pdf#page=11">OUCH 5.0 specification, sections 3.2 and 3.6</a>, <code>A</code> means accepted and <code>E</code> means executed. An accepted order can even be marked dead on arrival with no more messages coming. Nasdaq uses a separate feed, ITCH, for market activity. None of those message letters are universal.</p></aside>
+</section>
+<section id="firm">
+<div class="eyebrow">02 &nbsp; Inside the trading firm</div>
+<h2>How does a price become an order?</h2>
+<p class="intro">A trading firm can trade for its own account or handle requests for clients. We’ll focus on a firm trading for itself with direct access to a venue, another name for an exchange in this example. A retail app would usually send instructions to a broker first.</p>
+<div class="split">
+<div class="list">
+<div><h4>1. Decode what changed</h4><p>A feed handler turns network bytes into events such as “add seller B, five at $10.” It checks the message number, looks up XYZ and changes the local book. Keeping an index by seller order ID lets it find B again when B cancels. Some feeds give only total size per price.</p></div>
+<div><h4>2. Decide what to do</h4><p>A <strong>strategy</strong> is code that chooses whether to trade. Our toy rule aims to hold six shares. If the cheapest offer is $10 or less and we have no purchases pending, request the missing shares. Real decisions can depend on other exchanges, fees and how much the firm already owns.</p></div>
+<div><h4>3. Check the request</h4><p>The risk gate checks permissions, price, quantity, data freshness and remaining capacity. A mistake like sending 600 instead of six must be caught here. Waiting for a monitoring dashboard might leave time for the order to trade.</p></div>
+<div><h4>4. Speak the venue’s language</h4><p>The order port converts the approved instruction into the venue’s format and manages the connection. An order management system (OMS) tracks the request and its later reports. These jobs can be functions in the same application.</p></div>
+</div>
+<figure class="box gridpaper diagram">
+<div class="label">Example deployment · one firm</div>
+<div class="flowrow"><div class="part"><b>Research computers</b>Recordings → model</div><div class="part"><b>Risk service</b>Portfolio → limits</div></div>
+<div class="divider">↓ &nbsp; Approved versions &amp; limits &nbsp; ↓</div>
+<div class="flowrow"><div class="part green"><b>Server near the exchange</b>Live prices → decision → checks<br>Order port ⇄ exchange<br>Reports → orders &amp; holdings</div></div>
+<div class="divider">↓ &nbsp; Copies of events &nbsp; ↓</div>
+<div class="flowrow"><div class="part"><b>History</b>Replay &amp; accounting</div><div class="part"><b>Operations</b>Alerts &amp; controls</div></div>
+<figcaption>Only work needed for the next order belongs on the <strong>hot path</strong>, the series of operations that must finish before that order leaves. A dashboard can read a copy. The live limit check stays in the path.</figcaption>
+</figure>
+</div>
+<h3 class="sub">Why count orders that haven’t traded yet?</h3>
+<p>Suppose our maximum holding is ten shares. Two strategies each request six at the same time. Both read zero owned. Both pass a naïve check. If both buy, the firm owns twelve. This is the same race as two web requests using the same single-use coupon.</p>
+<div class="pair">
+<div class="box">
+<span class="label">Try it · buy-only account</span>
+<h3>Can a second order leave?</h3>
+<p>Order 42 already has room for six reserved. Change the second request and the shared limit. Assume zero shares owned and no other orders.</p>
+<div class="js" hidden>
+<label class="row sub" for="size">Second request <output id="sizeVal" for="size">6 shares</output></label>
+<input id="size" type="range" min="1" max="10" value="6">
+<label class="row" for="cap">Maximum holding <output id="capVal" for="cap">10 shares</output></label>
+<input id="cap" type="range" min="6" max="16" value="10">
+</div>
+<div class="calc" id="sum" role="status">0 owned + 6 reserved + 6 new = 12<br><strong class="gold">Block · 2 above the limit of 10</strong></div>
+<button class="js" hidden id="budgetReset">↺ Reset</button>
+</div>
+<div class="box">
+<span class="label mint">One owner for the budget</span>
+<h3>Reserve before sending</h3>
+<p>Give one thread or goroutine responsibility for this account. It processes each request in turn. Checking and reserving become <strong>atomic</strong> here because the next request can’t interrupt them.</p>
+<pre>onBuy(q):
+  if held + pending + q > limit:
+    return REJECT
+  pending += q
+  enqueueApprovedOrder(q)</pre>
+<p>After the competing buyer wins, the two-share fill changes the counts to 2 held and 4 pending. The cancellation releases those four. If sending fails, release only what you know can no longer trade.</p>
+</div>
+</div>
+<details>
+<summary>What if the firm trades at more than one exchange?</summary>
+<p>Suppose a router sees four shares at $10 on venue X and five at $10 on venue Y. It could split the original request, the <strong>parent</strong>, into two <strong>children</strong> for four and two. Track each child separately and add their fills to the parent. Neither exchange knows what the other has promised.</p>
+<p>Reserve the whole six before splitting. If X stops replying, sending four more to Y risks buying twice. Another design divides the firm’s allowance among servers in advance. A server can then decide locally, but capacity on an idle server can sit unused. Moving capacity requires agreement about when the old owner stopped using it.</p>
+</details>
+<details>
+<summary>Who builds the model, and who can stop it?</summary>
+<p>Researchers replay historical events to test an idea. A model might estimate what XYZ is worth from several prices. A <strong>market maker</strong> offers both to buy and to sell, adjusting those prices as inventory and uncertainty change. This is different from our one-off purchase.</p>
+<p>In one possible design, an operations service distributes approved versions and can disable new orders. The live process rejects new risk if its authorization expires. A separate cancel path handles outstanding orders. Stopping the strategy alone can leave orders waiting at the exchange.</p>
+<p>Replay must respect what the strategy knew at decision time. Using the exchange’s later book as the firm’s earlier input would let the simulation see the future.</p>
+</details>
+<aside class="example"><span class="label">Inside two trading firms</span>
+<p><a href="https://www.optiver.com/in-exchange/engineering-the-three-pillars-of-trading-pricing-risk-and-execution/">Optiver</a> describes dedicated systems for valuations, portfolio risk translated into trader limits, and execution machines near exchanges. In <a href="https://www.janestreet.com/tech-talks/production-engineering-when-trading-billions-of-dollars-a-day/">Jane Street’s production engineering talk</a>, checks at the strategy, at the order port and in an outside monitor provide several opportunities to catch a problem. Our six-share reservation is a teaching example of one check.</p></aside>
+<details>
+<summary>Read Jane Street’s design through an incident</summary>
+<p>The production engineering talk illustrates a failure with a fictionalized incident. Imagine the order engine converting an intended price into the wrong network representation. The server might be healthy and responding quickly even while the trades are wrong.</p>
+<figure class="diagram gridpaper">
+<div class="flowrow"><div class="part"><b>Strategy</b>Intended price</div><span class="direction" aria-hidden="true">→</span><div class="part"><b>Order engine</b>Encoded price</div><span class="direction" aria-hidden="true">→</span><div class="part green"><b>Exchange</b>Actual trade</div></div>
+<div class="divider">↓ &nbsp; Compare intention with execution &nbsp; ↓</div>
+<div class="flowrow"><div class="part"><b>Technical monitoring</b>Did the server send it on time?</div><div class="part"><b>Trading monitoring</b>Did we send what we meant?</div></div>
+<figcaption>Two ways to detect a problem, adapted from the talk. Each box describes a responsibility. The talk leaves physical deployment details open.</figcaption>
+</figure>
+<p>Jane Street describes different teams implementing overlapping checks. If every check uses the same broken price converter, they can all agree on the wrong answer. A useful investigation compares the original decision with independently decoded outbound bytes, then checks recent releases and which other order engines received them.</p>
+</details>
+</section>
+
+<section id="exchange">
+<div class="eyebrow">03 &nbsp; Inside the exchange</div>
+<h2>Who gets the last two shares?</h2>
+<p class="intro">The exchange has a different job. Many firms can send instructions at once. For any two that compete, the venue needs a rule for which takes effect first, and a way to show what happened afterward.</p>
+<div class="split">
+<figure class="box gridpaper diagram">
+<div class="label mint">Example deployment · one venue</div>
+<div class="flowrow"><div class="part"><b>Gateway A</b>Our firm</div><div class="part"><b>Gateway B</b>Other firms</div></div>
+<div class="divider">↘ &nbsp; Route by stock symbol &nbsp; ↙</div>
+<div class="flowrow">
+<div class="part green"><b>Partition 1</b>XYZ &amp; ABC<br>Sequence → match<br>One book owner</div>
+<div class="part green"><b>Partition 2</b>DEF &amp; GHI<br>Sequence → match<br>One book owner</div>
+</div>
+<div class="divider">↓ &nbsp; Results from each partition &nbsp; ↓</div>
+<div class="flowrow"><div class="part"><b>Private</b>Order reports</div><div class="part"><b>Public</b>Book changes</div><div class="part"><b>Records</b>Trade history</div></div>
+<figcaption>Both gateways can reach either partition. A partition owns a group of books. A backup can keep a copy, but only the active owner publishes decisions for that group.</figcaption>
+</figure>
+<div class="list">
+<div><h4>Gateway · Is this request admissible?</h4><p>Identify the session, check the message format and permissions, enforce rate limits and find the right destination. A malformed request can fail here. The venue also needs current trading rules, such as whether XYZ is open and which price increments it allows.</p></div>
+<div><h4>Sequencer · Which instruction is next?</h4><p>Give conflicting inputs a definite order. In our example the other buy gets slot 810 and ours gets 811. This job can happen inside the matching engine. A timestamp from a customer’s computer cannot settle the race because clocks and network delays differ.</p></div>
+<div><h4>Matching engine · What trades?</h4><p>Apply one instruction to the authoritative book. In our rule the cheapest eligible sale wins. Among sellers at that price, the oldest goes first. This is <strong>price-time priority</strong>. Other markets can divide a trade according to each seller’s size.</p></div>
+<div><h4>Publishers · Who needs the result?</h4><p>Send each participant its own reports. Encode the visible changes for market data subscribers. Retain records for recovery and later processing. The order in which recipients see these streams can differ.</p></div>
+</div>
+</div>
+<h3 class="sub">Run the matching engine on paper</h3>
+<p>Seller A arrived before B. Both ask $10. C wants $11 and cannot trade with either buyer at the $10 limit. Each row shows the remaining quantities after one instruction.</p>
+<table>
+<thead><tr><th>Instruction</th><th>A · $10</th><th>B · $10</th><th>C · $11</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Start</td><td>4</td><td>5</td><td>3</td><td>9 eligible</td></tr>
+<tr><td>810 · Buy 7</td><td>0</td><td>2</td><td>3</td><td>4 from A, 3 from B</td></tr>
+<tr><td>811 · Buy 6</td><td>0</td><td>0</td><td>3</td><td class="mint">2 from B, 4 canceled</td></tr>
+</tbody>
+</table>
+<p>Notice the two numbers for our request. <strong>42</strong> identifies it at the firm. <strong>811</strong> locates it in one partition’s history. Neither number tells us where a public message belongs in its own stream.</p>
+<details>
+<summary>Predict the outcome if the two buys swap places</summary>
+<p>We take all four from A and two from B. The other buyer gets the three left from B. The final visible book is identical. A database containing just the latest quantities could never tell you which buyer got six. A history of ordered events can.</p>
+<p>Try this order in the <a href="../limit-order-book/#matching">limit order book simulator</a>. Its default book has the same quantities at 101 and 102 price steps. It uses lots instead of shares. Submit the six-lot buy first to inspect the two fills.</p>
+</details>
+<div class="columns">
+<div><h3>Why use a single writer?</h3>
+<p>Let only one worker change the books in a partition. If A has four shares left, two workers cannot both sell those four. The worker can keep prices in memory, a queue of orders at each price and a map from ID to order for cancellations.</p>
+<p>A database could serialize updates too. A dedicated loop can avoid repeated network trips and competition for locks. In return, the team has to build recovery, capacity limits and ways to inspect state without blocking the loop.</p></div>
+<div><h3>How can one writer scale?</h3>
+<p>Run other partitions in parallel. Parse messages, encode reports and write history on separate workers where the rules permit. An order for DEF can finish while XYZ is busy.</p>
+<p>A popular stock can still overload one owner. Moving unrelated books away can help. Splitting XYZ’s buys and sells across independent workers would require coordination every time they match. A trade that must update two products together also needs a shared ordering rule.</p></div>
+</div>
+<aside class="example"><span class="label">Real deployments · Eurex and CME</span>
+<p>In <a href="https://www.eurex.com/resource/blob/48918/29de469336f30d21ea1b8e0225899b4c/data/presentation-insights-into-trading-system-dynamics.pdf#page=42">Deutsche Börse’s T7 topology</a>, a partition-specific gateway and core matching run on the same server. The matching engine assigns priority as it reads requests. Its market data publishers receive results and a separate persistence component handles further records. This is why a box labeled “sequencer” doesn’t imply a dedicated server.</p>
+<p><a href="https://www.cmegroup.com/globex/files/iLinkSessionIDPolicy.pdf#page=4">CME’s iLink guidelines</a> illustrate another routing choice. A participant can manage direct connections to individual market segments or use a convenience gateway that routes for it. In the first design, the participant must know which connection serves each product.</p></aside>
+<details>
+<summary>Read the T7 partition diagram one boundary at a time</summary>
+<figure class="diagram gridpaper">
+<div class="label">One T7 partition · simplified from slide 42</div>
+<div class="part green">
+<b>Same server</b>
+<div class="flowrow"><div class="part"><b>Partition gateway</b>Participant requests</div><span class="direction" aria-hidden="true">→</span><div class="part"><b>Core matching</b>Priority and book</div></div>
+<div class="divider">↓ Matching results</div>
+<div class="flowrow"><div class="part"><b>EOBI</b>Individual visible orders</div><div class="part"><b>EMDI</b>Quantities by price</div></div>
+</div>
+<div class="divider" style="margin-block:12px">↓ &nbsp; Results also pass to a separate component</div>
+<div class="part"><b>Persistence layer</b>Records and confirmations</div>
+<figcaption>The <a href="https://www.eurex.com/resource/blob/5000132/deb710f54695d63a3ad1a14bf22f67e1/data/T7_Release_14.1_-_Function_And_Interface_Overview_Version_1.pdf#page=46">T7 interface overview</a> explains the two views of the same market activity. The downward layout shows the processing stages. It doesn’t guarantee arrival order on a customer’s machine.</figcaption>
+</figure>
+<p>With order-level data you can distinguish the four shares offered by A from the five offered by B in our example. With price-level data you see nine at $10. An application that needs to reason about individual queue entries needs the extra detail and must handle the additional messages.</p>
+<p>The gateway and matcher serving this partition can fail together. Hosting them close to each other reduces communication work but also means that replacing just a network connection may be insufficient. See <a href="#recovery">recovery</a> for the venue’s reset rules.</p>
+</details>
+<details><summary>What happens after matching?</summary>
+<p>The firm updates its <strong>position</strong>, the quantity it holds from trading, and records that it bought two for $20. The seller records the opposite. Both sides compare their records with independent reports. This is called reconciliation.</p>
+<p><strong>Clearing</strong> works out what each party owes. For eligible US securities, <a href="https://www.dtcc.com/products-and-services/clearing-settlement-services/equities-clearing/cns">NSCC’s Continuous Net Settlement system</a> combines transactions into a daily amount per security and member. A member buying six and selling four could end up due two. <strong>Settlement</strong> completes the movement of securities and funds. Our “confirmed holdings” counter tracks reported trades and skips this later process.</p></details>
+</section>
+<section id="latency">
+<div class="eyebrow">04 &nbsp; Latency and load</div>
+<h2>Where does an order spend its time?</h2>
+<p class="intro"><strong>Latency</strong> is elapsed time between two points. If you start a timer inside the matcher, you miss the time our order spent behind the other buyer. If you stop it when the firm sends a packet, you learn nothing about who won.</p>
+<div class="three">
+<div class="box"><span class="label">Firm · tick to order</span><h3>How fast did we react?</h3><p>From an arriving market update (a tick here) at the firm’s network card to the outgoing order at that card. Includes decoding, deciding, checking and encoding.</p></div>
+<div class="box"><span class="label mint">Exchange · processing</span><h3>How fast was the venue?</h3><p>From an order entering the venue to a specific response leaving it. Gateway work, waiting and publishing can all matter. Name the response you measured.</p></div>
+<div class="box"><span class="label gold">Firm · round trip</span><h3>When did we hear back?</h3><p>From sending an order to receiving its acknowledgment at the firm. Includes the network both ways and venue processing. A fill may arrive later or never occur.</p></div>
+</div>
+<h3 class="sub">Make a busy partition wait</h3>
+<p>A microsecond (µs) is one millionth of a second. Suppose the firm reacts in 4 µs, the network takes 3 µs each way, and the venue spends 2 µs on gateway and reply work combined. A worker processes one command at a time. How much does a burst ahead of us cost?</p>
+<div class="lab">
+<div class="row toolbar"><h3>Time until acknowledgment</h3><span class="label">Illustrative times · µs</span></div>
+<div class="pair diagram" style="margin-top:0">
+<div>
+<div class="js" hidden>
+<label class="row" for="ahead">Commands ahead <output id="aheadVal" for="ahead">8</output></label>
+<input id="ahead" type="range" min="0" max="30" value="8">
+<label class="row" for="cost">Time per command <output id="costVal" for="cost">2 µs</output></label>
+<input id="cost" type="range" min="1" max="5" value="2">
+<div class="actions"><button id="quiet">Empty queue</button><button id="burst">Burst of 30</button><button id="timingReset">↺ Reset</button></div>
+</div>
+<p class="small">Assume all queued work is ready before we start waiting. Every command takes the same time. No other work, stalls or overlap are modeled.</p>
+</div>
+<figure>
+<div class="legend"><span class="key" style="--c:var(--blue)">Fixed work</span><span class="key" style="--c:var(--gold)">Waiting</span><span class="key" style="--c:var(--mint)">Our match</span></div>
+<div class="chart">
+<div class="chartlabel">Empty queue<b id="quietTotal">14 µs</b></div><div class="bar" aria-hidden="true"><span id="base1" style="width:40%"></span><span class="work" id="base2" style="width:6.667%"></span></div>
+<div class="chartlabel">Selected load<b id="busyTotal">30 µs</b></div><div class="bar" aria-hidden="true"><span id="fixed" style="width:40%"></span><span class="wait" id="wait" style="width:53.333%"></span><span class="work" id="match" style="width:6.667%"></span></div>
+</div>
+<figcaption>Both bars use the same scale. Segments group costs by type, regardless of when they occur.</figcaption>
+</figure>
+</div>
+<div class="labfoot" role="status"><div class="calc" id="math">4 reaction + 6 network + 2 gateway/reply + (8 × 2) waiting + 2 matching = 30 µs</div>
+<p id="effect">Waiting takes 16 µs. The order round trip takes 26 µs, excluding the firm’s 4 µs reaction.</p></div>
+</div>
+<p>With the default worker, 1,000,000 ÷ 2 = 500,000 commands per second is the ideal service capacity. That’s a rate, called <strong>throughput</strong> when measured as work completed per second. Even if average arrivals are lower, thirty commands arriving together still make the next command wait 60 µs.</p>
+<aside class="example"><span class="label">Measured example · Eurex</span>
+<p>In its <a href="https://www.eurex.com/resource/blob/48918/29de469336f30d21ea1b8e0225899b4c/data/presentation-insights-into-trading-system-dynamics.pdf#page=19">micro-burst analysis for 19 August 2026</a>, Deutsche Börse gives typical rates at three observation points. A micro-burst is a brief surge of arrivals.</p>
+<div class="flowrow"><div class="part"><b>Gateway input</b>8,000 per ms</div><span class="direction" aria-hidden="true">→</span><div class="part"><b>Engine input</b>≈ 500 per ms</div><span class="direction" aria-hidden="true">→</span><div class="part green"><b>Match starts</b>≈ 300 per ms</div></div>
+<p>One millisecond (ms) is 1,000 µs. At 300 starts per millisecond, the average spacing between starts is about 3.3 µs. That spacing says nothing about how long an individual request already waited. These rates describe specific stages under burst conditions. They are neither guaranteed capacity nor measurements from the simulator.</p></aside>
+<details><summary>Why can’t we just let the queue grow?</summary>
+<p>At 600,000 arrivals per second and 500,000 completions, 100,000 extra commands collect each second. A queue with 10,000 empty slots fills in 0.1 seconds under that steady load. Older orders then reflect increasingly outdated prices.</p>
+<p>A fixed-size queue forces a decision. A gateway might limit senders or explicitly reject new work before accepting it. A firm might stop generating new orders and reserve capacity for cancels. Slowing a producer when a consumer falls behind is called <strong>back pressure</strong>. A broadcast feed may keep coming anyway, so a slow reader needs recovery.</p></details>
+<h3 class="sub">From code to a rack of machines</h3>
+<div class="columns">
+<div>
+<h4>Shorten the distance</h4>
+<p>In <strong>colocation</strong>, firms rent space near an exchange’s equipment. A dedicated cable connects a firm’s network to the venue’s access network. Switches direct packets to the appropriate machine. The firm and exchange still administer separate systems.</p>
+<p>The network interface card (NIC) puts arriving data into memory. Software can wait for a wake-up or keep checking for new packets. Constant checking, called busy polling, can reduce wake-up delays at the cost of occupying a CPU core.</p>
+</div>
+<div>
+<h4>Minimize work per message</h4>
+<p>A binary message can store quantity at a known byte offset. Reading it directly avoids building a tree of text fields. Reusing buffers reduces temporary objects. A single owner may keep recently used data in the CPU’s fast local cache.</p>
+<p>Every extra thread handoff needs coordination. A <a href="#handoffs">ring buffer</a> can help when stages really can overlap. A direct function call is simpler if they can’t.</p>
+</div>
+</div>
+<aside class="example"><span class="label">Software and specialized hardware</span>
+<p><a href="https://www.janestreet.com/tech-talks/safe-at-any-speed/">Jane Street’s packet processor talk</a> explores processing market data on one CPU core. <a href="https://www.imc.com/hk/careers/jobs/4871364101">IMC describes engineering work</a> on field-programmable gate arrays (FPGAs), chips configured to implement logic in hardware. Parsing a fixed message format is a candidate for a hardware pipeline. Changing that logic takes different tools and testing than editing a handler. Start with a correct software baseline.</p></aside>
+<details><summary>How would I investigate a slow order in production?</summary>
+<ol>
+<li>Record the order ID and session along with receive, send and reply times. Within one machine use a clock that measures elapsed time without jumping when wall time changes. Across machines, validate clock synchronization and its error before subtracting timestamps.</li>
+<li>Measure time in queues separately from processing. Compare the median with p99, the value at or below which roughly 99% of observations fall. Record rejects and timeouts too. Measuring only successful orders can hide overload.</li>
+<li>Replay an arrival pattern that includes busy bursts. Look for slow orders near queue growth, memory cleanup or thread scheduling delays. Change one factor at a time and remeasure.</li>
+</ol>
+<p>Continue with <a href="../tail-latency/">tail latency</a>, <a href="../cpu-caches/">CPU caches</a>, <a href="../gc-zero-allocation/">buffer reuse</a>, <a href="../java-memory-model/">ring buffers</a> or <a href="../linux-os-tuning/">Linux networking</a>.</p></details>
+</section>
+
+<section id="handoffs">
+<div class="eyebrow">05 &nbsp; Threads and ring buffers</div>
+<h2>Does every arrow need a queue?</h2>
+<p class="intro">Suppose you turn the four boxes at the firm into four workers. Order 42 now waits three times for a worker to notice it. If each worker needs the previous answer immediately, what did the extra threads buy you?</p>
+<p>Start with a direct call. A <strong>producer</strong> creates a message and a <strong>consumer</strong> handles it. A queue holds work between them. Add one when they can do useful work independently, such as receiving the next packet while processing the previous one. Measure whether the overlap pays for waking another worker, moving data between cores and waiting in line.</p>
+<div class="three">
+<div class="box"><span class="label">Same worker</span><h3>Call a function</h3>
+<p>One strategy owns the account. It checks the latest local book, reserves six shares and encodes the buy. Each step needs the last result. A queue between the limit check and reservation would make it easier to admit another order in the middle.</p></div>
+<div class="box"><span class="label mint">One reader</span><h3>Bound the handoff</h3>
+<p>A dedicated receiver can hand decoded updates to one book owner. Start with a bounded Java queue or a buffered Go channel. If profiling shows the handoff dominates, benchmark a <strong>single-producer, single-consumer</strong> (SPSC) ring against it.</p></div>
+<div class="box"><span class="label gold">Several readers</span><h3>Share a sequence</h3>
+<p>Both a recorder and a decoder need <em>every</em> input. Two workers taking from one ordinary queue would split the work. The Java <strong>LMAX Disruptor</strong> lets each reader follow the same in-memory stream at its own pace and wait for required predecessors.</p></div>
+</div>
+<h3 class="sub">Where a Disruptor fits at an exchange</h3>
+<p>Suppose each incoming command must be decoded, saved to an append-only record called a <strong>journal</strong> and copied to a second machine for recovery. This last job is called <strong>replication</strong>. The three workers can start from the same bytes. A fourth worker needs all three to finish before it can act.</p>
+<div class="split" style="margin-top:16px">
+<figure class="box diagram gridpaper">
+<div class="label">One process · one input stream</div>
+<div class="flowrow"><div class="part"><b>Receiver publishes bytes</b>Buy 6 XYZ at $10 · order 42</div></div>
+<div class="divider">↓ &nbsp; Each reads the same event &nbsp; ↓</div>
+<div class="flowrow"><div class="part green"><b>Decode</b>Build command</div><div class="part green"><b>Journal</b>Save input</div><div class="part green"><b>Replicate</b>Send copy</div></div>
+<div class="divider">↓ &nbsp; Wait for all three for this input &nbsp; ↓</div>
+<div class="flowrow"><div class="part"><b>One business logic worker</b>Apply commands in sequence</div></div>
+<figcaption>Adapted from the <a href="https://martinfowler.com/articles/lmax.html">historical LMAX input pipeline, figures 2–3</a>. The order details are ours. Another venue may set a different point at which it waits for storage or replication.</figcaption>
+</figure>
+<div class="list">
+<div><h4>1. Claim, fill, publish</h4><p>A ring buffer is a fixed array that wraps back to the start. The producer claims the next number, fills a reusable slot, then publishes so readers can see complete data. The number keeps increasing even when the array index repeats.</p></div>
+<div><h4>2. Wait for prerequisites</h4><p>Each worker tracks the last number it finished. A <strong>sequence barrier</strong> lets the business worker start event 1 only when its prerequisites have all reached 1. It can process 1 while the other workers prepare 2.</p></div>
+<div><h4>3. Protect unread slots</h4><p>A <strong>gating sequence</strong> tells the producer how far a required reader has progressed. Here the final worker already waits for all three, so gating on its progress protects them too. Once it advances, nobody may keep a reference to the reusable event.</p></div>
+</div>
+</div>
+<div class="lab" id="ring-lab">
+<div class="toolbar row"><h3>Can the receiver reuse the next slot?</h3><span class="label" id="ringFree">0 of 4 slots free</span></div>
+<div class="controls"><p>Try a smaller pipeline with two independent required readers. The decoder finished events 0–3. The journal hasn’t saved any. Event 1 carries order 42. Predict which reader has to move before slot 0 can be reused.</p></div>
+<div class="diagram gridpaper">
+<div class="slots" id="slots">
+<div class="part next-slot"><small>Slot 0 · next</small><b>Event 0</b>Needs journal</div>
+<div class="part"><small>Slot 1</small><b>Event 1</b>Needs journal</div>
+<div class="part"><small>Slot 2</small><b>Event 2</b>Needs journal</div>
+<div class="part"><small>Slot 3</small><b>Event 3</b>Needs journal</div>
+</div>
+<div class="row small" style="margin-top:18px"><span id="decoderAt">Decoded through 3</span><span id="journalAt">Journal empty</span></div>
+</div>
+<div class="notes" role="status" aria-atomic="true"><p id="ringResult">Event 4 needs slot 0. Try publishing, save one event, then try again.</p></div>
+<div class="labfoot actions js" hidden>
+<button class="primary" id="ringPublish">Publish 4</button><button id="ringSave">Save 0</button><button id="ringDecode" disabled>Decode next</button><button id="ringReset">↺ Reset</button>
+</div>
+</div>
+<details><summary>Work the wraparound by hand</summary>
+<p>Divide the event number by four and keep the remainder. Both 0 and 4 land in slot 0. Overwriting 0 would destroy the journal’s only input for that event. Once both readers finish 0, the producer can write 4. Event 5 needs slot 1, so the journal must also save order 42 first.</p>
+<p>These ring numbers are local. Event 1 happens to carry the firm’s order 42, which gets position 811 in the exchange example. A restart can erase the entire ring. Recovery depends on records that survive the failure.</p></details>
+<details><summary>How would I choose and size a queue in Java or Go?</summary>
+<p>Draw the actual writers and readers first. Two network threads writing one SPSC queue break its one-writer assumption. Use a queue designed for multiple producers, or one ring per receiver with a worker that decides how to merge them. The exchange still needs a rule for assigning market priority.</p>
+<p>Try a bounded <code>ArrayBlockingQueue</code> in Java or <code>make(chan Update, 1024)</code> in Go. With a nonblocking offer or send, handle the full case explicitly. A Java Disruptor can also signal insufficient space on an attempted publish. Blocking a worker that must drain this same queue can leave it stuck forever.</p>
+<p>In Go, if two goroutines must each see every command, one option is a dispatcher that sends a copy to each of two bounded channels. Copying a struct with a byte slice still shares the underlying bytes. Give the readers immutable data or copy the bytes before reusing the receive buffer. A slow required channel still limits progress.</p>
+<p>If 600,000 messages arrive per second and 500,000 finish, a 2 ms burst adds (600,000 − 500,000) × 0.002 = <strong>200 waiting messages</strong>. With no new arrivals, draining them takes 200 ÷ 500,000 = 400 µs. A 256-slot ring could hold that burst if initially empty, yet still miss a 100 µs wait budget. Test longer bursts, reader pauses and the oldest event’s age.</p>
+<p>The <a href="https://lmax-exchange.github.io/disruptor/user-guide/">Disruptor user guide</a> covers preallocation, dependency graphs and how workers wait. Try the <a href="../java-memory-model/#ring">SPSC visibility lab</a> to see why a reader must observe the filled slot before using it.</p></details>
+<details><summary>What should happen when the ring is full?</summary>
+<ul>
+<li><strong>New orders.</strong> Slow intake or reject explicitly before acceptance. Preserve capacity for cancel traffic and reports. After accepting an order, honor the promised handling and recovery rules.</li>
+<li><strong>Incremental prices.</strong> The publisher may keep sending. Losing a change invalidates the local book. Stop dependent decisions and <a href="#recovery">repair the gap</a>. Replacing an old complete quote with a newer complete quote is safe only if the consumer needs just the latest value.</li>
+<li><strong>Required journal or fill processing.</strong> Stop admitting dependent work if necessary, retain recoverable input and alert operators. Advancing a reader’s counter before the promised write completes would misrepresent what is safe.</li>
+<li><strong>Optional charts.</strong> Copy the fields needed into a separate bounded stream. Sample or combine updates if permitted. Simply removing a slow reader from the gating set while it still reads reusable slots risks corrupting its data.</li>
+</ul></details>
+<p class="sub"><strong>Crossing a machine boundary?</strong> Encode the event and send it over a transport. A ring on either end can smooth local bursts. The network protocol and storage design must still handle lost connections, duplicates and restarts.</p>
+<aside class="example"><span class="label">Cboe · Back pressure across a connection</span>
+<p>In the <a href="https://res-certification.cboe.com/resources/membership/Cboe_US_Equities_FIX_Specification.pdf#page=11">2025 US Equities FIX specification</a>, Cboe describes a handler that pauses reading from the firm’s connection above 1,024 unacknowledged messages. It resumes below 960. The gap between thresholds avoids switching back and forth on every reply.</p>
+<p>While reading is paused, network buffers can fill until the sender also has to wait. That’s the effect a client can observe. The spec leaves the handler’s internal queue implementation open.</p></aside>
+</section>
+
+<section id="consistency">
+<div class="eyebrow">06 &nbsp; Consistency and ownership</div>
+<h2>Which decisions have to agree?</h2>
+<p class="intro">Order 42 reserves six of ten shares. One millisecond later, a dashboard shows zero reserved. That might be fine for a historical chart. If a second trading server uses the same value to approve six more, the firm can end up with twelve. The right guarantee depends on <strong>what the reader can do</strong>.</p>
+<h3 class="sub">Three meanings people give to “real time”</h3>
+<div class="three">
+<div class="box"><span class="label">Latency · how fast?</span><h3>Meet a deadline</h3><p>A trading loop may aim to decide within 50 µs of receiving a price. Timing the computation tells you whether it was fast. It could still have read yesterday’s limit.</p></div>
+<div class="box"><span class="label mint">Freshness · how old?</span><h3>Use a valid view</h3><p>A strategy might require an unbroken feed and a valid heartbeat within 5 ms. A heartbeat is a periodic liveness message. Check processing lag too. Even a healthy local book can trail the exchange by a packet.</p></div>
+<div class="box"><span class="label gold">Ordering · what counts?</span><h3>Respect completed work</h3><p>If a reservation succeeds before a second check starts, that check must include it. Concurrent requests may go in either order, but each must see the effect of the one placed before it.</p></div>
+</div>
+<p class="small" style="margin-top:12px">The two time budgets are invented examples. A quiet stock can go without a price change even while its feed is healthy.</p>
+<h3 class="sub">Give a precise promise to each operation</h3>
+<div class="list">
+<div><h4>One shared decision can be linearizable</h4>
+<p>When someone asks for “strong consistency” or “real-time consistency,” ask which completed operation the next caller must see. For a single account, make <code>reserveIfAvailable(6)</code> appear to happen at one instant between request and reply. This is <a href="https://jepsen.io/consistency/models/linearizable">linearizability</a>.</p>
+<p>Two separate calls, <code>readAvailable()</code> and <code>reserve(6)</code>, can race even when each call individually meets this guarantee. Another buyer can act between them. Put the check and change in one operation.</p></div>
+<div><h4>Several machines need a plan for conflicting actions</h4>
+<p><strong>Distributed consistency</strong> describes what clients can observe when state lives on multiple machines. If two servers can spend the same allowance, route both through one owner, coordinate the updates, or divide the rights in advance. The same rule applies when replacing a failed owner. Two independent books with no shared constraint can proceed separately.</p></div>
+<div><h4>A derived view can converge later</h4>
+<p>With <a href="https://www.allthingsdistributed.com/2008/12/eventually_consistent.html">eventual consistency</a>, once writes stop and communication recovers, copies eventually agree. There’s no maximum delay in that promise. A chart can show “through report 80” while the source is at 83. It needs a way to fetch 81–83 or rebuild. A stale chart must never authorize a buy.</p></div>
+<div><h4>What survives a crash is a separate question</h4>
+<p><strong>Durability</strong> means a completed change survives the failures you promise to tolerate. A single worker can serialize every reservation perfectly and still lose them all when its process dies. Before sending order 42, make sure the replacement can recover the reservation or will block new orders until it reconciles the account.</p></div>
+</div>
+<details><summary>How does this translate to a web application and a database?</summary>
+<p>For a single budget row you might run a conditional update like this. Assume a positive, validated quantity, a unique account key and a database that serializes conflicting updates to this row and checks the condition against the updated value.</p>
+<pre>UPDATE budget
+SET pending = pending + :qty
+WHERE account = :account
+  AND held + pending + :qty &lt;= max_holding</pre>
+<p>One changed row means the reservation succeeded once the transaction commits. Zero means do not send. To handle retries, record a unique request ID, its outcome and an instruction to send in the same transaction. A sender can then recover outstanding work. A timeout at the venue still needs <a href="#recovery">order reconciliation</a>.</p>
+<p>If one order consumes both a desk budget and a firm budget, two independent commits can leave half a reservation. Use a transaction covering both with appropriate isolation, such as <a href="https://jepsen.io/consistency/models/strict-serializable">strict serializability</a> when real-time order matters, or allocate a safe share of the firm budget to each desk first. Moving the logic into memory preserves the need for these guarantees.</p></details>
+<h3 class="sub">Now put the two senders in different buildings</h3>
+<p>Both sites begin with zero holdings. Each submits one buy, approved in full or refused. No fills or cancellations arrive during this test. Site A hosts the shared owner in the second design. The third design gives A six rights and B four before trading starts. What can B safely do if it loses contact with A?</p>
+<div class="lab" id="limit-lab">
+<div class="toolbar row"><h3>Two sites, one ten-share limit</h3><span class="label">Firm · buy reservations</span></div>
+<div class="controls js" hidden>
+<div class="control-grid">
+<label for="askA">A requests <output for="askA" id="qtyA">6 shares</output><input id="askA" type="range" min="1" max="6" value="6"></label>
+<label for="askB">B requests <output for="askB" id="qtyB">6 shares</output><input id="askB" type="range" min="1" max="6" value="6"></label>
+</div>
+<div class="row"><label for="budgetLink">Connection between sites</label><select id="budgetLink"><option value="up">Connected · A goes first</option><option value="down">Disconnected</option></select></div>
+</div>
+<div class="diagram gridpaper">
+<div class="row small" style="margin-bottom:18px"><span>Approved shares &nbsp; · &nbsp; <b class="blue">A</b> + <b class="mint">B</b></span><span class="gold">Last two slots exceed the limit</span></div>
+<div id="outcomes" role="status" aria-atomic="true">
+<div class="compare"><strong>Independent copies</strong><b class="gold">6 + 6 = 12 · over by 2</b><p>Both sites read ten free before either update arrives. Reconciling later can’t undo a trade.</p></div>
+<div class="compare"><strong>One owner at A</strong><b>6 + 0 = 6</b><p>A reserves six first. Four remain, so B’s request for six fails.</p></div>
+<div class="compare"><strong>Split rights · 6 / 4</strong><b>6 + 0 = 6</b><p>A reserves all six of its rights. B may use at most four locally.</p></div>
+</div>
+</div>
+<div class="notes"><p>Try disconnecting B and asking for four there. Then reconnect and try A = 2, B = 6. Which safe design leaves usable capacity idle?</p></div>
+<div class="labfoot actions js" hidden><button id="splitCase">Link down · 6 + 4</button><button id="poolCase">Connected · 2 + 6</button><button id="limitReset">↺ Reset</button></div>
+</div>
+<details><summary>Why does dividing the limit work, and when does it hurt?</summary>
+<p>Each site must keep its own <strong>held + pending</strong> within its grant, even across a restart. Add the two inequalities and the total cannot exceed 6 + 4 = 10. A disconnected B can therefore approve four from its grant if its other controls remain valid. With one owner at A, B can’t obtain approval while disconnected.</p>
+<p>With the link up, A requesting two leaves eight in the shared pool. B can reserve six there. With separate grants, B has only four, so its six-share request fails even though A has four unused. This is the cost of local decisions.</p>
+<p>To transfer two unused rights, A must first durably give them up. Record a unique transfer, then let B apply it once. A lost reply must lead to a status check or replay of the same transfer. Never assume an unreachable site’s rights are unused. A failover copy of A must inherit the reduced grant and all outstanding reservations.</p>
+<p>The <a href="https://asc.di.fct.unl.pt/~nmp/pubs/tr-corr-1-2015.pdf">bounded counter paper by Balegas and colleagues</a> develops this idea for replicated data. Our buy-only example omits sells, changing prices and correlated positions. A complex portfolio rule may need a central calculation or more conservative local bounds.</p></details>
+
+<h3 class="sub" id="component-guide">Component guide for a design review</h3>
+<p>Take one row at a time. Identify who can change the state, who only observes it and what would go wrong if a copy fell behind. The same service can expose a strict reservation operation and a slower reporting view.</p>
+<p class="small">Review <a href="#handoffs">queues inside one process</a>, <a href="#consistency">consistency guarantees</a> or <a href="#sites">placement across sites</a>. The table describes the example system.</p>
+<table class="matrix" aria-labelledby="component-guide">
+<thead><tr><th scope="col">Component</th><th scope="col">How work moves</th><th scope="col">What must agree</th><th scope="col">Where it runs and why</th></tr></thead>
+<tbody>
+<tr><th scope="row">Firm · feed → book</th><td data-topic="How work moves">Direct call or SPSC ring if the receiver has its own core.</td><td data-topic="What must agree">Apply each feed unit in order. Enforce freshness and stop on gaps. No vote with the exchange.</td><td data-topic="Where it runs and why">Near market access and the strategy. Another site can build its own copy from a feed.</td></tr>
+<tr><th scope="row">Firm · strategy → risk</th><td data-topic="How work moves">Call the account owner directly or queue proposals to it.</td><td data-topic="What must agree">Check and reserve atomically. Other sites need that owner or exclusive grants.</td><td data-topic="Where it runs and why">Keep the live check beside execution. Coordinate grants and changes away from the per-order loop.</td></tr>
+<tr><th scope="row">Firm · order port → venue</th><td data-topic="How work moves">One session writer. Send encoded messages over the network.</td><td data-topic="What must agree">Track session order and unique requests. An uncertain send still consumes capacity.</td><td data-topic="Where it runs and why">Close to the venue gateway. Block the old sender before a replacement can send.</td></tr>
+<tr><th scope="row">Firm · reports → holdings</th><td data-topic="How work moves">Feed an ordered worker. A bounded queue can absorb bursts.</td><td data-topic="What must agree">Count each fill once. Keep unknown amounts reserved until reports reconcile.</td><td data-topic="Where it runs and why">Close to risk. Keep recoverable IDs and counts outside the failed host.</td></tr>
+<tr><th scope="row">Exchange · gateway → matcher</th><td data-topic="How work moves">Route to one book owner. A local ring may connect stages.</td><td data-topic="What must agree">Agree on one order for competing instructions and rule changes. No global order for unrelated books.</td><td data-topic="Where it runs and why">Keep priority assignment close to the book. Only one authority may publish for XYZ.</td></tr>
+<tr><th scope="row">Exchange · journal → backup</th><td data-topic="How work moves">Local readers can share a Disruptor. Remote copies use a replication protocol.</td><td data-topic="What must agree">Decide what must survive before a final reply. A backup must have the committed history to take over.</td><td data-topic="Where it runs and why">Keep copies where one outage cannot destroy them all. Waiting for a remote copy adds latency.</td></tr>
+<tr><th scope="row">Exchange · publishers</th><td data-topic="How work moves">Separate public and private streams, each with recovery rules.</td><td data-topic="What must agree">Delivery can lag. Preserve each required sequence. Public data cannot substitute for a fill.</td><td data-topic="Where it runs and why">Encode near the matcher. Isolate slow subscribers so they cannot stall matching.</td></tr>
+<tr><th scope="row">Limits, stops and ownership</th><td data-topic="How work moves">Distribute versioned rules. Enforce them at the point of action.</td><td data-topic="What must agree">Coordinate who may issue grants or enable a sender. Require evidence of enforcement before declaring a stop complete.</td><td data-topic="Where it runs and why">Local gates, independently reachable controls. Block new risk when authority expires.</td></tr>
+<tr><th scope="row">Trade ledger and settlement</th><td data-topic="How work moves">Ingest durable trade records with replay and duplicate checks.</td><td data-topic="What must agree">Posting can happen later. Each economic change needs accurate, balanced entries and a controlled correction process.</td><td data-topic="Where it runs and why">Run separately from matching. Reconcile totals before closing the accounting period.</td></tr>
+<tr><th scope="row">Charts and research</th><td data-topic="How work moves">Copy results to a separate store or stream.</td><td data-topic="What must agree">Eventual convergence is enough for these views. Show data age and rebuild missing history.</td><td data-topic="Where it runs and why">Can run far away. Losing a chart should leave trading and required controls intact.</td></tr>
+</tbody>
+</table>
+<details><summary>Can a stop command use an eventually consistent cache?</summary>
+<p>Suppose version 17 permits trading and version 18 disables it. An isolated port still running 17 can send orders. A dashboard that has saved 18 can honestly say “stop requested.” It can say “stopped” only when every relevant route is confirmed disabled or independently blocked.</p>
+<p>One design grants permission for a limited time, rejects older versions and stops new risk locally if renewal fails. This allows a window until expiry and depends on explicit clock and pause assumptions. If that delay is unacceptable, the design needs stricter enforcement at a reachable gateway. Confirm cancellations separately because stopping new sends leaves existing orders exposed.</p></details>
+</section>
+
+<section id="recovery">
+<div class="eyebrow">07 &nbsp; Recovery</div>
+<h2>What if a message disappears?</h2>
+<p class="intro">Start by identifying which record is unreliable. A missing price update makes the firm’s picture of the market stale. A missing private report makes its own exposure uncertain. A failed exchange machine puts the authoritative history at stake. Each needs a different repair.</p>
+<h3 class="sub">1. Repair the firm’s copy of the book</h3>
+<p>One way to distribute prices is <strong>multicast</strong>. The network copies a packet, a small block of data, from one publisher to many subscribers. A common transport here is UDP (User Datagram Protocol). It leaves the application to handle packets that go missing, arrive twice or arrive out of order. Numbering the updates lets a receiver detect a gap.</p>
+<div class="lab">
+<div class="toolbar row"><h3>Find the missing update</h3><span class="label mint">XYZ · $10 offers</span></div>
+<div class="diagram gridpaper">
+<p>Start at message 500 with nine shares. The exchange reports the same trades from our race, one change per message.</p>
+<div class="flowrow">
+<div class="part"><b>501</b>Remove 4</div>
+<div class="part" id="missing"><b class="gold">502</b>Missing</div>
+<div class="part"><b>503</b>Remove 2</div>
+</div>
+</div>
+<div class="tracecopy" aria-live="polite"><h4 id="gapTitle">Five left in the last trusted copy</h4><p id="gapText">We applied 501, so 9 − 4 = 5. We expected 502 and received 503. Should the strategy use 503 right away?</p></div>
+<div class="labfoot actions js" hidden>
+<button id="skipGap">Try skipping 502</button><button class="primary" id="repair">Recover 502</button><button id="gapReset">↺ Reset</button>
+</div>
+</div>
+<details><summary>Work the numbers and recover from a longer gap</summary>
+<p>Skipping 502 leaves 5 − 2 = 3 phantom shares. Mark the book stale, pause decisions that depend on it and buffer 503. Recover the missing reduction of three from a second feed or a retransmission service. Now 5 − 3 − 2 = 0. Ignore a later duplicate 502.</p>
+<p>For a larger gap, request a <strong>snapshot</strong>, a full image at a known message number. Keep collecting newer messages while loading it. An image through 502 already contains the first two reductions. Apply only 503 and later contiguous updates. If the buffer overflows or another gap remains, keep trading on that view disabled and restart recovery as needed.</p></details>
+<aside class="example"><span class="label">Cboe · Public feed repair</span><p>In <a href="https://www.cboe.com/document/tech-spec/document/technical-specifications/cboe-titanium-u.s.-equitiesoptions-multicast-pitch-specification">Cboe’s US Multicast PITCH specification</a>, numbered messages belong to a unit, a group of symbols. A gap service handles limited requests. A Spin Server supplies book images. Clients buffer live traffic while receiving the image. The lab uses invented message numbers and simplified quantity changes.</p></aside>
+<h3 class="sub">2. Recover an order after a disconnect</h3>
+<p>Our firm sends six, then the connection drops. Even a reliable, ordered byte stream like TCP (Transmission Control Protocol) can break after the exchange acts but before the application reads the response. A second order with a fresh ID could buy six more. After a timeout, the outcome is still unknown.</p>
+<div class="three">
+<div class="box"><span class="label gold">Uncertain</span><h3>Keep the reservation</h3><p>Order 42 may still trade. Keep its remaining quantity against the budget and restrict further activity that depends on knowing its state. Retain the original session and order references.</p></div>
+<div class="box"><span class="label">Reconcile</span><h3>Recover the reports</h3><p>Use the venue’s recovery procedure to request missed reports or compare with an authorized independent copy. Verify whether orders survived the disconnect. A list of open orders alone omits completed trades.</p></div>
+<div class="box"><span class="label mint">Resolved</span><h3>Apply each fill once</h3><p>For our two-share fill, move two from pending to owned. A repeated copy of that same execution changes nothing. Release four when cancellation is confirmed. Resume when records agree.</p></div>
+</div>
+<p class="sub"><a href="https://www.cmegroup.com/solutions/market-access/globex/trade-on-globex/faq-drop-copy.html">CME Globex Drop Copy</a> provides copies of acknowledgments and execution reports over a separate path. Receiving both an original and a copy gives two observations of the same event. Use the venue’s documented identifiers and scope to recognize it. Order ID alone would also suppress legitimate additional fills.</p>
+<h3 class="sub">3. Rebuild a failed exchange partition</h3>
+<div class="split" style="margin-top:18px">
+<div class="list">
+<div><h4>Keep an ordered journal</h4><p>A journal is a history you append to. In this design it includes every input needed to repeat a decision, including rule changes and time-based expirations. A second machine receives those inputs too. Copying them is called replication.</p></div>
+<div><h4>Take snapshots at known boundaries</h4><p>Save the actual orders in queue order, IDs, market status, relevant rules and last applied sequence. A price total alone loses priority. Load a snapshot and process later records again. This is replay.</p></div>
+<div><h4>Hand over authority safely</h4><p>Stop the former owner from publishing, even if it comes back online. This is called fencing. Verify the replacement’s history before allowing it to publish. Replaying old inputs must not send a second set of trades to customers.</p></div>
+</div>
+<figure class="box diagram gridpaper">
+<div class="label">Example · restart from slot 809</div>
+<div class="flowrow"><div class="part"><b>Snapshot through 809</b>A × 4 &nbsp; B × 5 &nbsp; C × 3</div></div>
+<div class="divider">↓ &nbsp; Replay journal entry 810 · buy 7</div>
+<div class="flowrow"><div class="part"><b>A × 0 &nbsp; B × 2 &nbsp; C × 3</b>Other buyer gets 7</div></div>
+<div class="divider">↓ &nbsp; Replay journal entry 811 · buy 6</div>
+<div class="flowrow"><div class="part green"><b>A × 0 &nbsp; B × 0 &nbsp; C × 3</b>Order 42 gets 2, cancels 4</div></div>
+<figcaption>Replay is deterministic when the same starting state and inputs always produce the same results. Reading the current time or a changing external price during replay can break that guarantee.</figcaption>
+</figure>
+</div>
+<aside class="example"><span class="label">Two different recovery designs</span>
+<p>The <a href="https://martinfowler.com/articles/lmax.html">historical LMAX case study</a> describes several copies running the same business logic, with output enabled from one. That is one implementation of replay and redundancy.</p>
+<p>The <a href="https://www.eurex.com/resource/blob/5000134/ab8753777fb1ef9ddc0f41c8bdcb60ef/data/T7_-_Incident_Handling_Guide_v.5.9.pdf#page=20">T7 incident guide, §3.5</a> describes a market reset after combined gateway and matching engine failure. A preliminary acknowledgment can precede persistence. The replacement loads saved persistent orders and removes non-persistent orders and quotes. Clients have to reconnect.</p>
+<p><strong>Ask what the reply guarantees.</strong> If a design promises survival of one machine’s loss before replying, it must establish a recoverable copy elsewhere first. Waiting adds latency. A preliminary reply allows a different trade-off and requires explicit recovery rules.</p></aside>
+</section>
+<section id="sites">
+<div class="eyebrow">08 &nbsp; Placement and data center failure</div>
+<h2>What should be close, and what must survive?</h2>
+<p class="intro">Move the firm’s order port next to the exchange. A shorter cable helps every order. Now put the only backup in that same rack. A single power failure can take both machines away. A <strong>failure domain</strong> is a group of components that one fault can disable together.</p>
+<h3 class="sub">Draw the live path and the recovery path separately</h3>
+<div class="columns">
+<figure class="box gridpaper diagram">
+<div class="label">Site A · active path for XYZ</div>
+<div class="flowrow"><div class="part"><b>Firm · execution server</b>Feed → local book → strategy<br>Risk grant → order port</div></div>
+<div class="divider">↓ &nbsp; Short network path &nbsp; ↑</div>
+<div class="flowrow"><div class="part green"><b>Exchange · separate equipment</b>Gateway → sequence → match<br>Reports and market data</div></div>
+<figcaption>Keep frequent, dependent calls close. The firm and venue each control their own equipment. Within a site, separate network cards, switches, power feeds and hosts can protect against individual failures.</figcaption>
+</figure>
+<figure class="box gridpaper diagram">
+<div class="label">Site B · separate power and links</div>
+<div class="flowrow"><div class="part"><b>Firm · standby for XYZ</b>Restore reservations and reports<br>Build a fresh book · sending disabled</div></div>
+<div class="divider">↓ &nbsp; Alternate access if available &nbsp; ↑</div>
+<div class="flowrow"><div class="part green"><b>Exchange · recovery equipment</b>Restore committed history<br>Verify authority before opening</div></div>
+<figcaption>Each organization copies its own records from A to B. The firm needs working access to the venue’s available endpoint. The two organizations can switch sites independently and may use entirely different locations.</figcaption>
+</figure>
+</div>
+<p class="sub">A <strong>standby</strong> is a replacement kept ready to take over. Switching to it is called <strong>failover</strong>. Two servers in different racks can survive one rack failure. Two buildings that share a power substation, a fiber route or the only login service can still fail together. Trace every dependency the standby needs to start, including credentials, approved configuration, clocks and operator access.</p>
+<aside class="example"><span class="label">What venues actually offer</span>
+<p><a href="https://www.cmegroup.com/solutions/co-location.html">CME Group’s Aurora facility</a> houses customer equipment and Globex matching engines. Its GLink service provides equidistant access. At <a href="#exchange">Eurex T7</a>, a gateway and the matching core for a partition can even share a server.</p>
+<p>For a different example, <a href="https://www.cboe.com/document/tech-spec/content/technical-specifications/cboe-titanium-u.s.-options-boev3-specification/overview/failover-and-disaster-recovery-dr/boev3-convenience-boev3c">Cboe’s US Options BOEv3 convenience sessions</a> allow login and heartbeats at the Chicago recovery site before activation. Orders there are rejected until activation. The recovery session has its own sequence numbers and cannot replay primary-site messages. A green connection indicator alone tells you very little about readiness.</p></aside>
+<h3 class="sub">What did the exchange promise about order 42?</h3>
+<p>Say the exchange sends a final report that we bought two. History through 810 still has two shares for sale. History through 811 records our purchase. If the entire active site disappears, can another site prove that those shares were already sold?</p>
+<div class="pair">
+<div class="box"><span class="label gold">Copy after replying</span><h3>Site B has only 810</h3>
+<p>With <strong>asynchronous replication</strong>, A can answer while 811 is still waiting to cross the link. This removes the remote wait. If A is lost now, B alone cannot prove the last result. Automatically opening from 810 could sell the two shares again.</p>
+<p>Hold the affected book closed and recover the missing record from a trusted source. If none survives, the design cannot guarantee recovery of every reported trade.</p></div>
+<div class="box"><span class="label mint">Wait for another site</span><h3>811 survives outside A</h3>
+<p>With <strong>synchronous replication</strong> across sites, the design can require a durable remote copy before the final report. That adds a network round trip and storage work. If the required copies cannot be made, the promised reply must wait or the operation must fail safely.</p>
+<p>A copy alone doesn’t decide which machine may publish. A disconnected A might still be running. The sites also need an ownership protocol.</p></div>
+</div>
+<details><summary>How much downtime and data loss can the design tolerate?</summary>
+<p>The <a href="https://docs.aws.amazon.com/wellarchitected/2022-03-31/framework/rel_planning_for_recovery_objective_defined_recovery.html">recovery point objective (RPO)</a> sets how much recent data loss is tolerable. If the target is zero for final fills under one site loss, every such fill needs recoverable evidence outside the site before the reply. A research chart might tolerate rebuilding the last five minutes.</p>
+<p>The <strong>recovery time objective (RTO)</strong> sets how long service can be down. In a fictional drill, detection takes 5 seconds, isolating the old writer takes 10, replay takes 20 and verifying sessions takes 15. In sequence that is 50 seconds. A 30-second target would fail even with zero lost fills. Measure the entire path to safe service.</p></details>
+<h3 class="sub">Why three servers may still depend on one building</h3>
+<p>Suppose three machines each keep a copy, called a <strong>replica</strong>, of the ordered log for XYZ. <strong>Consensus</strong> is how they agree on which entries are final even if a machine fails. We’ll use <a href="https://raft.github.io/raft.pdf">Raft</a> as an example. The replicas elect one leader. Each election starts a numbered period called a term.</p>
+<p>The minimum group needed to agree is a <strong>quorum</strong>. Here that’s a majority, two of three. For a new entry in its current term, the leader must have durable agreement from a majority including itself before committing it. Committed means the protocol must preserve that decision across a valid change of leader.</p>
+<p>With one replica at each site, A and B could hold 811 while C is behind. If A disappears, B and C still include a machine with 811. Every pair shares at least one member with every other pair. The protocol’s voting and log rules prevent C from winning with an outdated log. Counting reachable machines by itself would be insufficient.</p>
+<div class="lab" id="site-lab">
+<div class="toolbar row"><h3>Where can the next decision commit?</h3><span class="label">3 log replicas · 2 required</span></div>
+<div class="controls control-grid js" hidden>
+<label for="layout">Place the replicas<select id="layout">
+<option value="paired">Two in A, one in B</option>
+<option value="spread">One each in A, B and C</option>
+</select></label>
+<label for="fault">Inject a failure<select id="fault">
+<option value="A">Lose site A</option>
+<option value="B">Lose site B</option>
+<option value="C">Lose site C</option>
+<option value="cut">Isolate A from B and C</option>
+<option value="split">Isolate every site</option>
+<option value="ok">All connected</option>
+</select></label>
+</div>
+<div class="diagram gridpaper">
+<div class="sites" id="replicas">
+<div class="part lost"><b>Site A</b><span>2 replicas</span><span>Offline</span></div>
+<div class="part"><b>Site B</b><span>1 replica</span><span>Alone</span></div>
+<div class="part"><b>Site C</b><span>0 replicas</span><span>No vote</span></div>
+</div>
+</div>
+<div class="notes" role="status" aria-atomic="true">
+<p><strong class="gold" id="vote">Pause · only 1 of 3 can communicate</strong></p>
+<p id="voteWhy">Even a current copy in B cannot elect a leader by itself. Moving one of A’s replicas to C before the outage would leave two in contact.</p>
+<p class="small" id="voteCost">Before failure, a leader in A could commit with the other machine in A. Neither copy would be guaranteed to survive loss of that building.</p>
+</div>
+<div class="labfoot actions js" hidden><button class="primary" id="survive">Spread out, lose A</button><button id="partition">Isolate the leader’s site</button><button id="siteReset">↺ Reset</button></div>
+</div>
+<p class="small">Each change starts a new hypothetical deployment. The leader starts in A. All replicas hold the committed history through 811 for this drill. Assume working storage, reliable communication inside each connected group and time for elections. The lab tests one log’s ability to progress. It makes no claim about which consensus protocol a named venue runs.</p>
+<details><summary>Work the outage by hand and estimate the distance cost</summary>
+<p>With two replicas in A and one in B, power loss at A leaves one vote. A network cut instead leaves two live votes together in A. Only A’s group can progress. With one replica per site, the same cut leaves B and C together. They can elect a leader. A by itself cannot commit. If all three sites lose contact in that layout, each has only one vote.</p>
+<p>Assume an existing leader in A, parallel sends, and fictional round trips of 40 µs within A, 800 µs to B and 2,000 µs to C. With a local partner the earliest second vote could return in 40 µs. With one replica per site the fastest remote vote takes 800 µs, or 2,000 µs when B is unavailable. These are network times only. Storage, queueing, elections and application work add more.</p>
+<p>Two full copies in different buildings could both be required for every write. That protects the data from one site loss but leaves no majority after either site fails. Three <em>independent</em> replicas can preserve both the history and a majority through one such loss. Compare the <a href="https://etcd.io/docs/v3.6/faq/">etcd discussion of cross-region consensus costs</a>.</p></details>
+<h3 class="sub">A new leader is only part of a safe restart</h3>
+<p>A network cut can leave the old leader alive. If both sides publish decisions, the system has <strong>split brain</strong>. A timeout shows that a message failed to arrive. It cannot prove that the old machine stopped.</p>
+<div class="list" style="margin-top:20px">
+<div><h4>1. Contain the failure</h4><p>Pause the affected routes. Keep cancellation and independent reporting paths available where the venue permits. Other books or strategies can continue only if their feeds, grants and controls are independent. For example, DEF can proceed with its own limit. A strategy hedging DEF with XYZ still depends on XYZ.</p></div>
+<div><h4>2. Fence every path that can act</h4><p>In one design a coordinator assigns ownership generation 8 to the new sender. Every outbound gateway must enforce that change and reject delayed generation 7 traffic before the new sender goes live. An unreachable gateway must be isolated or disabled by another reliable mechanism. If this cannot be verified, keep the route closed. <a href="https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html">Fencing tokens</a> work only where the receiving resource checks them.</p></div>
+<div><h4>3. Recover each side’s facts</h4><p>The venue restores committed decisions, checks which results were sent and follows its restart rules. The firm verifies the active endpoint and session, rebuilds prices and reconciles open orders, fills and cancellations. For order 42, keep six reserved until evidence accounts for all six. Two filled and four canceled means two held and zero pending.</p></div>
+<div><h4>4. Reopen and test the return trip</h4><p>Verify authorization, spare capacity and feed freshness before sending. Restore the failed machine as a follower first. Check its history and repeat the ownership handoff if moving back. Practice losing a site under load, severing just the link and restoring an old sender with delayed messages.</p></div>
+</div>
+<aside class="example"><span class="label">How to keep one failure local</span>
+<p>Sites can both be active for <em>different</em> responsibilities. One might trade at venue X while another trades at Y with separate grants. Keep the machinery to change grants and ownership replicated across failure domains. Local decisions within valid grants can avoid a cross-site vote on every order.</p>
+<p>If venue X is unavailable, no amount of redundancy at the firm can make X match orders. A safe design preserves unrelated work and explicitly suspends the decisions it can no longer justify.</p></aside>
+</section>
+
+<section id="practice">
+<div class="eyebrow">09 &nbsp; Practice</div>
+<h2>Could you build the order tracker?</h2>
+<p class="intro">Start with one process and a fixed list of messages. The first report says order 42 bought two. A second path reports the same execution again. A final message confirms that four were canceled. Predict the holdings and pending quantity after each line.</p>
+<div class="pair">
+<div class="box"><span class="label">Input · one session, one order</span>
+<pre>Fill   X1   2
+Fill   X1   2
+Cancel C1   4</pre>
+<p>Use a set for message IDs already applied. X1 identifies a trade. C1 identifies the final cancellation in this example. Start with six pending.</p></div>
+<div class="box"><span class="label mint">Expected output · held, pending</span>
+<pre>2 4
+2 4
+2 0</pre>
+<p>Processing the same event twice has the effect of processing it once. This property is called <strong>idempotence</strong>. Check that the second line stays unchanged.</p></div>
+</div>
+<details><summary>Java · run with java Tracker.java on Java 17 or later</summary>
+<pre id="java">import java.util.HashSet;
+
+class Tracker {
+    record Report(String id, boolean fill, int quantity) {}
+
+    public static void main(String[] args) {
+        var seen = new HashSet&lt;String&gt;();
+        int held = 0, pending = 6;
+        var reports = new Report[] {
+            new Report("X1", true, 2),
+            new Report("X1", true, 2),
+            new Report("C1", false, 4)
+        };
+        for (var r : reports) {
+            if (seen.add(r.id())) {
+                if (r.quantity() &lt;= 0 || r.quantity() &gt; pending)
+                    throw new IllegalStateException("Bad report");
+                pending -= r.quantity();
+                if (r.fill()) held += r.quantity();
+            }
+            System.out.println(held + " " + pending);
+        }
+    }
+}</pre>
+<p>One thread owns the set and both counts. <code>add</code> returns true only for an ID the set has never seen.</p></details>
+<details><summary>Go · run with go run tracker.go</summary>
+<pre id="go">package main
+
+import "fmt"
+
+type Report struct {
+    id       string
+    fill     bool
+    quantity int
+}
+
+func main() {
+    seen := make(map[string]bool)
+    held, pending := 0, 6
+    reports := []Report{
+        {"X1", true, 2},
+        {"X1", true, 2},
+        {"C1", false, 4},
+    }
+    for _, r := range reports {
+        if !seen[r.id] {
+            if r.quantity &lt;= 0 || r.quantity &gt; pending {
+                panic("Bad report")
+            }
+            seen[r.id] = true
+            pending -= r.quantity
+            if r.fill {
+                held += r.quantity
+            }
+        }
+        fmt.Println(held, pending)
+    }
+}</pre>
+<p>One goroutine owns all state. A missing map entry reads as false. Adding a goroutine per report would lose the ordering guarantee and introduce races.</p></details>
+<p class="sub"><strong>Change the test.</strong> Replace the three inputs with fills X1 for four and X2 for two, then repeat X2. You should see <code>4 2</code>, <code>6 0</code>, <code>6 0</code>. Both real fills belong to order 42, so using 42 as the only key would lose the second one.</p>
+<p>These programs assume unique event IDs within one run and no corrections. Real systems need a way to restore both the IDs and counts consistently after a crash, recognize conflicting copies, and handle corrections or reversed trades according to the venue’s protocol.</p>
+<h3 class="sub">Review a design like an engineer</h3>
+<p>Sketch the two systems from memory. Draw the three message paths, label which component can change each book, and put a timer around the work you want to measure. Then try these changes.</p>
+<details><summary>The price feed says zero shares remain. Did we get six?</summary>
+<p>Both possible orderings ended with zero shares for sale at $10. We could have bought two or six. Check our execution reports. Try <a href="#trace">Private report delayed</a> and watch the interval in which the book is current but the position is uncertain.</p></details>
+<details><summary>The chart service is slow. Should it delay every order?</summary>
+<p>A chart can read a copy of the events and show its data age. Give that consumer a bounded queue and a way to rebuild. If the lagging service supplies a mandatory pre-trade check instead, you need an explicit policy to avoid trading on an invalid decision.</p></details>
+<details><summary>XYZ is overloaded. Will a second server for DEF help?</summary>
+<p>Only if DEF shared a bottleneck with XYZ and moving it removes work from that bottleneck. If DEF already runs independently, inspect XYZ’s queue, service time and downstream waits. Two independent writers for XYZ could both promise the last shares.</p></details>
+<details><summary>Could a backup just start from the latest public feed?</summary>
+<p>The public view may omit hidden quantities, participant identities and internal status. It also doesn’t tell the backup which private reports have been published. The exchange needs its own authoritative recovery records.</p></details>
+<details><summary>A new analyst wants every fill. Should their job gate the order ring?</summary>
+<p>Ask what would break if analysis stopped for a minute. If the analyst only needs a complete history later, give them a replayable stream of saved fills with a cursor recording their progress. Keep the mandatory recording step reliable. Their query can catch up independently. A requirement to see every fill is different from a requirement to finish before the next trade.</p></details>
+<details><summary>A second site has a fresh price and an old account balance. May it send?</summary>
+<p>Only if it can prove enough unused authority for this request and all other required inputs are valid. A fresh price cannot establish that. In the <a href="#limit-lab">split allowance example</a>, B can send four from a known unused local grant. A stale copy of the pooled balance gives B no such assurance.</p></details>
+<details><summary>Design a backup for order 42. What needs to survive a site loss?</summary>
+<p>Sketch the two sides separately. The firm needs the identity of the order, its original quantity and limit, the reservation and outstanding amount, recorded executions and the ability to reconcile anything in flight. It can rebuild the public book. The venue needs its own recoverable order history, priority and results.</p>
+<p>Now cross out site A. Can anyone still send on its old connection? Can a surviving machine prove what happened at 811? Can it reach the venue, obtain permission and handle the full traffic? If the only survivor is an analytics copy, pause. Compare your sketch to the <a href="#site-lab">site failure lab</a>.</p></details>
+</section>
+<section id="sources">
+<div class="eyebrow">Field notes</div>
+<h2>Read the systems behind the lesson</h2>
+<p>The diagrams combine publicly documented ideas into one example. The sources cover selected parts of each deployment. A protocol tells you what a client can observe. A topology diagram or incident guide can tell you more about the machines and failure boundaries behind it.</p>
+<div class="sources">
+<div class="source"><a href="https://www.eurex.com/resource/blob/48918/29de469336f30d21ea1b8e0225899b4c/data/presentation-insights-into-trading-system-dynamics.pdf#page=42">Deutsche Börse · T7 dynamics ↗</a><p>Start with “T7 Topology” and “Partitions.” Find the point that assigns priority, then follow matching output to market data and persistence.</p></div>
+<div class="source"><a href="https://www.eurex.com/resource/blob/5000134/ab8753777fb1ef9ddc0f41c8bdcb60ef/data/T7_-_Incident_Handling_Guide_v.5.9.pdf">Eurex · T7 incident handling guide ↗</a><p>Section 3.5 describes what happens to sessions and outstanding orders during a matching engine failure.</p></div>
+<div class="source"><a href="https://www.janestreet.com/tech-talks/production-engineering-when-trading-billions-of-dollars-a-day/">Jane Street · Production engineering ↗</a><p>Follow the order engine and its risk checks into a worked incident involving price conversion.</p></div>
+<div class="source"><a href="https://www.optiver.com/in-exchange/engineering-the-three-pillars-of-trading-pricing-risk-and-execution/">Optiver · Pricing, risk and execution ↗</a><p>Compare where researchers develop models with where the firm calculates prices and sends orders.</p></div>
+<div class="source"><a href="https://nasdaqtrader.com/content/technicalsupport/specifications/TradingProducts/OUCH5.0.pdf">Nasdaq · OUCH 5.0 ↗</a><p>Compare the outbound accepted, canceled and executed messages. Look for the client reference and the executed quantity.</p></div>
+<div class="source"><a href="https://www.cboe.com/document/tech-spec/document/technical-specifications/cboe-titanium-u.s.-equitiesoptions-multicast-pitch-specification">Cboe · Multicast PITCH ↗</a><p>Read the sections on symbol units, gap requests and spins to see how a subscriber gets back in sync.</p></div>
+<div class="source"><a href="https://www.cmegroup.com/solutions/market-access/globex/trade-on-globex/faq-drop-copy.html">CME Globex · Drop Copy ↗</a><p>See which order entry messages can be copied to an independent monitoring session.</p></div>
+<div class="source"><a href="https://martinfowler.com/articles/lmax.html">Martin Fowler · The LMAX Architecture ↗</a><p>A historical case study of a Java system. Focus on the single writer, parallel input work, journal and recovery.</p></div>
+<div class="source"><a href="https://lmax-exchange.github.io/disruptor/user-guide/">LMAX · Disruptor user guide ↗</a><p>Look for the consumer dependency graph. Trace who can run in parallel and which readers protect a slot from reuse.</p></div>
+<div class="source"><a href="https://asc.di.fct.unl.pt/~nmp/pubs/tr-corr-1-2015.pdf">Balegas et al. · Bounded counters ↗</a><p>Figure out how a replica can safely spend its own rights while another replica is unreachable.</p></div>
+<div class="source"><a href="https://raft.github.io/raft.pdf">Ongaro and Ousterhout · Raft ↗</a><p>Sections 5.2–5.4 explain elections, log replication and the voting restriction that protects committed history.</p></div>
+<div class="source"><a href="https://www.cboe.com/document/tech-spec/content/technical-specifications/cboe-titanium-u.s.-options-boev3-specification/overview/failover-and-disaster-recovery-dr/boev3-convenience-boev3c">Cboe · US Options disaster recovery ↗</a><p>Compare replacing a local order handler with switching to the Chicago recovery session.</p></div>
+</div>
+<h3 class="sub">Build the next piece</h3>
+<p>Try the <a href="../../fix/">FIX order lifecycle</a> for real message fields, <a href="../wire-protocols/">binary wire protocols</a> for encoding, <a href="../../aeron/">Aeron in Java</a> for transport and replay, or the <a href="../limit-order-book/">matching engine capstone</a> to implement the book.</p>
+</section>
+<footer class="row"><a href="../../">← Interactive Learning</a><a href="../">Low-Latency Java Roadmap</a><a href="#top">Back to top ↑</a></footer>
+</div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const shares = n => n + (n === 1 ? ' share' : ' shares');
+
+// Each step takes a snapshot so stepping backwards never applies a fill twice.
+function orderTrace(scenario) {
+  const steps = [];
+  const state = {actual:9, local:9, reserved:0, position:0};
+  function add(nodes, title, description) {
+    steps.push({nodes, title, description, state:{...state}});
+  }
+  add([1], 'The firm sees nine shares',
+    'The feed handler reads the exchange’s update. Seller A offers four shares and seller B offers five. The firm records 4 + 5 = 9 at $10. Neither seller has promised these shares to us.');
+  add([2], 'The strategy asks to buy six',
+    'The strategy is the firm’s decision code. It wants six shares at $10 or less. It specifies immediate-or-cancel, so any quantity we can’t buy right away will expire.');
+  if (scenario === 'block') {
+    add([3], 'The order stops at the firm',
+      'The new maximum holding is five. Buying six from a starting position of zero would exceed it. The risk gate rejects the request locally. No order has reached the exchange.');
+    return steps;
+  }
+  state.reserved = 6;
+  add([3], 'Set aside room for six',
+    'The firm allows holdings of up to ten. Its risk check reserves six before sending. A second strategy can now request at most four more, even though our confirmed holdings are still zero.');
+  add([4], 'Order 42 leaves the firm',
+    'The order port gives the request a reference and converts it into bytes for the exchange. Sending it tells us nothing yet about which shares we will get.');
+  add([5], 'The exchange checks the request',
+    'The gateway checks who sent the message, whether the format is valid and where XYZ trades. It routes the request to the group of books that includes XYZ.');
+  const race = scenario !== 'clear';
+  if (race) state.actual -= 7;
+  add([6,7], race ? 'Another buyer takes seven first' : 'Order 42 is next',
+    race ? 'The sequencer puts the other buyer in slot 810, ahead of us in 811. The matcher sells them four from A and three from B. Only two remain. Our local copy still shows nine.'
+         : 'No competing buy reaches the book ahead of us. All nine shares at $10 are still available to the matching engine.');
+  const bought = Math.min(state.reserved, state.actual);
+  state.actual -= bought;
+  add([7], race ? 'Two shares trade, four expire' : 'All six trade in two fills',
+    race ? 'The matcher sells us the last two from B. The next seller wants $11, above our limit. The exchange cancels the other four. The firm has yet to receive these results.'
+         : 'The matcher takes four from seller A and two from B. B has three left at $10. Our order is complete at the exchange but the firm has yet to hear back.');
+  function report() {
+    state.position += bought;
+    state.reserved = 0;
+    add([4], 'The firm updates its holdings',
+      race ? 'The order port receives the private reports. Two shares move from reserved to owned. The cancellation releases the remaining four. Our cost is $20 before fees.'
+           : 'The order port receives two different executions for order 42. Four plus two makes six owned. The firm releases the reservation as each fill arrives.');
+  }
+  function publish() {
+    state.local = state.actual;
+    add([8,1], 'The feed catches up',
+      'The publisher sends the book changes and our feed handler applies them. The firm now sees ' + shares(state.local) + ' at $10. ' +
+      (state.reserved ? 'Our private reports are delayed. We still have to reserve all six because the public feed cannot tell us which trades were ours.'
+                      : 'The private reports told us what we bought. The feed tells us what remains for everyone.'));
+  }
+  if (scenario === 'delay') {
+    publish();
+    report();
+  } else {
+    report();
+    publish();
+  }
+  return steps;
+}
+let steps = orderTrace('race');
+let step = 0;
+let timer;
+function renderTrace() {
+  const current = steps[step];
+  const done = step === steps.length - 1;
+  document.querySelectorAll('.node').forEach(el =>
+    el.classList.toggle('on', current.nodes.includes(Number(el.dataset.node))));
+  for (const [key,value] of Object.entries(current.state)) $(key).textContent = shares(value);
+  $('stepnum').textContent = 'Step ' + (step + 1) + ' / ' + steps.length;
+  $('stepname').textContent = current.title;
+  $('explain').textContent = current.description;
+  $('progress').style.width = (step + 1) * 100 / steps.length + '%';
+  $('back').disabled = step === 0;
+  $('next').disabled = done;
+  if (done) pause();
+  $('play').textContent = timer ? 'Ⅱ Pause' : done ? '▶ Replay' : '▶ Play';
+}
+function pause() {
+  clearInterval(timer);
+  timer = null;
+}
+function restart() {
+  pause();
+  steps = orderTrace($('scenario').value);
+  step = 0;
+  renderTrace();
+}
+$('scenario').onchange = restart;
+$('reset').onclick = () => {
+  $('scenario').value = 'race';
+  restart();
+};
+$('back').onclick = () => { pause(); step--; renderTrace(); };
+$('next').onclick = () => { pause(); step++; renderTrace(); };
+$('play').onclick = () => {
+  if (timer) pause();
+  else {
+    if (step === steps.length - 1) step = 0;
+    timer = setInterval(() => { step++; renderTrace(); }, 6000);
+  }
+  renderTrace();
+};
+
+function budget() {
+  const size = $('size').valueAsNumber;
+  const cap = $('cap').valueAsNumber;
+  const total = size + 6;
+  $('sizeVal').textContent = shares(size);
+  $('capVal').textContent = shares(cap);
+  const result = total > cap ? '<strong class="gold">Block · ' + (total-cap) + ' above the limit of ' + cap
+                             : '<strong class="mint">Allow · room for ' + shares(cap-total) + ' more';
+  $('sum').innerHTML = '0 owned + 6 reserved + ' + size + ' new = ' + total + '<br>' + result + '</strong>';
+}
+$('size').oninput = $('cap').oninput = budget;
+$('budgetReset').onclick = () => { $('size').value = 6; $('cap').value = 10; budget(); };
+
+function latency() {
+  const ahead = $('ahead').valueAsNumber;
+  const cost = $('cost').valueAsNumber;
+  const waiting = ahead * cost;
+  const total = 12 + waiting + cost;
+  $('aheadVal').textContent = ahead;
+  $('costVal').textContent = cost + ' µs';
+  $('quietTotal').textContent = (12+cost) + ' µs';
+  $('busyTotal').textContent = total + ' µs';
+  for (const [id,amount] of Object.entries({base1:12, base2:cost, fixed:12, wait:waiting, match:cost})) {
+    $(id).style.width = (amount * 100 / total) + '%';
+  }
+  $('math').textContent = '4 reaction + 6 network + 2 gateway/reply + (' + ahead + ' × ' + cost + ') waiting + ' + cost + ' matching = ' + total + ' µs';
+  $('effect').textContent = 'Waiting takes ' + waiting + ' µs. The order round trip takes ' + (total - 4) + ' µs, excluding the firm’s 4 µs reaction.';
+}
+$('ahead').oninput = $('cost').oninput = latency;
+$('quiet').onclick = () => { $('ahead').value = 0; latency(); };
+$('burst').onclick = () => { $('ahead').value = 30; latency(); };
+$('timingReset').onclick = () => { $('ahead').value = 8; $('cost').value = 2; latency(); };
+
+// A slot becomes reusable only when both independent readers have finished it.
+const ringSlots = [...$('slots').children];
+let nextEvent, decoded, saved;
+function showRing(message) {
+  const capacity = ringSlots.length;
+  const oldest = Math.min(decoded, saved) + 1;
+  const free = capacity - (nextEvent - oldest);
+  const target = nextEvent % capacity;
+  ringSlots.forEach((slot, i) => {
+    const event = nextEvent - 1 - (nextEvent - 1 - i) % capacity;
+    const needs = [];
+    if (event > decoded) needs.push('decoder');
+    if (event > saved) needs.push('journal');
+    slot.classList.toggle('green', !needs.length);
+    slot.classList.toggle('next-slot', i === target);
+    slot.innerHTML = '<small>Slot ' + i + (i === target ? ' · next' : '') + '</small><b>Event ' + event + '</b>' +
+      (needs.length === 2 ? 'Needs both' : needs.length ? 'Needs ' + needs[0] : 'Reusable');
+  });
+  $('ringFree').textContent = free + ' of ' + capacity + ' slots free';
+  $('decoderAt').textContent = 'Decoded through ' + decoded;
+  $('journalAt').textContent = saved < 0 ? 'Journal empty' : 'Saved through ' + saved;
+  $('ringPublish').textContent = 'Publish ' + nextEvent;
+  for (const [id, label, last] of [['ringSave','Save',saved], ['ringDecode','Decode',decoded]]) {
+    $(id).disabled = last + 1 === nextEvent;
+    $(id).textContent = label + (last + 1 === nextEvent ? ' next' : ' ' + (last + 1));
+  }
+  const slow = decoded === saved ? 'both readers' : decoded < saved ? 'the decoder' : 'the journal';
+  $('ringResult').textContent = !message ? 'Event 4 needs slot 0. What happens if you try to publish it now?' :
+    message + ' Event ' + nextEvent + (free ?
+    ' can use slot ' + target + ' now.' :
+    ' must wait for ' + slow + ' to finish event ' + oldest + ' in slot ' + target + '.');
+}
+$('ringPublish').onclick = () => {
+  if (nextEvent - Math.min(decoded, saved) > ringSlots.length) {
+    showRing('Blocked. No data changed.');
+  } else {
+    const event = nextEvent++;
+    showRing('Published ' + event + ' over event ' + (event - ringSlots.length) + '.');
+  }
+};
+$('ringSave').onclick = () => showRing('Saved event ' + (++saved) + (saved === 1 ? ' (order 42).' : '.'));
+$('ringDecode').onclick = () => showRing('Decoded event ' + (++decoded) + '.');
+function resetRing() {
+  nextEvent = ringSlots.length;
+  decoded = nextEvent - 1;
+  saved = -1;
+  showRing();
+}
+$('ringReset').onclick = resetRing;
+resetRing();
+
+// Re-run the same requests against three policies, starting from no exposure.
+function compareLimits() {
+  const a = Number($('askA').value);
+  const b = Number($('askB').value);
+  const connected = $('budgetLink').value === 'up';
+  const room = 10 - a;
+  $('qtyA').textContent = shares(a);
+  $('qtyB').textContent = shares(b);
+  function outcome(name, approvedB, note) {
+    const total = a + approvedB;
+    const cells = Array.from({length:12}, (_, i) => {
+      const fill = i >= total ? '' : i >= 10 ? 'over' : i < a ? 'a' : 'b';
+      return '<i class="' + fill + '"></i>';
+    }).join('');
+    return '<div class="compare"><strong>' + name + '</strong><div><div class="sharebar" aria-hidden="true">' +
+      cells + '</div><b class="' + (total > 10 ? 'gold' : '') + '">' + a + ' + ' + approvedB + ' = ' + total +
+      (total > 10 ? ' · over by ' + (total - 10) : ' reserved') + '</b></div><p>' + note + '</p></div>';
+  }
+  $('outcomes').innerHTML =
+    outcome('Independent copies', b, 'Both read ten free ' +
+      (connected ? 'before either update arrives. ' : 'without exchanging updates. ') +
+      (b > room ? 'Reconciliation comes too late to prevent the breach.' : 'This pair fits by chance. Try six at each site.')) +
+    outcome('One owner at A', connected && b <= room ? b : 0, connected ?
+      'A goes first, leaving ' + room + ' free. B’s request for ' + b + (b <= room ? ' fits.' : ' is refused.') :
+      'B cannot reach A to reserve. It must hold back even with ' + room + ' free.') +
+    outcome('Split rights · 6 / 4', b <= 4 ? b : 0, b <= 4 ?
+      'Both requests fit their local grants. No call between sites is needed.' :
+      'B needs ' + b + ' but owns only four rights. ' + (a < 6 ?
+        'A has ' + (6 - a) + ' unused, but B cannot spend them without a transfer.' : 'A used its full grant.'));
+}
+function limitCase(a, b, link) {
+  $('askA').value = a;
+  $('askB').value = b;
+  $('budgetLink').value = link;
+  compareLimits();
+}
+$('askA').oninput = $('askB').oninput = $('budgetLink').onchange = compareLimits;
+$('splitCase').onclick = () => limitCase(6, 4, 'down');
+$('poolCase').onclick = () => limitCase(2, 6, 'up');
+$('limitReset').onclick = () => limitCase(6, 6, 'up');
+compareLimits();
+
+const initialGap = [$('gapTitle').textContent, $('gapText').textContent];
+function gap(action) {
+  const repaired = action === 'repair';
+  $('missing').innerHTML = repaired ? '<b class="mint">502</b>Remove 3' : '<b class="gold">502</b>Missing';
+  $('skipGap').disabled = action !== 'reset';
+  $('repair').disabled = repaired;
+  const copy = repaired ?
+    ['Recovered · zero shares left', 'Start from the last trusted five. Message 502 removes three. Apply buffered 503 once to remove two more. The book is now current through 503.'] :
+    action === 'skip' ?
+    ['Stale · three phantom shares', 'Skipping 502 gives 5 − 2 = 3. This copy is unsafe because we missed a change. Discard the trial result, keep 503 in a buffer and recover 502.'] :
+    initialGap;
+  $('gapTitle').textContent = copy[0];
+  $('gapText').textContent = copy[1];
+}
+$('skipGap').onclick = () => gap('skip');
+$('repair').onclick = () => gap('repair');
+$('gapReset').onclick = () => gap('reset');
+
+// Each scenario starts with the same healthy, up-to-date three-voter log.
+function siteFailure() {
+  const spread = $('layout').value === 'spread';
+  const fault = $('fault').value;
+  const counts = spread ? [1, 1, 1] : [2, 1, 0];
+  const groups = new Map();
+  const sites = ['A', 'B', 'C'].map((name, i) => {
+    const group = fault === 'split' ? name : fault === 'cut' && name === 'A' ? 'A' : 'connected';
+    const site = {name, count:counts[i], online:name !== fault};
+    if (site.online && site.count) {
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(site);
+    }
+    return site;
+  });
+  const votes = group => group.reduce((n, site) => n + site.count, 0);
+  const majority = [...groups.values()].find(group => votes(group) >= 2);
+  const local = majority && majority.length === 1;
+  const includesA = majority && majority.includes(sites[0]);
+  $('replicas').innerHTML = sites.map(site => {
+    const inGroup = majority && majority.includes(site);
+    const status = !site.online ? 'Offline' : !site.count ? 'No vote' : inGroup ? 'In majority' : 'No majority';
+    return '<div class="part' + (!site.online ? ' lost' : inGroup ? ' green' : '') + '"><b>Site ' +
+      site.name + '</b><span>' + site.count + (site.count === 1 ? ' replica' : ' replicas') +
+      '</span><span>' + status + '</span></div>';
+  }).join('');
+  $('vote').className = majority ? 'mint' : 'gold';
+  if (majority) {
+    const where = majority.map(site => site.name).join(' + ');
+    $('vote').textContent = where + ' can commit · ' + votes(majority) + ' of 3 votes';
+    $('voteWhy').textContent = !includesA ?
+      'B and C can elect a new leader. ' + (fault === 'cut' ?
+        'A is still running but cannot commit alone. Fence its outputs before reopening.' :
+        'Recover sessions and verify the new writer before reopening.') :
+      local ? 'The two machines in A can still agree locally. No other site can take over on its own.' :
+      'The leader in A can still reach a majority. ' + (spread ?
+        'At least one other site must respond.' : 'Both required votes can come from A.');
+  } else {
+    $('vote').textContent = 'Pause · no group has two votes';
+    $('voteWhy').textContent = fault === 'split' ?
+      'Each machine is alone. Even with three healthy copies, no pair can agree on a new decision.' :
+      'The one copy in B cannot elect a leader alone. Placing one of A’s replicas in C before the outage would leave two in contact.';
+  }
+  $('voteCost').textContent = spread ?
+    'Every majority spans sites. A committed entry survives one site loss, at the cost of a remote wait.' :
+    'A leader in A can normally commit with its local partner. If the next entry reaches only those two, losing A could lose that entry.';
+}
+function siteCase(layout, fault) {
+  $('layout').value = layout;
+  $('fault').value = fault;
+  siteFailure();
+}
+$('layout').onchange = $('fault').onchange = siteFailure;
+$('survive').onclick = () => siteCase('spread', 'A');
+$('partition').onclick = () => { $('fault').value = 'cut'; siteFailure(); };
+$('siteReset').onclick = () => siteCase('paired', 'A');
+siteFailure();
+
+const tabs = document.querySelector('.tabs');
+const links = [...tabs.querySelectorAll('a')];
+const chapters = links.map(link => document.querySelector(link.hash));
+function markSection() {
+  const index = Math.max(0,chapters.findLastIndex(chapter => chapter.getBoundingClientRect().top <= 95));
+  if (links[index].hasAttribute('aria-current')) return;
+  links.forEach(link => link.removeAttribute('aria-current'));
+  const active = links[index];
+  active.setAttribute('aria-current','location');
+  if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = active.offsetLeft - 30;
+}
+window.addEventListener('scroll',markSection,{passive:true});
+document.querySelectorAll('.js').forEach(el => el.hidden = false);
+restart();
+budget();
+latency();
+markSection();
+</script>
+</body>
+</html>
