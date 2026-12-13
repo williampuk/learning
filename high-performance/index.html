@@ -241,7 +241,7 @@
               <h4><a href="./wire-protocols/">Binary Wire Protocols, SBE, FIX, Aeron &amp; Chronicle Queue</a></h4>
               <p>Define an SBE message for a new order, move it between local processes with Aeron IPC, and record its input sequence in a Chronicle Queue journal. Simple Binary Encoding (SBE) defines the bytes. Aeron supplies transport through shared memory or UDP. FIX, or Financial Information eXchange, supplies order and session semantics at a gateway such as Artio or QuickFIX/J.</p>
               <p><strong>Done when</strong> replay regenerates the same outputs in order. Measure the codec, transport, and journal independently. Document what happens when downstream capacity runs out and how an append becomes durable under your chosen failure model.</p>
-              <p><strong>Extended class · <a href="../aeron/">Aeron in Java</a></strong> — Follow order 42 through eight Java labs. Diagnose back pressure, measure queued requests, merge Archive replay into live traffic and resolve a delayed reply after a Cluster election.</p>
+              <p><strong>Extended class · <a href="../aeron/">Aeron in Java</a></strong> — Follow order 42 through eight Java labs. Diagnose back pressure, measure queued requests, merge Archive replay into live traffic and resolve a delayed reply after a Cluster election. <a href="../aeron/#comparison">Compare Aeron, Kafka and RabbitMQ</a> for matching, distributing fills and assigning work.</p>
               <p><a href="../fix/">Learn FIX from the first order</a> · <a href="../fix-engine/fix-engine-java/">Build a FIX engine in Java</a></p>
             </article>
           </div>

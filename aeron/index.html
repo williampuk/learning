@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0c131c">
-<meta name="description" content="Learn Aeron in Java through eight runnable labs. Trace IPC and UDP, measure latency under load, merge replay into live traffic and recover from a leader change.">
+<meta name="description" content="Learn Aeron through eight Java labs on transport, latency, replay and failover. Compare Aeron, Kafka and RabbitMQ for matching orders, distributing fills and running jobs.">
 <title>Aeron in Java</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2363ebc5' d='M1 1h9v9H1zM14 1h9v9h-9zM1 14h9v9H1zM14 14h9v9h-9z'/%3E%3C/svg%3E">
 <style>
@@ -60,6 +60,7 @@ button[aria-pressed=true] {color:var(--gold);border-color:var(--gold);background
 input[type=range] {accent-color:var(--mint);cursor:pointer;width:100%;margin:.4rem 0;height:1.6rem}
 input[type=checkbox] {width:1.15rem;height:1.15rem;accent-color:var(--mint);vertical-align:middle}
 label {font-size:.97rem;color:var(--ink);display:block}
+.range-field label {display:inline}
 label select {display:block;margin-top:.35rem;width:100%}
 .trace {background-color:#0a141e;border:1px solid #345062;border-radius:1rem;overflow:hidden;box-shadow:0 1.6rem 4rem #02071033}
 .trace .line,.filebar {justify-content:space-between;padding:.85rem 1.2rem;border-bottom:1px solid var(--edge);font: .82rem/1.6 var(--mono);color:var(--muted)}
@@ -81,7 +82,7 @@ label select {display:block;margin-top:.35rem;width:100%}
 .grid {display:grid;grid-template-columns:14rem minmax(0,49.5rem);gap:clamp(2.5rem,7vw,7rem);align-items:start}
 .rail {position:sticky;top:1.3rem;max-height:calc(100dvh - 2.6rem);overflow:auto;scrollbar-width:thin;margin-top:2rem;padding:.4rem}
 .rail a {display:flex;gap:.8rem;align-items:baseline;padding:.44rem .6rem;border-left:2px solid var(--edge);color:var(--text);text-decoration:none;line-height:1.32;font-size:.91rem}
-.rail span {font:.78rem var(--mono);color:var(--muted)}
+.rail span {font:.78rem var(--mono);color:var(--muted);flex:none}
 .rail small {display:block;color:var(--muted);padding:1.1rem 0 .55rem}
 .rail a[aria-current],.rail a[aria-current] span {color:var(--mint);background:#122a2c;border-color:var(--mint)}
 .rail .shortcut {color:var(--mint);border:0;padding-left:0;font-weight:600}
@@ -163,6 +164,12 @@ output {color:var(--gold)}
 .timings .line b {color:var(--mint)}
 .timings .fine {margin:0;color:var(--muted)}
 .timings small {font-size:.9rem;color:var(--text)}
+.batch-line {position:relative;height:2.1rem;background:#0a141e;border-radius:.35rem;margin:.55rem 0 1rem}
+.batch-line span {position:absolute;top:0;background:var(--blue);color:var(--deep);text-align:center;box-shadow:inset 0 0 0 1px var(--deep);border-radius:.3rem;font:bold .8rem/2.1rem var(--mono);white-space:nowrap}
+#grouped-line span {background:var(--mint)}
+.batch-label {display:flex;justify-content:space-between;flex-wrap:wrap;gap:.25rem .55rem;font-size:.94rem}
+.batch-label b {font-family:var(--mono);color:var(--blue)}
+#grouped-finish {color:var(--mint)}
 .bookmarks a {display:block;margin:.65rem 0}
 footer {padding:2rem 0 4rem}
 @media(max-width:60rem) {
@@ -226,6 +233,7 @@ footer {padding:2rem 0 4rem}
         <p class="lead">Your gateway sends order 42. The call succeeds. Can you tell the buyer their order was accepted?</p>
         <p>Follow one order from shared memory to a replicated service. Learn what each return value proves, where work can stall and how to recover without counting an order twice.</p>
         <div class="navrow"><a class="primary" href="#start">Start the class ↓</a><a href="#labs">Eight Java labs</a></div>
+        <p class="fine"><a href="#comparison">Why do exchanges use Aeron? Compare Kafka and RabbitMQ →</a></p>
       </div>
       <div class="trace" id="trace">
         <div class="line"><span class="tag">Order 42</span><span>BUY &nbsp; 6 × 101 ticks</span></div>
@@ -261,6 +269,8 @@ footer {padding:2rem 0 4rem}
       <a href="#cluster"><span>10</span> Consensus</a>
       <a href="#service"><span>11</span> Build a service</a>
       <a href="#capstone"><span>12</span> Recovery challenge</a>
+      <small>Exchange design</small>
+      <a href="#comparison"><span>13</span> Kafka &amp; RabbitMQ</a>
       <a href="#references"><span>↗</span> Source guide</a>
     </nav>
     <article aria-label="Aeron class">
@@ -270,6 +280,7 @@ footer {padding:2rem 0 4rem}
         <p>Aeron Transport moves messages between programs. The writer adds a message to the end of a <strong>log</strong>, a sequence of entries in memory. The reader keeps a <strong>cursor</strong>, the position where it will look next. The writer can finish while the cursor is still at the beginning.</p>
         <p>Start with a gateway, the program that receives an instruction from a buyer. It hands the instruction to an order service. A <strong>lot</strong> is a unit of quantity. A <strong>tick</strong> is the smallest price step. In this class a tick is one cent, so buying six one-unit lots at a limit of 101 ticks permits a maximum spend of 606 cents before fees. Acceptance here means the service has registered the order. A trade needs a willing seller too.</p>
         <p>Basic Java methods, loops and arrays are enough to begin. For the experiments you’ll also use a terminal. If working with bytes is new, see the <a href="../high-performance/wire-protocols/">binary wire protocol lab</a>. The <a href="../high-performance/java-memory-model/">memory model lesson</a> explains why readers need a signal that a write is complete.</p>
+        <p class="note"><strong>How to read the traces.</strong> A command is a request to change state. An event describes what happened. “Buy six” is a command. “Four traded with seller A” is an event. The number 42 identifies the command across retries. A byte position such as 64 tells you where to read next in one stream. Each experiment starts fresh, so the same command can end at different positions.</p>
 
         <p>Think of <code>offer</code> as “try to put these bytes in my outgoing log” and <code>poll</code> as “check for available bytes and call my code to read them.” Your sending handle is a <strong>publication</strong>. Your receiving handle is a <strong>subscription</strong>. A program called the <strong>Media Driver</strong> arranges the shared memory and handles network traffic when needed.</p>
         <figure class="diagram">
@@ -319,7 +330,7 @@ footer {padding:2rem 0 4rem}
         <details>
           <summary>When is Aeron worth the extra moving parts?</summary>
           <p>For two methods on one thread, start with a call. For a bounded handoff inside one JVM, try a queue. For a service that needs a familiar request API, broad client compatibility or simple routing through existing infrastructure, consider HTTP. If clients need retained topics, consumer groups and broker-managed offsets, compare a broker with the work required to build that model on Archive.</p>
-          <p>Aeron is a good candidate when you can own both ends, control message layouts and scheduling, and need predictable latency, efficient fan-out or a replicated state machine. Include core usage, recovery time, tooling and operational experience in the comparison. Measure at the same delivery guarantee.</p>
+          <p>Aeron is a good candidate when you can own both ends, control message layouts and scheduling, and need predictable latency, efficient delivery to many readers or a replicated service. In <a href="#comparison">chapter 13</a> you’ll choose between Aeron, Kafka and RabbitMQ for three different jobs at an exchange.</p>
         </details>
 
         <div id="labs">
@@ -327,13 +338,13 @@ footer {padding:2rem 0 4rem}
           <p><strong>First time here?</strong> Work through chapters 1–3 and stop when you can explain how a successful send and a failed read can both be true. The browser exercises run without a Java installation. Each Java lab has a worked trace for readers following along offline.</p>
           <p><a href="#setup">Set up Java once</a>. Open “View complete” in each lab to save the source or copy it by hand. All eight use the same jar. Lab 4 uses the server from lab 3, and lab 8 uses the service from lab 7.</p>
           <ol>
-            <li><a href="#order-file">OrderLink</a> — send 16 bytes by IPC and UDP, then make the reader fail.</li>
+            <li><a href="#order-file">OrderLink</a> — send 16 bytes by IPC and UDP, compare two readers, then make one fail.</li>
             <li><a href="#pressure-file">Pressure</a> — abort a claim, retry a fragment and fill a log.</li>
             <li><a href="#round-file">RoundTrip</a> — measure two JVMs and inspect the driver before and after a poll.</li>
             <li><a href="#paced-file">Paced</a> — schedule 2,000 requests per second and account for missed deadlines.</li>
             <li><a href="#tape-file">Tape</a> — restart Archive and replay exactly two orders.</li>
             <li><a href="#merge-file">CatchUp</a> — join a live UDP stream while more orders arrive.</li>
-            <li><a href="#ledger-file">Ledger</a> — restart a one-member cluster and challenge it with conflicting retries.</li>
+            <li><a href="#ledger-file">Ledger</a> — restart a one-member cluster, challenge it with conflicting retries and detect an incomplete snapshot.</li>
             <li><a href="#election-file">Election</a> — delay a reply across a three-member leadership change. Save Ledger.java as well.</li>
           </ol>
           <nav class="quick-links" aria-label="Lab help">
@@ -377,8 +388,8 @@ client.addSubscription("aeron:udp?endpoint=127.0.0.1:40123", 1001)</code></pre>
           <p role="status">Two Images. Both 41, 81, 42, 82 and 81, 82, 41, 42 respect the two local sequences.</p>
           <figcaption>Test stream 1002, then filter to 7 on the original stream. In Java the filtered subscription channel is <code>aeron:ipc?session-id=7</code>. Actual session IDs can change after a restart.</figcaption>
         </figure>
-        <h3>Where does order come from?</h3>
-        <p>Aeron supplies order within a session. Suppose 41 adds an order, 82 cancels it and a cancel for an unknown order is rejected. Let 42 and 81 affect other orders. Both readers below see the same four commands, each in a legal order.</p>
+        <h3>Can two readers disagree about which command came first?</h3>
+        <p>Aeron preserves sequence within each publication session. Here 41 adds a resting order to the book, the list of orders waiting to trade. Command 82 tries to cancel it. The service rejects a cancel if it cannot find the order. Commands 42 and 81 are unrelated. Both readers below see 41 before 42 and 81 before 82. What changes when 82 crosses 41?</p>
         <table>
           <thead><tr><th>Poll order</th><th>Decision on 82</th><th>Final state of 41</th></tr></thead>
           <tbody>
@@ -386,7 +397,7 @@ client.addSubscription("aeron:udp?endpoint=127.0.0.1:40123", 1001)</code></pre>
             <tr><th>81, 82, 41, 42</th><td>Couldn’t find 41. Rejected.</td><td>Still on the book</td></tr>
           </tbody>
         </table>
-        <p>For one definitive order, send both through a <strong>sequencer</strong>, a single authority that numbers commands in processing order, or consume a committed replicated log. A wall clock on each sender cannot reliably resolve the race.</p>
+        <p>For one definitive order, send both through a <strong>sequencer</strong>, a single authority that numbers commands in processing order, or consume a committed replicated log. A wall clock on each sender cannot reliably resolve the race. The sequence defines priority only if that is the rule the venue has chosen. Network delays can change which command reaches the sequencer first.</p>
         <p>Within one driver, compatible calls to <code>addPublication</code> for the same channel and stream can share a log and session. A concurrent publication supports multiple offering threads. They coordinate reservations, and scheduling can change which writer wins. <code>addExclusivePublication</code> creates a distinct publication with one writer. Give each exclusive publication and each subscription a clear thread owner. For lifecycle changes, check the API’s threading contract separately.</p>
         <details>
           <summary>Why can a late subscriber miss a perfectly healthy message?</summary>
@@ -487,6 +498,10 @@ public class OrderLink {
             order.putInt(8, 101, LITTLE_ENDIAN);
             order.putInt(12, 6, LITTLE_ENDIAN);
             long deadline = System.nanoTime() + 10_000_000_000L;
+            if (args.length &gt; 0 &amp;&amp; args[0].equals("readers")) {
+                twoReaders(client, sub, pub, order, deadline);
+                return;
+            }
             long end;
             while ((end = pub.offer(order, 0, 16)) &lt; 0)
                 waitForProgress(deadline, end);
@@ -518,6 +533,32 @@ public class OrderLink {
             }
         }
     }
+
+    // Optional experiment. Each subscription has one Image of the same session.
+    static void twoReaders(Aeron client, Subscription engine, ExclusivePublication pub,
+                           UnsafeBuffer order, long deadline) throws Exception {
+        try (var audit = client.addSubscription("aeron:ipc", 1001)) {
+            while (!engine.isConnected() || !audit.isConnected()) waitForProgress(deadline, 0);
+            var a = engine.imageAtIndex(0);
+            var b = audit.imageAtIndex(0);
+            if (a.sessionId() != b.sessionId() || a.position() != 0 || b.position() != 0)
+                throw new AssertionError("Expected two readers at the start of one session");
+            long end;
+            while ((end = pub.offer(order)) &lt; 0) waitForProgress(deadline, end);
+            System.out.println("one offer through " + end);
+
+            FragmentHandler read = (buf, off, len, header) -&gt; {
+                if (len != 16 || buf.getLong(off, LITTLE_ENDIAN) != 42)
+                    throw new AssertionError("Expected order 42");
+            };
+            while (engine.poll(read, 1) == 0) waitForProgress(deadline, 0);
+            System.out.println("engine read 42, cursors " + a.position() + "/" + b.position());
+            if (a.position() != end || b.position() != 0) throw new AssertionError();
+            while (audit.poll(read, 1) == 0) waitForProgress(deadline, 0);
+            System.out.println("audit read 42, cursors " + a.position() + "/" + b.position());
+            if (a.position() != end || b.position() != end) throw new AssertionError();
+        }
+    }
 }
 </code></pre>
         </details>
@@ -527,6 +568,17 @@ runlab OrderLink udp</code></pre>
         <p>Each run with a new log produced these lines on JDK 25. The second uses UDP port 40123.</p>
         <pre class="results">offered through 64
 BUY 42 x 6 @ 101, end 64</pre>
+        <h3 id="two-readers">Does reading 42 take it away from another reader?</h3>
+        <p>Run <code>runlab OrderLink readers</code>. Imagine an engine that handles orders and a second reader that keeps an audit trail. Both subscribe to the same IPC session before we publish once. Predict the second cursor when the first reader finishes.</p>
+        <details>
+          <summary>Read the two positions after each poll</summary>
+          <pre class="results">one offer through 64
+engine read 42, cursors 64/0
+audit read 42, cursors 64/64</pre>
+          <p>Read each pair as engine/audit in bytes. The engine advanced only its own cursor. The audit subscription could still read the original order from the shared log. There was one append and two callbacks. In this tiny program both callbacks just check the ID.</p>
+          <p>Try polling audit first in <code>twoReaders</code> and reverse the intermediate assertion. Expect 0/64, then 64/64. The final positions agree either way. Two matching engines doing this independently could both trade the same order. For a pool of workers, assign ownership explicitly or use a <a href="#reader-models">broker’s work distribution mechanism</a>.</p>
+          <p>The wait checks <em>both subscriptions</em>. A single connected subscriber can make <code>pub.isConnected()</code> true. Also, <code>imageAtIndex(0)</code> is safe to interpret here because the experiment has a single stable publisher. With several publishers, locate the intended session and handle an Image disappearing.</p>
+        </details>
         <h3 id="decode">Read at the supplied offset</h3>
         <p>In <code>sub.poll(read, 1)</code>, the second argument limits how many <strong>fragments</strong>, or message pieces, may be read in one poll. Here a whole order fits in one fragment. A return of zero means no data fragment was handled in that call. Poll again when appropriate. No background worker will call this handler for you.</p>
         <pre><code>FragmentHandler read = (buf, off, len, header) -&gt; {
@@ -639,7 +691,7 @@ runlab -Daeron.dir="$DIR" -Daeron.sample.channel=aeron:ipc \
           <p class="badge">Frame calculator</p><h3>Find the one-byte cliff</h3>
           <p>Start at position zero. The log is divided into regions called terms, each 64 KiB (65,536 bytes) in this model. Predict the effect of adding one byte to a full payload, then try a smaller MTU. The scale for each row runs to one MTU.</p>
           <form hidden>
-            <label>Message length &nbsp; <output id="length-value" for="length">1377 bytes</output><input id="length" type="range" min="1" max="8193" value="1377"></label>
+            <div class="range-field"><label for="length">Message length</label> &nbsp; <output id="length-value" for="length">1377 bytes</output><input id="length" type="range" min="1" max="8193" value="1377"></div>
             <label>Aeron MTU (bytes)<select id="mtu"><option>512</option><option>1024</option><option selected>1408</option></select></label>
             <div class="controls"><button type="button" id="fit">Full payload</button><button type="button" id="split">One byte over</button><button type="button" id="huge">8,193 B</button><button type="reset">Reset</button></div>
           </form>
@@ -694,7 +746,7 @@ int work = subscription.poll(assembler, 10);</code></pre>
         </table>
         <figure class="lab" id="window">
           <p class="badge">IPC model · one tethered reader</p><h3>Can the fifth order fit?</h3>
-          <p>Each order occupies 64 bytes. Our miniature publication window is four orders. The limit follows the reader instantly here. Real counters update in steps.</p>
+          <p>A tethered reader can hold the writer back. In this model the writer may get four orders ahead of that reader. Each order occupies 64 bytes. The writer’s limit is the reader’s position plus 256 bytes. It moves instantly here. Real counters update in steps.</p>
           <form hidden><div class="controls"><button class="act" type="button" id="offer">Offer one</button><button type="button" id="fill">Fill window</button><button type="button" id="poll">Poll one</button><button type="reset">Reset</button></div></form>
           <div class="strip" id="slots" aria-label="Unread order IDs and free space"><span class="live">41</span><span class="live">42</span><span>free</span><span>free</span></div>
           <div class="tiles">
@@ -878,6 +930,7 @@ candidate right edge     98,304
 
 sender position          90,112
 remaining headroom        8,192 bytes</code></pre>
+        <p>The <strong>right edge</strong> is the position up to which the receiver currently invites the sender to transmit. In this example the remaining 8,192 bytes represent 128 more 64-byte orders if there is no additional padding. That is only 1.28 ms of traffic at 100,000 orders per second.</p>
         <p>Suppose the receiver application stops polling. Eventually its advertised right edge stops moving forward. The sender exhausts its headroom. The publication limit then constrains the gateway. A user-facing timeout can originate many steps away from the thread that returns −2. An SM is transport feedback, so it cannot substitute for an order acceptance.</p>
         <h3>Size for the path, then test the assumptions</h3>
         <p>A link with a 1,500-byte IP MTU leaves 1,472 bytes for UDP payload with a basic 20-byte IPv4 header and 8-byte UDP header. A 1,408-byte Aeron MTU fits in that example. IPv6, overlays, tunnels or a smaller hop change the budget. Avoid IP fragmentation. Losing one IP fragment can cost the whole datagram. Aeron message fragmentation happens at a different layer and carries its own framing information.</p>
@@ -1492,8 +1545,8 @@ replayed 43, lots 8</pre>
           <p>You start 600 MiB behind. One MiB is 1,048,576 bytes. The restore rate includes decoding and applying orders. Both rates use aligned log bytes. Try matching the incoming rate exactly.</p>
           <form hidden>
             <div class="twocol">
-              <label>Live input · <output id="live-label" for="live-rate">80</output> MiB/s<input id="live-rate" type="range" min="0" max="160" value="80" step="10"></label>
-              <label>Restore · <output id="restore-label" for="restore-rate">120</output> MiB/s<input id="restore-rate" type="range" min="40" max="200" value="120" step="10"></label>
+              <div class="range-field"><label for="live-rate">Live input</label> · <output id="live-label" for="live-rate">80</output> MiB/s<input id="live-rate" type="range" min="0" max="160" value="80" step="10"></div>
+              <div class="range-field"><label for="restore-rate">Restore</label> · <output id="restore-label" for="restore-rate">120</output> MiB/s<input id="restore-rate" type="range" min="40" max="200" value="120" step="10"></div>
             </div>
             <div class="controls"><button type="button" id="equal-rate">Match at 80</button><button type="button" id="surge">Surge to 160</button><button type="reset">Reset</button></div>
           </form>
@@ -1686,7 +1739,7 @@ read 45, end 320, lots 10</pre>
           <p>A is the original leader. Split the members into two groups that cannot communicate across the divide. Each group is otherwise healthy. Predict which side could commit new commands after any necessary election.</p>
           <form hidden>
             <label>Voting members<select id="members"><option>3</option><option>4</option><option>5</option></select></label>
-            <label>Members with A &nbsp; <output for="side" id="side-value">1</output><input type="range" id="side" min="1" max="3" value="1"></label>
+            <div class="range-field"><label for="side">Members with A</label> &nbsp; <output for="side" id="side-value">1</output><input type="range" id="side" min="1" max="3" value="1"></div>
             <div class="controls"><button type="reset">Reset</button></div>
           </form>
           <div class="twocol"><div class="well"><b>Original leader’s side</b><span id="group-a">A</span></div><div class="well"><b>Other side</b><span id="group-b">B · C</span></div></div>
@@ -1782,20 +1835,46 @@ public class Ledger implements ClusteredService {
     int lots, lastSize;
     Cluster cluster;
     final UnsafeBuffer out = new UnsafeBuffer(new byte[20]);
+    int snapshotBytes = 16; // the "short" test deliberately writes only 12
+
+    record State(long id, int total, int size) {
+        boolean valid() {
+            if (id == 40) return total == 0 &amp;&amp; size == 0;
+            // Each earlier accepted order contributed at least one lot.
+            if (id &lt; 41 || size &lt;= 0 || total &lt; size) return false;
+            return id == 41 ? total == size : total - size &gt;= id - 41;
+        }
+    }
+
+    static IllegalStateException invalid(String reason) {
+        System.err.println("Snapshot rejected: " + reason);
+        return new IllegalStateException(reason);
+    }
 
     public void onStart(Cluster cluster, Image snapshot) {
         this.cluster = cluster;
         if (snapshot == null) return;
-        while (snapshot.poll((b, o, n, h) -&gt; {
-            if (n != 16) throw new IllegalStateException("Bad snapshot");
-            last = b.getLong(o, LITTLE_ENDIAN);
-            lots = b.getInt(o + 8, LITTLE_ENDIAN);
-            lastSize = b.getInt(o + 12, LITTLE_ENDIAN);
-        }, 1) == 0) {
-            if (snapshot.isClosed() || snapshot.isEndOfStream())
-                throw new IllegalStateException("Missing state");
-            cluster.idleStrategy().idle();
+        // Stage the candidate. A positive poll count alone cannot prove a valid restore.
+        State[] candidate = new State[1];
+        int fragments = 0;
+        cluster.idleStrategy().reset();
+        while (!snapshot.isEndOfStream()) {
+            int count = snapshot.poll((b, o, n, h) -&gt; {
+                if (n == 16)
+                    candidate[0] = new State(b.getLong(o, LITTLE_ENDIAN),
+                        b.getInt(o + 8, LITTLE_ENDIAN), b.getInt(o + 12, LITTLE_ENDIAN));
+            }, 1);
+            fragments += count;
+            if (fragments &gt; 1) throw invalid("extra record");
+            if (count &gt; 0 &amp;&amp; candidate[0] == null) throw invalid("expected 16 bytes");
+            if (snapshot.isClosed() &amp;&amp; !snapshot.isEndOfStream()) throw invalid("early close");
+            cluster.idleStrategy().idle(count);
         }
+        State state = candidate[0];
+        if (state == null || !state.valid()) throw invalid("missing or inconsistent state");
+        last = state.id();
+        lots = state.total();
+        lastSize = state.size();
         System.out.println("restored " + last + ", lots " + lots);
     }
 
@@ -1828,7 +1907,7 @@ public class Ledger implements ClusteredService {
         out.putInt(12, lastSize, LITTLE_ENDIAN);
         cluster.idleStrategy().reset();
         long result;
-        while ((result = pub.offer(out, 0, 16)) &lt; 0) {
+        while ((result = pub.offer(out, 0, snapshotBytes)) &lt; 0) {
             if (result == Publication.CLOSED || result == Publication.MAX_POSITION_EXCEEDED)
                 throw new IllegalStateException(Publication.errorString(result));
             cluster.idleStrategy().idle();
@@ -1907,7 +1986,9 @@ public class Ledger implements ClusteredService {
         System.out.println("Cluster state in " + dir);
         var hosts = List.of("127.0.0.1");
         for (int pass = 0; pass &lt; 2; pass++) {
-            var cfg = ClusterConfig.create(0, 0, hosts, hosts, 19000, dir.toFile(), new Ledger());
+            var ledger = new Ledger();
+            if (pass == 0 &amp;&amp; args.length &gt; 0 &amp;&amp; args[0].equals("short")) ledger.snapshotBytes = 12;
+            var cfg = ClusterConfig.create(0, 0, hosts, hosts, 19000, dir.toFile(), ledger);
             String driver = dir.resolve("driver-" + pass).toString();
             cfg.aeronDirectoryName(driver);
             cfg.mediaDriverContext().threadingMode(ThreadingMode.SHARED).dirDeleteOnShutdown(true);
@@ -1961,6 +2042,18 @@ reply 43 x 1 -&gt; 8</pre>
           <p>The test waits for the snapshot counter to advance before submitting 42. Requesting a snapshot alone would leave a timing race. The program prints a new directory on each invocation. Both passes take place inside one invocation.</p>
         </details>
         <p class="note"><strong>Limits of the experiment.</strong> A single member tests service logic, snapshot loading and log replay. It cannot tolerate losing its only member. The test caller has one outstanding attempt, resets its counter in a fresh session and stops on a real timeout. The service makes three best-effort offers at most. For recovery across gateway restarts, persist pending requests and scope attempts to a unique caller incarnation or persist the counter too.</p>
+        <h3 id="bad-snapshot">When a connection timeout starts on disk</h3>
+        <p>Run <code>runlab Ledger short</code> in the same directory. This negative test uses a fresh cluster and intentionally exits with an error. The writer saves the ID and total, omitting the final four bytes for the last size. Predict whether the snapshot counter can still advance.</p>
+        <details>
+          <summary>Find the first failure in the output</summary>
+          <pre class="results">Member [0]: SNAPSHOT applied successfully
+reply 42 x 6 -&gt; 7
+Snapshot rejected: expected 16 bytes
+… cluster connect timeout …</pre>
+          <p>The infrastructure recorded exactly the 12 bytes it was given. Only the service knows that its state requires 16. On restart the service refused to start and the test client subsequently timed out. The first useful error came from the service. In a different run the client may see a different startup error.</p>
+          <p>Recall the <a href="#fail-read">throwing handler in lab 1</a>. A poll count can advance even if a callback throws. Here the callback builds a candidate without touching the live ledger. The code checks the result <em>after</em> polling, requires one record through the end of the snapshot and checks that its fields make sense before installing it. An invalid candidate fails startup.</p>
+          <p>For example, ID 42 with a last size of six requires at least seven lots in total because 41 added at least one. A total of six is impossible. A total of eight could be valid if 41 added two, so these checks alone cannot detect every corruption. Run <code>runlab Ledger</code> again to see a normal restore in a new directory.</p>
+        </details>
         <h3>Design a snapshot you can still read next year</h3>
         <p>Ledger uses one fixed 16-byte snapshot containing the last accepted ID, running total and last size. It is intentionally different from the 16-byte command layout. In production, begin with a snapshot schema ID and version, then write bounded records for the business state, counters, timers’ application metadata, pending effects and duplicate history. End with counts and an integrity check. Validate every part before serving traffic.</p>
         <p>Recovery time is roughly startup + snapshot read and decode + suffix replay + catch-up. More frequent snapshots reduce the suffix but take bandwidth and service time. Time a restore of the largest realistic state while new commands arrive. Include the cost of rebuilding derived indexes. Verify the final per-key contents as well as a total.</p>
@@ -1969,7 +2062,7 @@ reply 43 x 1 -&gt; 8</pre>
           <p>Keep old snapshots, message fixtures and a recorded suffix as test inputs. Load the old snapshot in the new service, replay the suffix and compare a canonical state digest with a restore from the beginning. Canonical means a defined field order, key order, byte order and encoding. Include deduplication and pending-effect state. Comparing memory addresses or serializing a map in arbitrary iteration order will hide the useful signal.</p>
           <p>Separate the ability to decode a new field from the decision to act on it. During a rolling change, old and new members must apply the same rules to common inputs. Gate a behavior change on an ordered event after confirming compatibility, or plan a coordinated migration. Verify release-specific upgrade constraints, snapshot support and rollback with copied data before deployment.</p>
         </details>
-        <h3>Handle an external effect exactly once at its destination</h3>
+        <h3 id="effects">Handle an external effect exactly once at its destination</h3>
         <p>Suppose accepting 42 requires notifying a settlement system. A naïve callback sends a request and then marks it done. A crash between those actions leaves an unknown outcome. Reversing them risks recording success when nothing was sent. Replaying the callback can send the request again.</p>
         <ol>
           <li>During the replicated transition, add a pending effect with a stable ID such as <code>(account, command, effectIndex)</code> and canonical payload. Store it in snapshots too.</li>
@@ -2141,7 +2234,7 @@ reply 43 x 1 -&gt; 8</pre>
           <p>The 20-second deadline is a limit for this test. If it expires, inspect driver errors, endpoints, available CPU, the election state and session liveness. A production client needs to handle session expiry and reconnect with pending business IDs intact. Do not infer an order rejection from a communication timeout.</p>
         </details>
         <p class="note"><strong>Scope of this test.</strong> Both runs stop the leader after the harness has seen a real response to a committed command. The delay happens inside the client, after egress. Testing a crash before commit requires another failure point. All three members share one JVM, OS, host and storage environment. A JVM crash would stop the entire experiment.</p>
-        <h3>Project · recover a matching engine</h3>
+        <h3 id="matching">Project · recover a matching engine</h3>
         <p>Use the <a href="../high-performance/limit-order-book/#order-42">order book case</a>. Two sell orders rest at price 101. A arrived first with four lots, B has at least two. The buyer requests six at a maximum of 101. Maintain price priority and then arrival priority at the same price. Define the outcome before implementing transport.</p>
         <ol>
           <li><strong>Define the protocol.</strong> Extend the order with a client key, command ID, instrument, side and schema version. Reserve a result type for accepted, rejected and duplicate-conflict decisions. Include an attempt correlation separate from the stable command key.</li>
@@ -2188,6 +2281,194 @@ reply 43 x 1 -&gt; 8</pre>
         </details>
       </section>
 
+      <section id="comparison">
+        <p class="kicker">13 &nbsp; Exchange design</p>
+        <h2>Why do exchanges choose Aeron?</h2>
+        <p>Two buyers want the last available lot. Which one gets it? The exchange needs a rule for who goes first, a fast way to apply that rule and a way to recover the same winner after a failure.</p>
+        <p><strong>Aeron gives the matching team control over latency.</strong> At 100,000 orders per second, a two-millisecond pause can leave 200 new orders waiting. Aeron can move a command directly between processes using shared memory, or between hosts using UDP, without a broker on the transport path. The team controls when it polls and how much work it does each time. Aeron Cluster adds an agreed sequence of commands and recovery for the matching service.</p>
+        <p><strong>Apache Kafka</strong> is a natural choice when many applications need to keep and reread the resulting events independently. <strong>RabbitMQ</strong> is a natural choice when a server should route a job to an available worker and track unfinished deliveries.</p>
+        <nav class="quick-links" aria-label="Compare messaging systems">
+          <a href="#venues">Exchange examples</a>
+          <a href="#batching">Time a batch</a>
+          <a href="#reader-models">Compare delivery</a>
+          <a href="#restart">Crash a worker</a>
+          <a href="#fair-test">Design a fair test</a>
+        </nav>
+        <p>A <strong>broker</strong> in messaging is a server that accepts messages and coordinates their storage or delivery. It has no built-in knowledge of who won. A <strong>fill</strong> is one completed part of a trade. In the <a href="#matching">order 42 example</a> the buyer gets 4 + 2 = 6 lots.</p>
+        <figure class="diagram">
+          <p class="badge">One possible design · order 42</p>
+          <h3>Which steps must the buyer wait for?</h3>
+          <div class="flow">
+            <div><b>Decide</b>Aeron Cluster orders the buy. The book fills four lots from A and two from B at 101.</div>
+            <div><b>Distribute</b>A relay publishes the two fill events to Kafka. History and reporting each read both.</div>
+            <div><b>Assign work</b>Reporting sends one statement job to a RabbitMQ queue. One worker picks it up.</div>
+          </div>
+          <div class="return-path"><strong>Reply to the buyer</strong> · The matching service can reply once its promised decision and pending outputs are recoverable. The statement can finish later.</div>
+          <figcaption>The hot path is the work that must finish before that reply. The arrows represent application code. There is no automatic atomic handoff between these systems. An exchange could implement all three jobs with fewer components.</figcaption>
+        </figure>
+        <details>
+          <summary>What if Kafka is unavailable when 42 trades?</summary>
+          <p>Include both fills and their stable keys in the service’s <a href="#effects">pending output state</a>. A relay can retry delivery after the broker recovers. If it fails after a successful write but before reporting progress, downstream readers may see a fill again. Keep the same key across replays and make each destination recognize duplicates.</p>
+          <p>Reporting needs evidence that it has the whole decision before creating a statement. For example, send both fills in one result event, or number the fills and include the expected count. Persist the job request with reporting state and make its worker safe to retry. Monitor the oldest pending item and bound storage. Once it fills, the matching path needs an explicit admission policy.</p>
+        </details>
+
+        <h3 id="venues">What exchanges have publicly described</h3>
+        <ul>
+          <li><a href="https://aeron.io/case-studies/edxm-low-latency-exchange/">EDX Markets</a> described a three-member Aeron Cluster running its central engine. The work included managing the books, matching and checking risk limits. It separated gateway and history functions from that engine.</li>
+          <li><a href="https://aeron.io/case-studies/bitvavo-scaling-crypto-exchange-aeron-cluster/">Bitvavo</a> described using Cluster for matching, order management and balances. Other services read recorded output from Archive to produce market data, audit records and user history. That is one way to isolate slower readers without introducing another broker.</li>
+          <li><a href="https://www.confluent.io/customers/euronext/">Euronext</a> described using Kafka in the persistence layer of its Optiq platform and in a market data gateway. The case study also describes a Kafka matching prototype. It distinguishes that experiment from the production components.</li>
+        </ul>
+        <p class="fine">These accounts were published by technology suppliers with input from exchange teams. They document particular design choices. They do not establish market share, a universal latency ranking or a claim that a venue evaluated and rejected both alternatives.</p>
+
+        <h3>Where can Aeron save time?</h3>
+        <p>Imagine the gateway and matcher are ready to run on separate cores. The gateway produces a message and the matcher consumes it. A <strong>batch</strong> groups several messages so they share the cost of sending. A <strong>replica</strong> maintains a copy of data on another member. Track which steps must finish before the matcher can act.</p>
+        <table class="trace-table">
+          <caption>Typical paths for a small command with connections already established</caption>
+          <thead><tr><th scope="col">Path</th><th scope="col">Where the command goes and what can delay it</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Aeron Transport</th><td>On one host the publication writes into memory the subscriber can read directly. Across hosts the two Media Drivers move the data over UDP. A dedicated polling loop can notice a new frame quickly. A descheduled reader, a missing packet or a full window can still delay it.</td></tr>
+            <tr><th scope="row">Aeron Cluster</th><td>The leader sequences the command, replicates the log and waits for commit before services apply it. This adds coordination. Each replica runs the book logic, so a surviving member can continue with the committed history after election and recovery.</td></tr>
+            <tr><th scope="row">Kafka</th><td>The producer can batch records. A broker appends them to an ordered log called a partition. Replicas copy the log and a consumer fetches records to run the matcher. At low rates a partly filled batch can wait. The application must connect log progress to its book state and replies.</td></tr>
+            <tr><th scope="row">RabbitMQ quorum queue</th><td>A broker routes the message to a queue replicated by majority agreement. A worker receives it when it has room for another delivery. Replication, queued work and the number of outstanding deliveries all matter. The broker can reassign unfinished work. The next worker still needs the correct book state.</td></tr>
+          </tbody>
+        </table>
+        <p>With Aeron the team can choose a compact fixed layout, reuse buffers, bound each <a href="#operate">polling cycle</a> and reserve cores to reduce long scheduling delays. The same control brings work. Someone must budget those cores, monitor the driver, test the network and plan recovery for slow consumers. An idle busy-spin loop can consume a whole core. Measure the cost at quiet times as well as during bursts.</p>
+        <figure class="lab" id="batching">
+          <p class="badge">Timing experiment · invented costs</p>
+          <h3>Can batching help the last order and hurt the first?</h3>
+          <p>Four orders arrive at equal intervals. Sending a batch costs 20 microseconds (µs) of setup plus 3 µs per order. One sender handles one batch at a time. Send each order immediately when free, or collect up to four and wait at most 50 µs from the first arrival in each batch.</p>
+          <form hidden>
+            <div class="range-field"><label for="arrival-gap">Time between arrivals</label> · <output id="interval-value" for="arrival-gap">5 µs</output>
+              <input type="range" id="arrival-gap" min="5" max="100" step="5" value="5">
+            </div>
+            <div class="controls">
+              <button type="button" id="pair-batch">30 µs apart</button>
+              <button type="button" id="quiet-batch">100 µs apart</button>
+              <button type="reset">Reset</button>
+            </div>
+          </form>
+          <p class="fine" id="arrival-times">Arrivals at 0, 5, 10 and 15 µs. Both lines start at 0 and end at 92 µs.</p>
+          <div class="batch-label">Send one at a time <b id="solo-finish">Done at 92 µs</b></div>
+          <div class="batch-line" id="solo-line" aria-hidden="true">
+            <span style="left:0;width:25%">1</span><span style="left:25%;width:25%">2</span><span style="left:50%;width:25%">3</span><span style="left:75%;width:25%">4</span>
+          </div>
+          <div class="batch-label">Collect up to four <b id="grouped-finish">Done at 47 µs</b></div>
+          <div class="batch-line" id="grouped-line" aria-hidden="true"><span style="left:16.3%;width:34.78%">1–4</span></div>
+          <p class="fine">Numbers identify orders. A block shows when the sender works. All orders in a block finish together. Dark gaps show idle time, including waiting to fill a batch.</p>
+          <p role="status">Order 1 finishes at 47 instead of 23 µs. Order 4 finishes 45 µs sooner. One setup replaces four.</p>
+          <figcaption>At 5 µs spacing, four separate sends take 4 × 23 = 92 µs. Collecting all four takes 15 µs of waiting plus 20 + 4 × 3 = 32 µs of work. At 100 µs spacing each timer expires alone, so every order pays an extra 50 µs and no setup is saved.</figcaption>
+        </figure>
+        <p>This model isolates the time saved by sharing setup work. In real systems, several operations can overlap. A <a href="https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html">Kafka producer</a> batches by partition and can send a full batch before its waiting period (<code>linger.ms</code>) expires. Aeron can pack multiple frames into a datagram. A RabbitMQ publisher can send more messages while it waits for the broker to confirm earlier ones. Test both sparse and bursty traffic. A configured timer alone cannot predict end-to-end latency.</p>
+        <details>
+          <summary>Why a replicated log or queue alone cannot run a matching engine</summary>
+          <p>Suppose A has four lots left. Two workers read buys for four lots each. Both see four available and both approve. Delivering each buy to exactly one worker still sold eight lots. The missing rule is who can change A’s remaining quantity.</p>
+          <p>With <a href="#cluster">Aeron Cluster</a>, run a deterministic book against one committed sequence. Plain Transport would need an ordering authority and a recovery design. With Kafka, route all commands for that book to one partition, keep the mapping stable, process it serially and restore the owner’s state on reassignment. With RabbitMQ, consider one active consumer for the book and serial processing. Plan for redelivery, priority settings and restoring state before a replacement consumer trades.</p>
+          <p>In each design the first command consumes four and the next sees zero. Define how to handle a retry, fence off the old owner so it cannot keep writing and make the resulting fills recoverable. Neither a partition key nor a consumer count defines a venue’s fairness policy.</p>
+        </details>
+        <details>
+          <summary>Can we scale by assigning a different book to every core?</summary>
+          <p>Suppose an account has 1,000 cents and places orders costing 606 cents on each of two books. Each independent book may pass its own risk check. Together they reserve 1,212 cents, exceeding the limit by 212. Per-book ordering solved the competition for stock while leaving a race for cash.</p>
+          <p>One design orders reservations through a single account owner before releasing commands to the books. Another allocates disjoint budgets to the books. A 600/400 split prevents overdrawing but would reject either 606-cent order even on its own. Define how reservations expire, how unused funds return and how to handle a crash between reservation and matching. Parallelism changes which decisions need coordination.</p>
+        </details>
+
+        <h3 id="reader-models">Who gets the two fills?</h3>
+        <p>History and reporting must each see both fills. Two statement workers should divide the jobs. Which setup delivers a copy to each reader, and which shares the work?</p>
+        <table class="trace-table">
+          <caption>Two readers ready before the first send, with no failures</caption>
+          <thead><tr><th scope="col">Setup</th><th scope="col">Result for A × 4 followed by B × 2</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Aeron</th><td>Two matching subscriptions to one live session each see A and B. Each advances its own Image cursor. See the <a href="#two-readers">two-reader run</a>. For a late start, keep a recording and a checkpoint or provide a fresh snapshot.</td></tr>
+            <tr><th scope="row">Kafka</th><td>A topic is a named collection of ordered logs called partitions. Put both fills in one partition. Two independent consumer groups each see A and B. Within one conventional group, one assigned member reads that partition. Its peer can work on other partitions.</td></tr>
+            <tr><th scope="row">RabbitMQ</th><td>An exchange in RabbitMQ is a routing object. Bind two queues to receive the same fills and each queue gets both. Two workers on <em>one</em> queue compete for deliveries. One may get A and the other B. They can finish in either order.</td></tr>
+          </tbody>
+        </table>
+        <p>Consumption normally leaves Kafka records available until retention or compaction removes them. A slow group builds <strong>lag</strong>, the distance from its progress to the available end. Acknowledged jobs leave a RabbitMQ queue. For rereadable history RabbitMQ also offers <a href="https://www.rabbitmq.com/docs/streams">Streams</a>. Kafka also has <a href="https://kafka.apache.org/43/design/design/">share groups</a> for finer-grained work sharing. The examples here use conventional Kafka consumer groups and RabbitMQ quorum queues over AMQP 0-9-1.</p>
+        <p class="fine">Compare <a href="https://kafka.apache.org/43/getting-started/introduction/">Kafka topics and partitioning</a> with <a href="https://www.rabbitmq.com/docs/queues">RabbitMQ queue ordering</a> and <a href="https://www.rabbitmq.com/docs/consumers">consumer dispatch</a>.</p>
+        <details>
+          <summary>What changes for a live market data feed?</summary>
+          <p>Imagine 20 servers need the same 10 MB/s of updates. Sending a separate copy to each takes roughly 200 MB/s of sender payload bandwidth. On a network that supports <a href="#fanout">UDP multicast</a>, an Aeron publication can send one stream of roughly 10 MB/s and let the network copy it. Allow extra capacity for headers, feedback and repairs. Each receiving host still needs to keep up.</p>
+          <p>Decide who can hold up the feed and how a late or slow reader recovers. A full snapshot at sequence 500 plus updates starting at 501 can rebuild a view. A gap before 503 means the reader must repair it or refresh. If independent teams primarily need yesterday’s updates and already operate Kafka or RabbitMQ Streams, a retained log may be simpler. A live feed and a history service can coexist.</p>
+        </details>
+
+        <h3>What does success actually prove?</h3>
+        <p>The producer, the storage system, the reader and the buyer can all observe different milestones. Imagine pausing the matching application while leaving the infrastructure running.</p>
+        <ul>
+          <li><strong>Aeron.</strong> A positive transport <code>offer</code> tells the sender where its append ended. An Archive recording position adds evidence about recording. In Cluster the service processes committed input. Only an application response or lookup can tell the buyer the resulting decision.</li>
+          <li><strong>Kafka.</strong> A call to <code>send</code> can return a future, a handle for checking the result later, while the producer still holds the record. Successful completion with <code>acks=all</code> means the in-sync replicas have the record. The consumer’s committed offset is a separate restart point. Neither milestone says that the matcher approved the order.</li>
+          <li><strong>RabbitMQ.</strong> For a message routed to the intended quorum queue, a publisher confirm indicates replication to a quorum. A consumer acknowledgement separately tells the broker a delivery can be removed. The publisher needs its own result path to learn the decision.</li>
+        </ul>
+        <details>
+          <summary>Three replicas in each system. Does success always mean two copies?</summary>
+          <p>In a healthy three-voter Aeron Cluster, two members form a majority. A three-member RabbitMQ <a href="https://www.rabbitmq.com/docs/quorum-queues">quorum queue</a> also uses a majority. The first coordinates a service input log and the second replicates queue state. They do different work.</p>
+          <p>For a <a href="https://kafka.apache.org/43/design/design/">Kafka partition</a>, take replication factor three, <code>acks=all</code> and <code>min.insync.replicas=2</code>. With all three in the in-sync replica set, all three must replicate the record. If the set is stable at two, both suffice. With just one, the write cannot succeed under these settings. The minimum is a floor. It does not turn the healthy case into “first two wins.”</p>
+          <p>A replica count alone cannot tell you what survives losing power to every machine. State the storage and flush policy, which machines can fail together and how you will verify recovery. Revisit <a href="#archive">Archive storage</a> before equating a recorded position with a power-loss guarantee.</p>
+        </details>
+        <details>
+          <summary>RabbitMQ confirmed a publish. Why is the queue empty?</summary>
+          <p>There may have been no matching binding. An unroutable publish can receive a positive confirm. With <code>mandatory</code> set, watch for the returned message before the confirm. Handle both signals and check the routing configuration. A route to an unintended queue can still count as a route. See <a href="https://www.rabbitmq.com/docs/confirms">publisher confirms and consumer acknowledgements</a>.</p>
+        </details>
+
+        <h3>Follow one fill through a worker crash</h3>
+        <p>Separate the matching engine from a downstream worker that adds seller A’s four lots to an external report. The trade has already happened. The report starts at zero. Its database survives a worker restart. Can the report end up showing eight lots for just one fill?</p>
+        <figure class="lab" id="restart">
+          <p class="badge">Recovery lab · one fill · model only</p>
+          <h3>What will the replacement worker do?</h3>
+          <p>The worker reads A, writes four lots, then records progress. Move the crash or let the database remember the fill key. Predict the total after one restart.</p>
+          <form hidden>
+            <label>Crash point<select id="crash-at">
+              <option value="before">Before either step</option>
+              <option value="between" selected>After the write only</option>
+              <option value="after">After both steps</option>
+              <option value="early">After progress only</option>
+            </select></label>
+            <div class="controls"><label><input id="fill-key" type="checkbox"> Save the fill key with the write</label><button type="reset">Reset</button></div>
+          </form>
+          <div class="tiles">
+            <div><b>Before crash</b><span id="written">4 lots saved</span></div>
+            <div><b>On restart</b><span id="retried">Add 4 again</span></div>
+            <div><b>Report total</b><span id="reported">8 lots · duplicate</span></div>
+          </div>
+          <table class="trace-table">
+            <caption>Three ways to remember progress for the same work</caption>
+            <tbody>
+              <tr><th scope="row">Aeron Archive</th><td id="archive-resume">Checkpoint 64. Replay [64, 128), including fill A.</td></tr>
+              <tr><th scope="row">Kafka</th><td id="kafka-resume">Group offset 17. Fetch fill A at 17 again.</td></tr>
+              <tr><th scope="row">RabbitMQ</th><td id="rabbit-resume">No acknowledgement. Closing the channel requeues A for redelivery.</td></tr>
+            </tbody>
+          </table>
+          <p role="status">Four lots survived. The restart repeats the write, so the report doubles to eight. Store the key and the effect atomically to recognize this repeat.</p>
+          <figcaption>Assume an independent Archive checkpoint, Kafka auto-commit disabled, a manual queue acknowledgement and one successful retry when work remains. The source survives and retains the necessary history. Each progress update either completed before the crash or never started.</figcaption>
+        </figure>
+        <p>The Archive numbers are aligned byte positions in a separate recording of fills. This fill occupies 64 bytes starting at 64. Kafka uses offsets within one partition. Here A is record 17 and the next record is 18. A RabbitMQ acknowledgement covers a delivery on a channel. Its delivery tag cannot serve as a permanent fill key.</p>
+        <details>
+          <summary>Work all four crashes by hand</summary>
+          <ol>
+            <li><strong>Before writing.</strong> No saved effect and no progress. Retry adds four for a total of four.</li>
+            <li><strong>After writing, before progress.</strong> Four are saved. A repeated addition gives eight. If the same database transaction already saved the key <code>(buyer, 42, 0)</code> with the four, the retry recognizes it and leaves four.</li>
+            <li><strong>After both.</strong> Four are saved. The new worker starts past A and adds nothing.</li>
+            <li><strong>Progress first.</strong> The new worker starts past A even though nothing was written. The total stays at zero. A duplicate check cannot recover an effect that nobody tries again.</li>
+          </ol>
+          <p>Fill B needs its own key <code>(buyer, 42, 1)</code>. Deduplicating on 42 alone could erase the legitimate second fill. For this example the buyer uniquely identifies a client and command IDs never repeat for that client.</p>
+        </details>
+        <p>With live Transport alone, a replacement subscription can join after A. A durable recovery source is part of the experiment. Kafka transactions can commit consumed offsets and resulting Kafka records together for readers using committed data. An external database still needs a coordinated write or a durable duplicate check. The same boundary applies to a <a href="#effects">dispatcher outside Aeron Cluster</a>. See <a href="https://kafka.apache.org/43/design/design/">Kafka delivery semantics</a> and the <a href="https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">consumer position and offset contract</a>.</p>
+
+        <h3 id="fair-test">How would you compare latency fairly?</h3>
+        <p>Measuring from Aeron <code>offer</code> to its return, Kafka <code>send</code> to a replicated acknowledgement and RabbitMQ publish to a worker’s reply would stop three clocks at different places. Decide what a successful result must survive before timing it.</p>
+        <ol>
+          <li><strong>Pick a contract.</strong> For live delivery, stop when the reader has decoded the same payload. For a recoverable trade, stop when the gateway has a correlated decision that must survive loss of one machine. Prove the latter by failing a host and recovering the same fills. Plain IPC cannot meet that requirement alone.</li>
+          <li><strong>Hold the workload steady.</strong> Use the same machines, network, security settings, payloads, business rules and scheduled arrivals. Include the return path. Count all cores used by clients, brokers, drivers, storage and replicas. Report hardware and software versions.</li>
+          <li><strong>Record tuning choices.</strong> Include Aeron polling, idle strategy, flow control and recording policy. For Kafka include <a href="https://kafka.apache.org/43/configuration/producer-configs/">producer batching, linger and acknowledgements</a>, partition count, replication and fetch settings. For RabbitMQ include queue type, replica count, outstanding confirms and prefetch, the limit on unacknowledged deliveries.</li>
+          <li><strong>Compare under stress.</strong> Use <a href="#paced-file">scheduled arrivals</a> at several rates. Pause a reader, run a burst, fail a leader and restore a replica. Plot p50, p99 and p99.9 from intended arrival to response. Include timeouts, rejects, backlog age, recovery time and duplicate or missing fills. Report rates that meet the deadline with the promised recovery behavior.</li>
+        </ol>
+        <details>
+          <summary>Capacity drill · a reporting service slows down for 100 ms</summary>
+          <p>Assume an empty backlog and uniform arrivals at 100,000 events/s. The service handles 80,000/s for 0.1 seconds. Then arrivals fall to 60,000/s while service stays at 80,000/s. How far behind is it at the peak? When will it catch up?</p>
+          <p>10,000 arrive and 8,000 finish. The remaining 2,000 represent 25 ms of service at 80,000/s. New arrivals leave only 20,000/s available for old work, so clearing the backlog takes another 100 ms. The delay for the last queued event and the time to empty the whole queue are different quantities.</p>
+          <p>A tethered IPC subscriber with a 32,768-byte window can accumulate only 512 of our 64-byte frames before it constrains the writer in the <a href="#window">simple model</a>. A separate Kafka group could lag by 2,000 records if retention and storage allow. A RabbitMQ queue could hold the backlog split between ready and unacknowledged deliveries, subject to queue limits and broker resource alarms. Every design needs a finite capacity and an overload policy.</p>
+        </details>
+        <p class="note"><strong>Design review.</strong> Draw the smallest system that meets your contract. If Archive already supplies the required history, justify adding Kafka. If there is only one report worker, justify a separate queue. If your team already operates a broker and it meets the measured deadline and recovery goals, justify the extra engineering of a dedicated Aeron path.</p>
+      </section>
+
       <section id="references">
         <p class="kicker">Field guide</p>
         <h2>From a symptom to its cause</h2>
@@ -2202,6 +2483,7 @@ reply 43 x 1 -&gt; 8</pre>
           <summary>The client times out before the first offer succeeds</summary>
           <p>First run <code>runlab OrderLink</code>, then <code>runlab OrderLink udp</code>. If the first works and the second fails, check the loopback binding, UDP port and driver errors. If the standalone IPC example fails, verify that all three processes use the same absolute directory and stream. A readable <code>cnc.dat</code> alone cannot prove there is a live driver.</p>
           <p>For the paired labs, start a fresh server for each run. Stream 1001 carries requests to 40125. Stream 1002 carries replies to 40126. Check both directions with <a href="#inspect">StreamStat</a>. Avoid a second client or server competing for those endpoints.</p>
+          <p>For Cluster, inspect service startup before changing the connection deadline. In <a href="#bad-snapshot">Ledger short</a> the client can time out because the service rejected a malformed snapshot.</p>
         </details>
         <details>
           <summary>Offers succeed but no usable reply arrives</summary>
@@ -2398,6 +2680,7 @@ reply 43 x 1 -&gt; 8</pre>
     const mtu = +el('mtu').value;
     const max = mtu - 32;
     set('length-value', fmt(length) + ' bytes');
+    el('length').setAttribute('aria-valuetext', fmt(length) + ' bytes');
     const bars = el('bars');
     bars.replaceChildren();
     if (length > 8192) {
@@ -2513,7 +2796,8 @@ reply 43 x 1 -&gt; 8</pre>
     const policy = el('policy').value;
     const limit = policy === 'tagged' ? 80 : policy === 'max' ? 96 : Math.min(80, edge);
     const reason = policy === 'tagged' ? 'B sets the minimum of A and B. The dashboard is excluded.' :
-      policy === 'max' ? 'A reaches the furthest edge. Slower receivers can fall behind.' :
+      policy === 'max' ? (edge === 96 ? 'A and C share the furthest edge. B can fall behind.' :
+        'A reaches the furthest edge. Slower receivers can fall behind.') :
       edge < 80 ? 'C is limiting both A and B.' : edge === 80 ? 'B and C share the minimum.' : 'B is now the slowest.';
     report('fan', 'Candidate limit ' + limit + ' KiB. ' + reason);
   });
@@ -2614,6 +2898,8 @@ reply 43 x 1 -&gt; 8</pre>
     const restore = +el('restore-rate').value;
     set('live-label', live);
     set('restore-label', restore);
+    el('live-rate').setAttribute('aria-valuetext', live + ' MiB/s');
+    el('restore-rate').setAttribute('aria-valuetext', restore + ' MiB/s');
     const net = restore - live;
     const amounts = [0, 5, 10, 15].map(t => Math.max(0, 600 - net * t));
     const peak = Math.max(...amounts);
@@ -2677,7 +2963,8 @@ reply 43 x 1 -&gt; 8</pre>
         size = qty;
         lots += qty;
         result = lots;
-        message = 'Added ' + qty + ' lots for ' + id + '.' + (naive ? ' No sequence or duplicate check ran.' : '');
+        message = 'Added ' + qty + (qty === 1 ? ' lot for ' : ' lots for ') + id + '.' +
+          (naive ? ' No sequence or duplicate check ran.' : '');
       } else if (id === last && qty === size) {
         result = lots;
         message = 'Identical retry. Return the previous result without adding lots.';
@@ -2690,6 +2977,83 @@ reply 43 x 1 -&gt; 8</pre>
       const lost = button.dataset.lost;
       ledgerView(lost ? 'Unknown' : result, message + (lost ? ' The reply was lost.' : ''));
     };
+  });
+
+  // One serial sender. An arrival exactly at the timer joins the pending batch.
+  function dispatch(arrivals, limit, wait) {
+    const batches = [];
+    let free = 0;
+    for (let i = 0; i < arrivals.length;) {
+      const deadline = arrivals[i] + wait;
+      let end = i + 1;
+      while (end < arrivals.length && end - i < limit && arrivals[end] <= deadline) end++;
+      const size = end - i;
+      const ready = size === limit ? arrivals[end - 1] : deadline;
+      const start = Math.max(free, ready);
+      free = start + 20 + 3 * size;
+      batches.push({start, finish:free, label:size === 1 ? String(end) : (i + 1) + '–' + end});
+      i = end;
+    }
+    return batches;
+  }
+  function drawBatches() {
+    const gap = +el('arrival-gap').value;
+    const arrivals = [0, gap, 2 * gap, 3 * gap];
+    const solo = dispatch(arrivals, 1, 0);
+    const grouped = dispatch(arrivals, 4, 50);
+    const last = runs => runs[runs.length - 1].finish;
+    const scale = Math.max(last(solo), last(grouped));
+    set('interval-value', gap + ' µs');
+    el('arrival-gap').setAttribute('aria-valuetext', gap + ' microseconds');
+    set('arrival-times', 'Arrivals at 0, ' + gap + ', ' + 2 * gap + ' and ' + 3 * gap +
+      ' µs. Both lines start at 0 and end at ' + scale + ' µs.');
+    for (const [name, runs] of [['solo', solo], ['grouped', grouped]]) {
+      set(name + '-finish', 'Done at ' + last(runs) + ' µs');
+      el(name + '-line').replaceChildren(...runs.map(run => {
+        const block = piece('span', run.label);
+        block.style.left = 100 * run.start / scale + '%';
+        block.style.width = 100 * (run.finish - run.start) / scale + '%';
+        return block;
+      }));
+    }
+    const diff = last(solo) - last(grouped);
+    const fourth = diff === 0 ? 'at the same time' : Math.abs(diff) + ' µs ' + (diff > 0 ? 'sooner' : 'later');
+    const groups = grouped.map(b => b.label + ' at ' + b.start + '–' + b.finish + ' µs').join(', ');
+    report('batching', 'Order 1 finishes at ' + grouped[0].finish + ' instead of 23 µs. Order 4 finishes ' +
+      fourth + '. ' + (grouped.length === 4 ? 'Every timer expires with one order.' :
+      'Setup time saved is ' + (4 - grouped.length) * 20 + ' µs.') + ' Batched sends cover ' + groups + '.');
+  }
+  bindLab('batching', drawBatches);
+  onClick('pair-batch', () => { el('arrival-gap').value = 30; drawBatches(); });
+  onClick('quiet-batch', () => { el('arrival-gap').value = 100; drawBatches(); });
+
+  // Source progress and the report database survive the worker independently.
+  bindLab('restart', () => {
+    const point = el('crash-at').value;
+    const saved = point === 'between' || point === 'after';
+    const advanced = point === 'after' || point === 'early';
+    const duplicate = saved && el('fill-key').checked;
+    const applyAgain = !advanced && !duplicate;
+    const total = (saved ? 4 : 0) + (applyAgain ? 4 : 0);
+    set('written', saved ? '4 lots saved' : '0 lots saved');
+    set('retried', advanced ? 'Start past A' : duplicate ? 'Skip known key' :
+      saved ? 'Add 4 again' : 'Add 4 lots');
+    set('reported', total + ' lots · ' + (total === 4 ? 'correct' : total ? 'duplicate' : 'missing'));
+    set('archive-resume', advanced ? 'Checkpoint 128. Replay starts after fill A.' :
+      'Checkpoint 64. Replay [64, 128), including fill A.');
+    set('kafka-resume', advanced ? 'Group offset 18. Fetch from 18, past A.' :
+      'Group offset 17. Fetch fill A at 17 again.');
+    set('rabbit-resume', advanced ? 'The queue processed the acknowledgement. A has been removed.' :
+      'No acknowledgement. Closing the channel requeues A for redelivery.');
+    const reason = {
+      before: 'The database has no entry for A. The replacement gets A again and writes four lots for the first time.',
+      between: duplicate ?
+        'The database already holds the key (buyer, 42, 0) and its four lots. A arrives again, but the duplicate check prevents a second addition.' :
+        'Four lots survived. The restart repeats the write, so the report doubles to eight. Store the key and the effect atomically to recognize this repeat.',
+      after: 'Both the write and the progress update survived. The replacement starts past A. Four lots remain in the report.',
+      early: 'Progress moved past A before any write. The report is missing four lots. A duplicate check cannot recover a skipped write.'
+    };
+    report('restart', reason[point]);
   });
 })();
 </script>
