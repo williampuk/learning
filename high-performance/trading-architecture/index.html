@@ -64,7 +64,7 @@ svg{max-width:100%}
 .key:before{content:"";width:18px;height:3px;border-radius:2px;background:var(--c)}
 .blue,h1 span{color:var(--blue)}.mint{color:var(--mint)}.gold{color:var(--gold)}
 .strip{position:sticky;top:0;background:#0c1321;z-index:4;border-top:1px solid var(--line)}
-.tabs{gap:20px;justify-content:space-between;overflow:auto;flex-wrap:nowrap;scrollbar-width:thin;scrollbar-color:#384763 transparent}
+.tabs{gap:13px;justify-content:space-between;overflow:auto;flex-wrap:nowrap;scrollbar-width:thin;scrollbar-color:#384763 transparent}
 .tabs a{flex:none;color:var(--muted);font-weight:550;font-size:.91rem;padding:17px 0 15px;border-bottom:2px solid transparent}
 .tabs a:hover,.tabs [aria-current]{color:var(--ink);border-color:var(--blue)}
 .tabs a:focus-visible{outline-offset:-3px}
@@ -271,6 +271,94 @@ footer{padding-block:30px 50px;font-size:.95rem}
  .breadcrumb a:nth-child(3){margin-left:0}
  h1{font-size:12.9vw}
 }
+/* The five drawings share a 464-unit canvas and a step reader.
+   Leave every caption and step visible in print and without JavaScript. */
+.stencils{position:absolute}
+.views,.stops{display:flex;flex-wrap:wrap;gap:7px}
+.views{margin-top:28px}
+.views a{border:1px solid #384968;padding:10px 16px;border-radius:8px;font-size:.94rem;text-decoration:none;font-weight:620;color:var(--text)}
+.views a:hover{border-color:var(--blue)}
+.views a[aria-current],.stops [aria-pressed=true]{color:var(--ink);background:#233965;border-color:var(--blue)}
+.sheet{margin:16px 0 26px;scroll-margin-top:75px}
+.sheet>h3{margin:0;padding:20px 24px;background:#151f32;border:1px solid var(--line);border-radius:14px 14px 0 0;font-size:1.25rem}
+.walk{display:grid;grid-template-columns:54% 46%;background:var(--panel);border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;overflow:hidden}
+.walk figure{align-self:start}
+.walk figure svg{display:block;width:100%;max-width:555px;margin:auto;padding:16px 10px 10px}
+.drawing-window{overflow:auto;scrollbar-color:#58739e var(--deep)}
+.drawing-window:focus-visible{outline-offset:-3px}
+.sheet .enlarge{display:none}
+.walk figcaption{padding:8px 22px 21px;color:var(--text);font-size:.91rem}
+.walk text{fill:#f2f6ff;font:630 17px system-ui,sans-serif;text-anchor:middle;letter-spacing:-.02em}
+.walk .minor{font:500 15.5px system-ui,sans-serif;fill:#bdcee7}
+.walk .block,.walk .wheel,.walk .wire,.walk .loop-arcs{color:#aac1ff}
+.walk .market,.walk .feed,.walk .loop-arcs{color:var(--mint)}
+.walk .outgoing,.walk .reply{color:var(--gold)}
+.walk .block rect{fill:#162441;rx:8px;stroke:#6784b7;stroke-width:1.3}
+.walk .market rect{fill:#103132;stroke:#399687}
+.walk .outgoing rect{fill:#30271f;stroke:#a5804e}
+.walk .wheel text{font-size:15.5px}
+.walk .wire path{fill:none;stroke:currentColor;stroke-width:2;marker-end:url(#tip)}
+.walk .wire.alternative path{stroke-dasharray:3 4}
+.walk .wire text{fill:currentColor;font:600 15px var(--mono);paint-order:stroke;stroke-width:4px;stroke:var(--deep)}
+.walk .feed path{marker-end:url(#tipMint);stroke-dasharray:8 4}
+.walk .reply path{marker-end:url(#tipGold)}
+.walk .records path{stroke-dasharray:3 3}
+.walk .loop-arcs path{stroke:currentColor;stroke-width:7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.reader{min-width:0;padding:clamp(18px,2.25vw,32px);border-left:1px solid var(--line)}
+.reader li{font-size:1rem}
+.reader h4{font-size:1.25rem;line-height:1.3;margin-bottom:14px}
+.reader li+li{margin-top:26px}
+.walk-tools{margin-bottom:22px}
+.stops{gap:6px;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:16px}
+.stops button{min-width:38px;font-family:var(--mono);font-size:.92rem;padding:9px 11px}
+.walk-tools .actions button{flex:1;padding-inline:4px}
+.sheet details{margin-top:10px}
+.credit{margin-top:12px;max-width:104ch;font-size:.895rem;color:var(--muted)}
+@media screen{
+ .guided .sheet:not(.selected),.guided .reader li:not(.here){display:none}
+ .guided .reader ol{padding:0;list-style:none}
+ .guided .reader li{margin:0}
+ .guided .wire:not(.lit){opacity:.76}
+ .guided .lit.wire path{stroke-width:3}
+ .guided .lit.block rect{stroke:currentColor;stroke-width:3;fill:#1f3863}
+ .guided .lit.market rect{fill:#12443f}
+ .guided .lit.outgoing rect{fill:#473520}
+ .guided .lit.wheel use,.guided .lit.loop-arcs path{filter:drop-shadow(0 0 4px currentColor)}
+}
+@media(max-width:940px){
+ .walk{grid-template-columns:1fr 1fr}
+ .reader li{font-size:.96rem}
+ .reader h4{font-size:1.12rem}
+ .walk-tools .actions{gap:6px}
+ .walk-tools button{font-size:.83rem}
+ .views a{padding-inline:13px;font-size:.9rem}
+}
+@media(max-width:800px){
+ .walk{grid-template-columns:minmax(0,1fr)}
+ .walk figure svg{max-width:490px}
+ .reader{border-top:1px solid var(--line);border-left:0}
+ .walk figcaption{padding:8px 16px 15px;font-size:.85rem}
+ .views{gap:5px}
+ .views a{padding:9px 11px;font-size:.85rem}
+ .sheet>h3{padding:15px 16px;font-size:1.1rem}
+ .sheet{scroll-margin-top:114px}
+ .stops{padding-bottom:11px;margin-bottom:11px}
+ .walk-tools{margin-bottom:15px}
+}
+@media screen and (max-width:530px){
+ .drawing-window.enlarged svg{width:620px;max-width:none}
+ .walk figure svg{padding:8px 0 0}
+ .sheet>h3{display:flex;align-items:center;gap:10px;justify-content:space-between}
+ .sheet .enlarge{display:block;font-size:.78rem;padding:10px 8px}
+ .views{display:grid;grid-template-columns:repeat(6,1fr)}
+ .views a{grid-column:span 2;text-align:center;font-size:.8rem;padding:9px 2px}
+ .views a:nth-last-child(-n+2){grid-column:span 3}
+ .reader{padding:14px}
+ .stops{gap:5px;flex-wrap:nowrap}
+ .stops button{min-width:0;flex:auto;padding:9px 4px;font-size:.85rem}
+ .walk-tools .actions button{font-size:.8rem}
+}
+@media print{.views,.walk-tools{display:none}.walk{display:block}.sheet{break-before:page}}
 @media(prefers-reduced-motion:reduce){.pulse{display:none}}
 @media print{.strip,button,.cta,.controls,.labfoot,.skip{display:none}section{break-before:page}details>*{display:block!important}}
 </style>
@@ -291,7 +379,7 @@ footer{padding-block:30px 50px;font-size:.95rem}
 <div class="eyebrow">Trading systems &nbsp; / &nbsp; System design</div>
 <h1>Trading Firm &amp;<br>Exchange<br><span>Architecture</span></h1>
 <p>Your app sees nine shares for sale and asks to buy six. How could it end up with only two? Follow the messages between a trading firm and an exchange to find out.</p>
-<div class="actions"><a class="cta" href="#trace">Trace an order <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M10 2V17M4 11l6 6 6-6"/></svg></a><span class="small">For Java &amp; Go developers</span></div>
+<div class="actions"><a class="cta" href="#trace">Trace an order <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M10 2V17M4 11l6 6 6-6"/></svg></a><a class="guide-links" href="#diagrams">Explore five diagrams</a></div>
 </div>
 <figure>
 <svg viewBox="0 0 670 397" role="img" aria-labelledby="networkTitle networkDesc" xmlns="http://www.w3.org/2000/svg">
@@ -380,6 +468,7 @@ footer{padding-block:30px 50px;font-size:.95rem}
 <a href="#flow" aria-current="location"><i>01</i>Order flow</a>
 <a href="#firm"><i>02</i>Trading firm</a>
 <a href="#exchange"><i>03</i>Exchange</a>
+<a href="#diagrams">Diagrams</a>
 <a href="#latency"><i>04</i>Latency</a>
 <a href="#handoffs"><i>05</i>Ring buffers</a>
 <a href="#consistency"><i>06</i>Consistency</a>
@@ -394,7 +483,7 @@ footer{padding-block:30px 50px;font-size:.95rem}
 <div class="eyebrow">01 &nbsp; Order flow</div>
 <h2>Who knows what, and when?</h2>
 <p class="intro">Imagine building a ticket store. Two people see the same seats. Only the store can decide who gets them. A share is a small unit of ownership in a company. In our market, the <strong>trading firm</strong> is a buyer and the <strong>exchange</strong> runs the store. Other traders supply the shares for sale.</p>
-<p>All you need is experience with a request handler and a map of keys to values. By the end, you’ll be able to sketch both systems, explain which service owns each decision and diagnose a missing reply. No trading experience required.</p>
+<p>This guide is for Java and Go developers. All you need is experience with a request handler and a map of keys to values. By the end, you’ll be able to sketch both systems, explain which service owns each decision and diagnose a missing reply. No trading experience required.</p>
 <p class="guide-links">Already know the order flow? Use the <a href="#component-guide">component guide</a> to decide where to put a queue, which decisions must agree and how close the machines should be. Then <a href="#site-lab">take a data center offline</a> to test your design.</p>
 <div class="three">
 <div class="box"><span class="label mint">← Market data</span><h3>What can I see?</h3><p>The exchange keeps an <strong>order book</strong>, a list of waiting buys and sells. It sends subscribers a stream of updates called a feed. The firm builds its own copy of the visible book.</p></div>
@@ -605,6 +694,331 @@ footer{padding-block:30px 50px;font-size:.95rem}
 <p>The firm updates its <strong>position</strong>, the quantity it holds from trading, and records that it bought two for $20. The seller records the opposite. Both sides compare their records with independent reports. This is called reconciliation.</p>
 <p><strong>Clearing</strong> works out what each party owes. For eligible US securities, <a href="https://www.dtcc.com/products-and-services/clearing-settlement-services/equities-clearing/cns">NSCC’s Continuous Net Settlement system</a> combines transactions into a daily amount per security and member. A member buying six and selling four could end up due two. <strong>Settlement</strong> completes the movement of securities and funds. Our “confirmed holdings” counter tracks reported trades and skips this later process.</p></details>
 </section>
+<section id="diagrams">
+<div class="eyebrow">Visual walkthrough &nbsp; / &nbsp; Order 42</div>
+<h2>How do I read an architecture diagram?</h2>
+<p class="intro">Start with one arrow. What crosses it, who receives it, and can the sender move on before the receiver finishes? Follow the same buy for six XYZ shares through five drawings. We’ll keep the race fixed. Another buyer gets seven first, so we get two.</p>
+<p>The drawings show different design choices. A box can mean a job, a thread running code, or a whole machine. A circle can mean a loop that repeats or a set of storage slots. Check the labels before deciding what needs a network connection.</p>
+<nav class="views" aria-label="Architecture diagrams">
+<a href="#order-routes">Exchange</a>
+<a href="#event-loop">Event loop</a>
+<a href="#disruptor">Disruptor</a>
+<a href="#gateways">Gateways</a>
+<a href="#shared-memory">Shared memory</a>
+</nav>
+<svg class="stencils" width="0" height="0" aria-hidden="true">
+<defs>
+<marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path fill="#aac1ff" d="M0 0 8 4 0 8Z"/></marker>
+<marker id="tipMint" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path fill="#55e4c4" d="M0 0 8 4 0 8Z"/></marker>
+<marker id="tipGold" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path fill="#ffc77d" d="M0 0 8 4 0 8Z"/></marker>
+<g id="slot-wheel">
+<circle r="42" fill="#0e192e" stroke="#5472a7" stroke-width="12" pathLength="80" stroke-dasharray="9 1" transform="rotate(-112.5)"/>
+<circle r="42" fill="none" stroke="currentColor" stroke-width="12" pathLength="80" stroke-dasharray="9 71" transform="rotate(-67.5)"/>
+</g>
+</defs>
+</svg>
+<template id="reader-controls">
+<div class="walk-tools">
+<div class="stops" role="group" aria-label="Choose a step"></div>
+<div class="actions">
+<button data-action="prev">← Back</button><button class="primary" data-action="next">Next →</button>
+<button data-action="play">Play</button><button data-action="reset">Reset</button>
+</div>
+</div>
+</template>
+
+<article class="sheet" id="order-routes">
+<h3>Which arrows have to finish before I hear back?</h3>
+<div class="walk">
+<figure class="gridpaper">
+<svg viewBox="0 0 464 402" role="img" aria-labelledby="route-title route-desc">
+<title id="route-title">Order entry, private replies, market data and reporting</title>
+<desc id="route-desc">Follow blue arrows from client to broker to gateway and down the right side. The manager checks risk and funds before sequencing. Gold arrows carry the private reply back up. A separate dashed route goes from the matcher through the publisher and data service to the broker. A dotted route saves records.</desc>
+<g class="wire" data-at="1"><path d="M138 25H179"/><path d="M280 25H332"/><path d="M351 65V117"/>
+<text x="158" y="20">1</text><text x="306" y="20">2</text><text x="337" y="97">3</text></g>
+<g class="wire" data-at="2"><path d="M300 133H192"/><path d="M191 163H300"/>
+<text x="245" y="127">4 · ask</text><text x="245" y="157">5 · pass</text></g>
+<g class="wire" data-at="3"><path d="M351 178V222"/><path d="M351 285V326"/>
+<text x="337" y="209">7</text><text x="337" y="312">8</text></g>
+<g class="wire reply" data-at="4"><path d="M418 327V286"/><path d="M418 222V179"/><path d="M418 118V66"/><path d="M333 52H281"/><path d="M180 52H139"/>
+<text x="438" y="312">10</text><text x="438" y="209">11</text><text x="438" y="97">12</text><text x="306" y="47">13</text><text x="158" y="47">14</text></g>
+<g class="wire feed" data-at="5"><path d="M300 360H268"/><path d="M157 360H130"/><path d="M39 360H14V88H230V66"/>
+<text x="284" y="350">M1</text><text x="143" y="350">M2</text><text x="85" y="82">M3 · feed</text></g>
+<g class="wire records" data-at="6"><path d="M310 178V200H212V222"/><path d="M157 254H124"/>
+<text x="263" y="194">R1</text><text x="141" y="244">R2</text></g>
+<g class="block" data-at="1 4"><rect x="38" y="12" width="99" height="52"/><text x="87" y="44">Client</text></g>
+<g class="block" data-at="1 4 5"><rect x="181" y="12" width="98" height="52"/><text x="230" y="44">Broker</text></g>
+<g class="block" data-at="1 4"><rect x="334" y="12" width="122" height="52"/><text x="395" y="44">Gateway</text></g>
+<g class="block" data-at="2"><rect x="44" y="119" width="146" height="58"/><text x="117" y="143">Risk check</text><text class="minor" x="117" y="164">All orders</text></g>
+<g class="block" data-at="1 2 3 4 6"><rect x="302" y="119" width="154" height="58"/><text x="379" y="143">Order manager</text><text class="minor" x="379" y="164">6 · Wallet</text></g>
+<g class="block" data-at="3 4"><rect x="302" y="224" width="154" height="60"/><text x="379" y="248">Sequencer</text><text class="minor" x="379" y="270">In / out</text></g>
+<g class="block" data-at="3 4 5"><rect x="302" y="328" width="154" height="62"/><text x="379" y="354">Matcher</text><text class="minor" x="379" y="376">9 · Order book</text></g>
+<g class="block market" data-at="5"><rect x="159" y="328" width="107" height="62"/><text x="212" y="365">Publisher</text>
+<rect x="40" y="328" width="88" height="62"/><text x="84" y="354">Data</text><text x="84" y="375">service</text></g>
+<g class="block" data-at="6"><rect x="159" y="224" width="107" height="60"/><text x="212" y="260">Reporter</text>
+<rect x="41" y="224" width="81" height="60"/><text x="81" y="260">DB</text></g>
+</svg>
+<figcaption>Start at the top left. Follow 1–9 down to the book and 10–14 back up. Dashed M arrows and dotted R arrows are separate branches. The numbers label steps along each route.</figcaption>
+</figure>
+<div class="reader">
+<ol>
+<li data-key="1–3"><h4>Client → broker → gateway → manager</h4>
+<p>Imagine sending order 42 through a <strong>broker</strong>, a firm that routes orders for customers. A firm with direct exchange access can skip this extra stop. The gateway checks the connection and message. The order manager records who sent 42 so replies can find their way back.</p>
+<p>A <strong>critical path</strong> is the chain of work that has to finish for a particular result. Here we want the client to know how many shares it bought. Follow the solid arrows first.</p></li>
+<li data-key="4–6"><h4>Can we afford the whole order?</h4>
+<p>The manager asks whether the order fits the limits across all outstanding requests. That’s the “aggregated” risk check. In this example a wallet also reserves up to <strong>6 × $10 = $60</strong> before sending the order on. Checking a balance and reserving the money must work as one operation, even if two requests arrive together.</p>
+<p>We added a wallet to illustrate this drawing. The firm’s ten-share limit is a different check. The broker may own the customer balance in other designs.</p></li>
+<li data-key="7–9"><h4>Put competing buys in order</h4>
+<p>The manager passes the accepted instruction to the sequencer. Its place in the XYZ line is <strong>811</strong>. The matcher runs 810 first. That buyer takes seven of nine, leaving two. For 811 the matcher removes those two and cancels the other four requested.</p>
+<p>The order book sits inside the matching engine. Step 9 is a change to that worker’s own data. It can happen without a call to a second service.</p></li>
+<li data-key="10–14"><h4>Return the private result</h4>
+<p>The lower gold arrow carries results, including the two-share fill. This sequencer also orders outgoing events on a separate stream. Returning through it won’t submit the buy again.</p>
+<p>The manager records two bought and four canceled. Ignoring fees, $20 goes toward the trade and the remaining $40 becomes available. The gateway routes the reports to the broker, who tells the client. A single arrow can carry several messages.</p></li>
+<li data-key="M"><h4>M1–M3 · What can everybody see?</h4>
+<p>The matcher sends visible changes to the market data publisher. A data service can maintain the displayed book or group trades over time into a chart. The broker receives that public view. After both buys, <strong>zero</strong> shares remain at $10.</p>
+<p>This feed can reach the broker before the private fill. The arrows branch at the matcher. Reading M after 14 is a way to study the drawing, never a guarantee of arrival order.</p></li>
+<li data-key="R"><h4>R1–R2 · What goes into history?</h4>
+<p>The manager sends order and execution records to the reporter. It writes a searchable database (DB) row for order 42 with six requested, two filled and four canceled. A user’s history page can briefly trail the live order.</p>
+<p>That delay is safe here because the input and results are recoverable elsewhere. If the DB were the only lasting evidence of a trade, you would need to revisit when the system may send a final reply.</p></li>
+</ol>
+</div>
+</div>
+<details><summary>What could still work if the reporting database stopped?</summary>
+<p>With an independent durable record, enough room for the backlog and no live decision reading that DB, the solid order path and the M feed can continue. The reporter later resumes from its last saved point and skips records already applied. Stop or slow intake before losing required history. A broken wallet is different. If the manager can’t safely reserve funds, the order stops before step 7.</p></details>
+<p class="credit">Numbering follows the <a href="https://bytebytego.com/courses/system-design-interview/stock-exchange">ByteByteGo stock exchange example</a> (sign-in may be required). The dollar amounts and reservation rule are illustrative. Compare the <a href="#trace">direct route in the order lab</a>.</p>
+</article>
+
+<article class="sheet" id="event-loop">
+<h3>How does one thread serve two clients?</h3>
+<div class="walk">
+<figure class="gridpaper">
+<svg viewBox="0 0 464 402" role="img" aria-labelledby="loop-title loop-desc">
+<title id="loop-title">Two clients share one gateway event loop</title>
+<desc id="loop-desc">Client A asks for history. The event loop gives a worker the file read. Meanwhile client B sends order 42. The order path checks risk and matches. Both the order result and the worker’s later completion return to the loop, which answers the appropriate client.</desc>
+<g class="block" data-at="1 5"><rect x="10" y="12" width="142" height="64"/><text x="81" y="38">Client A</text><text x="81" y="61" class="minor">History</text></g>
+<g class="block" data-at="3 4"><rect x="174" y="12" width="142" height="64"/><text x="245" y="38">Client B</text><text x="245" y="61" class="minor">Order 42</text></g>
+<g class="wire" data-at="1"><path d="M79 78 112 137"/><text x="65" y="115">Read</text></g>
+<g class="wire reply" data-at="5"><path d="M65 182 17 78"/><text x="26" y="153">File</text></g>
+<g class="wire" data-at="3"><path d="M217 78 181 135"/><text x="166" y="105">Buy</text></g>
+<g class="wire reply" data-at="4"><path d="M221 148 266 78"/><text x="273" y="117">Fill</text></g>
+<g class="loop-arcs" data-at="1 2 3 4 5">
+<path d="M66 200A82 82 0 0 1 220 177L205 171M220 177 222 160"/>
+<path d="M226 220A82 82 0 0 1 72 243L87 249M72 243 70 260"/>
+<text x="146" y="191">Event loop</text><text x="146" y="214" class="minor">One thread</text><text x="146" y="236" class="minor">Check · handle</text>
+</g>
+<g class="wire" data-at="2"><path d="M225 181Q272 147 331 178"/><text x="280" y="150">Job A</text></g>
+<g class="wire reply" data-at="5"><path d="M331 233Q276 269 222 239"/><text x="285" y="274">Callback</text></g>
+<g class="block" data-at="2 5"><rect x="348" y="141" width="108" height="114"/><rect x="341" y="148" width="108" height="114"/><rect x="334" y="155" width="108" height="114"/>
+<text x="388" y="193">Workers</text><text class="minor" x="388" y="218">Read file</text><text class="minor" x="388" y="240">5 ms</text></g>
+<g class="wire" data-at="3"><path d="M115 292V335"/><text x="77" y="320">Order</text></g>
+<g class="wire reply" data-at="4"><path d="M177 335V292"/><text x="237" y="320">2 bought</text></g>
+<g class="block market" data-at="3 4"><rect x="28" y="337" width="405" height="53"/><text x="230" y="370">Order path · risk → sequence → match</text></g>
+</svg>
+<figcaption>The round arrows mean “check for more work.” One thread runs the gateway loop. The workers and the order path can make progress while the loop handles another message.</figcaption>
+</figure>
+<div class="reader">
+<ol>
+<li data-key="1"><h4>A asks for yesterday’s history</h4>
+<p>Imagine two clients connected to one gateway. A <strong>thread</strong> runs a sequence of instructions. This thread repeatedly checks for ready connections and finished jobs, runs a short handler, then checks again. That repetition is the <strong>event loop</strong>.</p>
+<p>A’s message is ready. Its history lives in a file. If the handler waits 5 milliseconds for a disk read, the loop can’t serve B during those 5 milliseconds.</p></li>
+<li data-key="2"><h4>Hand the slow read to a worker</h4>
+<p>The loop gives a background thread the file name and A’s request ID, records where to send the answer and returns to checking connections. This is <strong>nonblocking</strong> from the loop’s perspective. The read still takes time.</p>
+<p>Network sockets can signal when data is ready. Many event loops handle that directly. A separate worker is useful here for the file read that could tie up the loop.</p></li>
+<li data-key="3"><h4>B can send order 42 meanwhile</h4>
+<p>Suppose B’s buy arrives 1 millisecond after A’s request. If the loop had waited on disk, B would spend roughly <strong>5 − 1 = 4 ms</strong> waiting before its handler even started. Now it can be handled as soon as the loop picks it up.</p>
+<p>The gateway routes the buy to the order path. The risk gate still has to approve it before matching. Letting the loop serve somebody else doesn’t waive that dependency.</p></li>
+<li data-key="4"><h4>B can hear back before A</h4>
+<p>Suppose the two-share fill comes back while the file is still being read. The loop uses the session and order reference to find B. It writes the reply when B’s socket has space, keeping any unsent bytes for a later turn.</p>
+<p>Different requests can finish in a different order from arrival. The book owner still applies conflicting buys in the market’s chosen order.</p></li>
+<li data-key="5"><h4>A’s callback runs on the loop</h4>
+<p>The worker posts a completion. The loop invokes a <strong>callback</strong>, the function registered to handle that result. It checks whether A’s session is still valid and sends the history to A. The worker never changes the order book.</p>
+<p>A callback that spends another 5 ms formatting a huge file can block the loop all over again. Limit the work per turn and bound the number of waiting jobs.</p></li>
+</ol>
+</div>
+</div>
+<details><summary>Can we use the same worker pool to match two buys for XYZ?</summary>
+<p>If both workers see two remaining shares, each might sell both. The gateway can read both requests concurrently. The book needs one agreed order and a single update at a time. A Java thread or a Go goroutine can own that book and process a stream of commands. A goroutine is a task scheduled by Go and can move between operating system threads.</p>
+<p>Compare the two loops. The gateway asks “which connection is ready?” The book owner asks “which command comes next for XYZ?” Either can be written as a loop. Neither requires a circular buffer.</p></details>
+<p class="credit">This example follows the worker and callback pattern in the Luminousmen sketch. See <a href="https://docs.libuv.org/en/v1.x/design.html">libuv’s event loop</a> and <a href="https://docs.libuv.org/en/v1.x/threadpool.html">worker completion</a> for a concrete implementation. Timings here are invented.</p>
+</article>
+
+<article class="sheet" id="disruptor">
+<h3>Why put a ring on each side of the matcher?</h3>
+<div class="walk">
+<figure class="gridpaper">
+<svg viewBox="0 0 464 416" role="img" aria-labelledby="pipeline-title pipeline-desc">
+<title id="pipeline-title">Two Disruptors surround a single business logic processor</title>
+<desc id="pipeline-desc">A receiver writes input event 1. A journaler, a replicator and a decoder each read it. The processor waits for all three, applies the buy once and writes results to an output ring. The marshaller encodes a result before the publisher sends it.</desc>
+<g class="block" data-at="1"><rect x="9" y="25" width="126" height="62"/><text x="72" y="51">Receiver</text><text class="minor" x="72" y="73">Order 42</text></g>
+<g class="wire" data-at="1"><path d="M136 56H181"/></g>
+<g class="wheel" data-at="1 2 3"><use href="#slot-wheel" x="232" y="56"/><text x="232" y="52">Input</text><text class="minor" x="232" y="71">ring</text></g>
+<text class="minor" x="375" y="51">One event</text><text class="minor" x="375" y="73">Three readers</text>
+<g class="wire" data-at="2"><path d="M194 89 79 133"/><path d="M232 106V133"/><path d="M270 89 385 133"/></g>
+<g class="block" data-at="2 3">
+<rect x="8" y="135" width="140" height="63"/><text x="78" y="161">Journaler</text><text class="minor" x="78" y="184">Save input</text>
+<rect x="162" y="135" width="140" height="63"/><text x="232" y="161">Replicator</text><text class="minor" x="232" y="184">Send copy</text>
+<rect x="316" y="135" width="140" height="63"/><text x="386" y="161">Decoder</text><text class="minor" x="386" y="184">Unmarshal</text>
+</g>
+<g class="wire" data-at="3"><path d="M78 200V239"/><path d="M232 200V239"/><path d="M386 200V239"/><text x="155" y="226">Wait for</text><text x="309" y="226">all three</text></g>
+<g class="block market" data-at="3 4"><rect x="8" y="241" width="448" height="48"/><text x="232" y="271">Business logic processor · XYZ matcher</text></g>
+<g class="wire reply" data-at="4"><path d="M70 290V305"/></g>
+<g class="wheel outgoing" data-at="4 5"><use href="#slot-wheel" x="70" y="356"/><text x="70" y="352">Output</text><text class="minor" x="70" y="371">ring</text></g>
+<g class="wire reply" data-at="5"><path d="M120 356H155"/><path d="M292 356H331"/></g>
+<g class="block outgoing" data-at="5">
+<rect x="157" y="325" width="134" height="62"/><text x="224" y="350">Marshaller</text><text x="224" y="373" class="minor">Encode</text>
+<rect x="333" y="325" width="123" height="62"/><text x="394" y="350">Publisher</text><text x="394" y="373" class="minor">Send</text>
+</g>
+</svg>
+<figcaption>Read down, then across the bottom. Each segmented circle represents reusable memory slots. The arrows show who needs whose work. The matcher can take the next command while a sender works on this result.</figcaption>
+</figure>
+<div class="reader">
+<ol>
+<li data-key="1"><h4>Receive bytes into the input ring</h4>
+<p>A <strong>ring buffer</strong> is an array of slots reused in a circle. The Java <strong>Disruptor</strong> coordinates which slots are ready to read and safe to reuse. Here the receiver claims input event 1, writes the message bytes for order 42, then marks it ready. That last action is called publishing to the ring.</p>
+<p>The event stays in its slot. The readers move their own counters forward. The message doesn’t travel around the circle.</p></li>
+<li data-key="2"><h4>Three readers see the same event</h4>
+<p>The <strong>journaler</strong> appends the original input to a recovery log. The <strong>replicator</strong> sends a copy to another machine. The <strong>unmarshaller</strong> decodes the bytes into fields that code can use, like <code>buy(42, "XYZ", 6, 1000)</code> with the price in cents.</p>
+<p>Each needs the original bytes, so they can start together. Only the decoder writes the extra decoded fields. If all three simply took from one Go channel, just one would get this event.</p></li>
+<li data-key="3"><h4>Find the slowest required reader</h4>
+<p>Imagine the journaler has finished through event 1, the replicator through 0 and the decoder through 2. The last event all three completed is <strong>min(1, 0, 2) = 0</strong>. The processor waits for the replicator to reach 1 before touching order 42.</p>
+<p>What counts as “finished” matters. A local network send can finish before a remote disk write. If the design requires that write, the replicator must wait for evidence of it before advancing.</p></li>
+<li data-key="4"><h4>One decision creates several results</h4>
+<p>The processor is the one writer for the XYZ book. When event 1 is ready and earlier commands are done, it applies order 42 in book position 811. It creates a two-share fill and a cancellation of four. It writes results into separate output slots.</p>
+<p>The input contains a <strong>request</strong>. Output describes <strong>what happened</strong>. The processor copies the needed values so the input slot can be safely reused. Output has its own numbering and capacity.</p></li>
+<li data-key="5"><h4>Turn the result back into bytes</h4>
+<p>The <strong>marshaller</strong> encodes the result into the agreed message format. The <strong>publisher</strong> sends those bytes. These workers have to run in that order for the same result, though one can encode a cancellation while the other sends the fill.</p>
+<p>The stacked output boxes in the LMAX drawing represent separate topics, or message streams. We’ve drawn the private path. A market data stream can have its own encoder and publisher.</p></li>
+</ol>
+</div>
+</div>
+<details><summary>What if the output publisher freezes while the input ring is healthy?</summary>
+<p>Unsent events occupy output slots. If delivery is required and there’s no safe alternative, the matcher eventually has nowhere to put its next result. It stops advancing. Its input slot stays in use, and eventually the receiver must slow or reject new work. This slowdown moving upstream is called <strong>back pressure</strong>. Separate rings absorb short delays. Neither can absorb an unlimited backlog.</p>
+<p>Use the <a href="#ring-lab">four-slot exercise</a> to feel this limit. It isolates two readers on one ring. The dependency shown here is a separate question from whether a slot is safe to overwrite.</p></details>
+<p class="credit">Based on <a href="https://martinfowler.com/articles/lmax.html">Martin Fowler’s historical LMAX diagrams, figures 2–4</a> and the <a href="https://lmax-exchange.github.io/disruptor/user-guide/">Disruptor dependency graph</a>. This is one possible pipeline. Each venue chooses its own rules for when a result is safe to release.</p>
+</article>
+
+<article class="sheet" id="gateways">
+<h3>How do different clients share a matcher?</h3>
+<div class="walk">
+<figure class="gridpaper">
+<svg viewBox="0 0 464 414" role="img" aria-labelledby="gates-title gates-desc">
+<title id="gates-title">Two network gateways, one input ring and three destinations for output</title>
+<desc id="gates-desc">Orders enter at the top through a FIX gateway or another API. Follow the left ring down through preparation and matching, then the right ring up to private routers, a data service, or reporting. Private routers use the originating session.</desc>
+<g class="block" data-at="1 4 5"><rect x="9" y="9" width="446" height="43"/><text x="232" y="36">Network · clients and subscribers</text></g>
+<g class="wire" data-at="1"><path d="M51 53V87"/></g>
+<g class="wire reply" data-at="4"><path d="M95 87V54"/></g>
+<g class="wire alternative"><path d="M203 53V87"/><path d="M178 144 119 187"/></g>
+<g class="wire reply alternative"><path d="M248 87V54"/><path d="M245 193V144"/></g>
+<g class="wire feed" data-at="5"><path d="M386 87V54"/></g>
+<g class="block" data-at="1 4"><rect x="9" y="89" width="132" height="53"/><text x="75" y="110">FIX</text><text x="75" y="130" class="minor">Gateway A</text></g>
+<g class="block"><rect x="162" y="89" width="132" height="53"/><text x="228" y="110">Other API</text><text x="228" y="130" class="minor">Gateway B</text></g>
+<g class="block market" data-at="5"><rect x="316" y="89" width="139" height="53"/><text x="385" y="121">Data service</text></g>
+<g class="wire" data-at="1"><path d="M56 144 67 177"/></g>
+<g class="wire reply" data-at="4"><path d="M197 193 121 144"/><path d="M321 223H293"/></g>
+<g class="wire feed" data-at="5"><path d="M378 173 385 144"/></g>
+<g class="wheel" data-at="1 2"><use href="#slot-wheel" x="91" y="223"/><text x="91" y="219">Input</text><text x="91" y="238" class="minor">ring</text></g>
+<g class="block outgoing" data-at="4"><rect x="166" y="195" width="125" height="56"/><text x="228" y="218">Output</text><text x="228" y="239">routers</text></g>
+<g class="wheel outgoing" data-at="3 4 5"><use href="#slot-wheel" x="371" y="223"/><text x="371" y="219">Output</text><text x="371" y="238" class="minor">ring</text></g>
+<g class="wire" data-at="2"><path d="M91 273V301"/><path d="M134 250 193 301"/><path d="M142 351H163"/></g>
+<g class="block" data-at="2"><rect x="9" y="303" width="132" height="99"/>
+<text x="75" y="328">Decode</text><text x="75" y="355">Journal</text><text x="75" y="382">Replicate</text></g>
+<g class="block market" data-at="2 3"><rect x="165" y="303" width="130" height="99"/>
+<text x="230" y="328">Business</text><text x="230" y="349">logic</text><text x="230" y="380" class="minor">XYZ match</text></g>
+<g class="wire reply" data-at="3"><path d="M269 301 334 259"/></g>
+<g class="wire records" data-at="5"><path d="M371 273V301"/><path d="M385 346V359"/></g>
+<g class="block" data-at="5"><rect x="318" y="303" width="137" height="42"/><text x="386" y="330">Reporting</text>
+<rect x="318" y="361" width="137" height="41"/><text x="386" y="388">Database</text></g>
+</svg>
+<figcaption>Follow order 42 down the left, across the bottom and up the right. Dotted arrows show an alternative route via B. Where the lines cross, the messages pass independently.</figcaption>
+</figure>
+<div class="reader">
+<ol>
+<li data-key="1"><h4>Two entrances, one meaning</h4>
+<p>FIX is a standard language for trading messages. An <strong>API</strong> is an interface a program can use. FIX itself can be an API. The two boxes here mean “FIX” and “another interface,” such as a venue’s own binary format.</p>
+<p>Say order 42 comes in via A. A checks the message and preserves its format, session and client reference. An order for the same stock from B must compete for the same shares.</p></li>
+<li data-key="2"><h4>Merge the inputs safely</h4>
+<p>Two gateways feeding one ring need a way to claim different slots. Use a ring designed for several writers or have one receiver merge their streams. Define the market priority rule explicitly. A networking thread winning a race for memory doesn’t by itself define a fair market.</p>
+<p>The input readers save, copy and decode each message. The decoder attaches the common command to its slot. A line back to the ring means “fields ready.” It doesn’t place a second buy.</p></li>
+<li data-key="3"><h4>Match once, publish the facts</h4>
+<p>The processor reads the prepared command after the required readers finish. Whether a message started as FIX text or a binary record, it applies the same rule to XYZ. Two shares trade, four expire. The processor writes results to the output ring.</p>
+<p>This design lets several readers see the same results. The <a href="#disruptor">Disruptor drawing</a> also shows how separate output streams can each have their own ring. Both designs need a way to protect unread slots.</p></li>
+<li data-key="4"><h4>Pick the right address for the fill</h4>
+<p>An <strong>output router</strong> looks up the destination using the order’s saved identity. Our buyer’s report goes via A in the agreed format. B might also have an order numbered 42, so the number alone is unsafe. A session and a client reference together can distinguish them in this example.</p>
+<p>Both arrows show possible routes. Only authorized recipients get a given private report. The seller gets a separate report for its side of the trade.</p></li>
+<li data-key="5"><h4>Give each reader only what it needs</h4>
+<p>The data service builds a public update without our private account details. Reporting writes a searchable history. The router, data service and reporter can read the same internal result while producing different messages.</p>
+<p>If a slow report writer holds an output slot, it can impede private replies too. Copy its fields promptly to an independent recoverable stream. Only then release its claim on the slot.</p></li>
+</ol>
+</div>
+</div>
+<details><summary>Gateway A disconnects. Can B send the order again?</summary>
+<p>Silence leaves the outcome unknown. A could have failed after delivering the command. Keep the six-share reservation, recover the private reports and use the venue’s identity and retry rules. Logging in through a new gateway does not establish whether 42 traded. See <a href="#recovery">disconnect recovery</a>.</p></details>
+<p class="credit">Adapted from <a href="https://www.revistaie.ase.ro/content/67/06%20-%20Lixandru.pdf#page=11">Alexandru Lixandru, figure 5 and the explanation on pages 70–71</a>. The journal writes a recovery log and the replicator sends to another machine. Those destinations are outside this drawing.</p>
+</article>
+
+<article class="sheet" id="shared-memory">
+<h3>What does the MMap bar do on one server?</h3>
+<div class="walk">
+<figure class="gridpaper">
+<svg viewBox="0 0 464 418" role="img" aria-labelledby="host-title host-desc">
+<title id="host-title">Three application loops share two message streams on a single host</title>
+<desc id="host-desc">The order manager writes the command stream. The matcher reads it and writes results. The manager, publisher and downstream observers read results. All of these sit inside one physical server. Recovery at a second site needs a copy over the network.</desc>
+<rect x="6" y="7" width="452" height="323" rx="16" fill="none" stroke="#7b91b5" stroke-width="1.6" stroke-dasharray="6 6"/>
+<text class="minor" x="232" y="32">One physical server · three application loops</text>
+<g class="block" data-at="1 2 3"><rect x="17" y="49" width="136" height="79"/><text x="85" y="73">Order</text><text x="85" y="94">manager</text></g>
+<g class="block market" data-at="1 2 3"><rect x="164" y="49" width="136" height="79"/><text x="232" y="73">Matching</text><text x="232" y="94">engine</text></g>
+<g class="block" data-at="1 3"><rect x="311" y="49" width="136" height="79"/><text x="379" y="73">Market data</text><text x="379" y="94">publisher</text></g>
+<path d="M46 111h78M193 111h78M340 111h78" stroke="#7f9adb" stroke-width="10" stroke-dasharray="11 3"/>
+<g class="wire" data-at="2"><path d="M30 130V181"/><path d="M177 181V130"/>
+<text x="59" y="161">Buy</text><text x="206" y="161">Buy</text></g>
+<g class="wire reply" data-at="3"><path d="M252 130V181"/><path d="M140 181V130"/>
+<text x="288" y="161">Result</text><text x="109" y="161">Fill</text></g>
+<g class="wire feed" data-at="3"><path d="M354 181V130"/><text x="388" y="161">Feed</text></g>
+<g class="block" data-at="2 3 4"><rect x="18" y="183" width="428" height="46"/><text x="232" y="212">MMap · shared memory</text></g>
+<g class="wire records" data-at="4"><path d="M68 231V262"/><path d="M176 231V262"/><path d="M284 231V262"/><path d="M392 231V262"/></g>
+<g class="block" data-at="4">
+<rect x="17" y="264" width="101" height="52"/><text x="67" y="296">Reporter</text>
+<rect x="126" y="264" width="101" height="52"/><text x="176" y="296">Logging</text>
+<rect x="235" y="264" width="101" height="52"/><text x="285" y="285">Risk</text><text class="minor" x="285" y="306">Monitor</text>
+<rect x="344" y="264" width="103" height="52"/><text x="395" y="285">Position</text><text class="minor" x="395" y="306">Keeper</text>
+</g>
+<g class="wire reply" data-at="5"><path d="M232 323V363"/><text x="118" y="354">Network copy</text></g>
+<g class="block outgoing" data-at="5"><rect x="38" y="365" width="388" height="44"/><text x="232" y="393">Another site · recovery log</text></g>
+</svg>
+<figcaption>Follow the down arrows for writes and the up arrows for reads by the top three loops. The lower boxes observe results. The dashed outline encloses one machine. Only the network copy leaves it.</figcaption>
+</figure>
+<div class="reader">
+<ol>
+<li data-key="1"><h4>Three loops share a machine</h4>
+<p>An <strong>application loop</strong> keeps taking the next available message, applying its rules and publishing the result. Each small row of slots suggests waiting work. The picture leaves the exact queue type open.</p>
+<p>Picture three running programs, or <strong>processes</strong>, with one busy thread each. Separate CPU cores let the manager check the next order while the matcher handles 42 and the publisher encodes an earlier trade. The loops can also be threads in one process.</p></li>
+<li data-key="2"><h4>Write the command into shared bytes</h4>
+<p>Processes usually have private memory. With <strong>memory mapping</strong> (<code>mmap</code>), they can each see the same region of a shared file as memory. Here the manager reserves capacity, then writes order 42 into a command slot. The matcher reads that same slot on the same machine, saving a network trip.</p>
+<p>Imagine a record containing the order ID, quantity 6 and limit 1,000 cents. Agree on byte positions and sizes. A Java object reference or Go pointer from one process is meaningless to the other.</p></li>
+<li data-key="3"><h4>Read commands, then write results</h4>
+<p>The manager fills the fields before marking the slot ready. The matcher waits for that signal, reads the command, updates its private book and writes to a separate results stream in the mapping. The manager reads the fill and cancellation. The publisher reads the visible book change.</p>
+<p>The bar represents storage. The programs still need a protocol for the order of reads and writes and when a slot is free. A ring is one way to arrange these bytes. An ordinary Java Disruptor works between threads in one process.</p></li>
+<li data-key="4"><h4>Which readers may run behind?</h4>
+<p>The reporter stores history. Diagnostic logging records what the software did. The position keeper counts two shares bought. A risk monitor can total exposure across accounts. These copies can trail the matcher if nobody relies on them for the next safety decision.</p>
+<p>Suppose the position keeper still shows zero. The manager must count the outstanding reservation until it knows the outcome. A mandatory limit check belongs before acceptance, even if the box labeled “risk” is drawn underneath the bar.</p></li>
+<li data-key="5"><h4>Unplug the whole server</h4>
+<p>All three loops and every local reader stop together. Even a file-backed mapping can contain changes that have yet to reach lasting storage. Local storage can disappear with the site. The separate network copy is an extra recovery mechanism we added outside the outline.</p>
+<p>To guarantee recovery of the reported trade after site loss, preserve enough ordered evidence through 811 elsewhere before the final reply. A standby must also prove the old writer can no longer publish. Try <a href="#site-lab">losing site A</a>.</p></li>
+</ol>
+</div>
+</div>
+<details><summary>If two programs can read the same bytes, why do they still need a ready signal?</summary>
+<p>Suppose slot 1 last held a buy for 100. The manager starts reusing it and writes ID 42 before it writes quantity 6. Reading halfway through could produce a buy for 100 under ID 42. A correct handoff publishes readiness only after writing the fields, and readers use matching synchronization before reading. They must also finish before anyone reuses that slot.</p>
+<p>Visibility, persistence and independent recovery each need a separate guarantee. See the <a href="#ring-lab">slot reuse lab</a> and <a href="#sites">site failure examples</a>.</p></details>
+<p class="credit">Adapted from <a href="https://blog.bytebytego.com/p/low-latency-stock-exchange">Alex Xu’s single-server design</a>. The command and result streams are our example. Compare Linux <a href="https://man7.org/linux/man-pages/man2/mmap.2.html">shared mappings</a> and <a href="https://man7.org/linux/man-pages/man2/msync.2.html">synchronization with storage</a>.</p>
+</article>
+<details><summary>Do all five drawings fit together?</summary>
+<p>They can describe different parts of the same journey. The exchange view names the jobs. The event loop is one way to run a gateway. The gateway view shows how to connect several entrances and destinations. The Disruptor view explains which readers wait for others inside a process. The shared-memory view shows how separate processes on a single host could exchange messages.</p>
+<p>Take the arrow from the gateway to the matcher. If one worker owns both jobs, it could call a function. Two threads in one Java process could use a Disruptor. Two processes on one host could use a shared mapping with their own queue protocol. Two hosts need a transport. You choose how to cross each boundary once you know who owns the work.</p>
+<p>Keep three numbers separate. The firm looks up <strong>order 42</strong>. A local receiver publishes it as <strong>event 1</strong> on its ring. The exchange applies it as <strong>command 811</strong> for this partition. A local slot can be reused without changing either the order’s identity or its place in market history.</p></details>
+<p class="guide-links"><strong>Try reading a new drawing.</strong> Circle the worker that can change the book. Mark where an order becomes safe to acknowledge. Then draw a line around everything one power failure could stop. If you can’t locate one of those boundaries, the diagram alone leaves that question open.</p>
+</section>
+
 <section id="latency">
 <div class="eyebrow">04 &nbsp; Latency and load</div>
 <h2>Where does an order spend its time?</h2>
@@ -686,6 +1100,7 @@ footer{padding-block:30px 50px;font-size:.95rem}
 <div class="box"><span class="label gold">Several readers</span><h3>Share a sequence</h3>
 <p>Both a recorder and a decoder need <em>every</em> input. Two workers taking from one ordinary queue would split the work. The Java <strong>LMAX Disruptor</strong> lets each reader follow the same in-memory stream at its own pace and wait for required predecessors.</p></div>
 </div>
+<p class="sub">To see the whole path, <a href="#disruptor">trace both Disruptors</a> from incoming bytes to a private reply, then compare <a href="#shared-memory">three loops on one machine</a>.</p>
 <h3 class="sub">Where a Disruptor fits at an exchange</h3>
 <p>Suppose each incoming command must be decoded, saved to an append-only record called a <strong>journal</strong> and copied to a second machine for recovery. This last job is called <strong>replication</strong>. The three workers can start from the same bytes. A fourth worker needs all three to finish before it can act.</p>
 <div class="split" style="margin-top:16px">
@@ -1397,6 +1812,110 @@ $('partition').onclick = () => { $('fault').value = 'cut'; siteFailure(); };
 $('siteReset').onclick = () => siteCase('paired', 'A');
 siteFailure();
 
+// The explanatory list is also the no-script transcript. Each number in
+// data-at marks a step in that list, so a shared path can light up twice.
+function setupDrawings() {
+  const panel = $('diagrams');
+  const choices = [...panel.querySelectorAll('.views a')];
+  const sheets = [...panel.querySelectorAll('.sheet')];
+  let interval;
+  let playing;
+  function stop() {
+    clearInterval(interval);
+    if (playing) playing.textContent = 'Play';
+    playing = null;
+  }
+  function selectSheet() {
+    stop();
+    const target = sheets.find(sheet => '#' + sheet.id === location.hash);
+    if (!target && panel.querySelector('.selected')) return;
+    const selected = target || sheets[0];
+    for (const sheet of sheets) {
+      sheet.classList.toggle('selected', sheet === selected);
+    }
+    for (const link of choices) {
+      if (link.hash === '#' + selected.id) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    // A hash link can target a drawing that was hidden during navigation.
+    if (target) target.scrollIntoView({block:'start'});
+  }
+  for (const sheet of sheets) {
+    const drawing = sheet.querySelector('figure svg');
+    const viewport = document.createElement('div');
+    viewport.className = 'drawing-window';
+    drawing.before(viewport);
+    viewport.append(drawing);
+    const zoom = document.createElement('button');
+    zoom.className = 'enlarge';
+    zoom.textContent = 'Enlarge';
+    zoom.onclick = () => {
+      const enlarged = viewport.classList.toggle('enlarged');
+      zoom.textContent = enlarged ? 'Fit' : 'Enlarge';
+      viewport.tabIndex = enlarged ? 0 : -1;
+      viewport.scrollLeft = 0;
+    };
+    sheet.querySelector('h3').append(zoom);
+    const list = sheet.querySelector('ol');
+    const entries = [...list.children];
+    const layers = [...sheet.querySelectorAll('[data-at]')];
+    const controls = $('reader-controls').content.firstElementChild.cloneNode(true);
+    list.before(controls);
+    controls.addEventListener('click', () => {
+      // Keep the highlighted path and the start of the explanation together.
+      if (list.getBoundingClientRect().top > window.innerHeight - 130) {
+        viewport.scrollIntoView({block:'start'});
+      }
+    });
+    list.setAttribute('aria-live', 'polite');
+    list.setAttribute('aria-atomic', 'true');
+    const action = name => controls.querySelector('[data-action="' + name + '"]');
+    const play = action('play');
+    let index = 0;
+    const jumps = entries.map((entry, i) => {
+      const jump = document.createElement('button');
+      jump.textContent = entry.dataset.key;
+      jump.title = entry.querySelector('h4').textContent;
+      jump.setAttribute('aria-label', jump.textContent + ' · ' + jump.title);
+      jump.onclick = () => { stop(); show(i); };
+      controls.querySelector('.stops').append(jump);
+      return jump;
+    });
+    function show(i) {
+      index = i;
+      entries.forEach((entry, n) => {
+        entry.classList.toggle('here', n === i);
+        jumps[n].setAttribute('aria-pressed', String(n === i));
+      });
+      for (const layer of layers) {
+        layer.classList.toggle('lit', layer.dataset.at.split(' ').includes(String(i + 1)));
+      }
+      action('prev').disabled = i === 0;
+      action('next').disabled = i === entries.length - 1;
+      if (action('next').disabled) {
+        stop();
+        play.textContent = 'Replay';
+      } else if (!playing) play.textContent = 'Play';
+    }
+    action('prev').onclick = () => { stop(); show(index - 1); };
+    action('next').onclick = () => { stop(); show(index + 1); };
+    action('reset').onclick = () => { stop(); show(0); };
+    play.onclick = () => {
+      if (playing) return stop();
+      if (index === entries.length - 1) show(0);
+      playing = play;
+      play.textContent = 'Pause';
+      interval = setInterval(() => show(index + 1), 18000);
+    };
+    show(0);
+  }
+  panel.classList.add('guided');
+  selectSheet();
+  window.addEventListener('hashchange', selectSheet);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+}
+setupDrawings();
+
 const tabs = document.querySelector('.tabs');
 const links = [...tabs.querySelectorAll('a')];
 const chapters = links.map(link => document.querySelector(link.hash));
@@ -1409,6 +1928,9 @@ function markSection() {
   if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = active.offsetLeft - 30;
 }
 window.addEventListener('scroll',markSection,{passive:true});
+window.addEventListener('resize', () => {
+  if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = tabs.querySelector('[aria-current]').offsetLeft - 30;
+});
 document.querySelectorAll('.js').forEach(el => el.hidden = false);
 restart();
 budget();
