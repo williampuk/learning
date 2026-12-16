@@ -1,0 +1,4067 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e111a">
+  <meta name="description" content="Learn Merkle trees from first principles, trace real SHA-256 inclusion and consistency proofs, explore verifiable database architecture and sparse Merkle trees, and test six production optimizations.">
+  <title>Merkle Trees &amp; Verifiable Databases — A Visual Guide</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%235eead4' stroke-width='2' d='M12 4L6 12M12 4l6 8M6 12l-3 7M6 12l3 7M18 12l-3 7M18 12l3 7'/%3E%3Ccircle cx='12' cy='4' r='2.5' fill='%23c4b5fd'/%3E%3Ccircle cx='6' cy='12' r='2' fill='%235eead4'/%3E%3Ccircle cx='18' cy='12' r='2' fill='%235eead4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../breadcrumb.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0e111a;
+      --bg-elev: #151926;
+      --bg-deep: #090c13;
+      --bg-card: #181d2c;
+      --line: #2a3147;
+      --line-strong: #3e4866;
+      --text: #d7deee;
+      --ink: #f4f7ff;
+      --muted: #98a4be;
+      --mint: #5eead4;
+      --mint-dim: #133834;
+      --gold: #fbbf24;
+      --gold-dim: #3b2d12;
+      --violet: #c4b5fd;
+      --violet-dim: #282046;
+      --rose: #fb7185;
+      --rose-dim: #3d1621;
+      --blue: #93c5fd;
+      --blue-dim: #172742;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+      font: 100%/1.68 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; min-width: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+
+    [hidden] { display: none !important; }
+
+    a {
+      color: var(--violet);
+      text-decoration-thickness: 1px;
+      text-underline-offset: .22em;
+    }
+
+    a:hover { color: var(--ink); }
+
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 3px;
+    }
+
+    .skip {
+      position: fixed;
+      top: -20rem;
+      left: 1rem;
+      z-index: 100;
+      padding: .75rem 1rem;
+      border-radius: .5rem;
+      background: var(--bg-elev);
+      border: 1px solid var(--violet);
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .skip:focus { top: 1rem; }
+
+    .shell {
+      width: min(74rem, calc(100% - 2rem));
+      margin-inline: auto;
+    }
+
+    /* Top header */
+    .site-header {
+      border-bottom: 1px solid var(--line);
+      background: #0e111ae8;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .65rem 1.25rem;
+      padding-block: .65rem;
+    }
+
+    .topbar-link {
+      font-size: .875rem;
+      color: var(--mint);
+      text-decoration: none;
+    }
+
+    .topbar-link:hover { text-decoration: underline; }
+
+    /* Hero */
+    .hero-wrap {
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(ellipse at 85% 20%, #2a1f4a88, transparent 58%),
+        radial-gradient(ellipse at 18% 90%, #10323566, transparent 52%),
+        linear-gradient(135deg, #131827, #0d1019 72%);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+      gap: clamp(1.5rem, 4vw, 3.5rem);
+      align-items: center;
+      padding-block: clamp(2rem, 5.5vw, 4.25rem);
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: .6rem;
+      margin: 0 0 .85rem;
+      color: var(--mint);
+      font: 650 .78rem/1.4 var(--mono);
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    .kicker::before {
+      content: "";
+      width: 1.6rem;
+      height: 2px;
+      background: currentColor;
+    }
+
+    h1, h2, h3, h4, strong, th, summary { color: var(--ink); }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2.25rem, 5.2vw, 3.85rem);
+      line-height: 1.06;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+
+    h1 span { color: var(--violet); }
+
+    .hero-lead {
+      margin: 1.15rem 0 0;
+      max-width: 52ch;
+      font-size: clamp(1.04rem, 1.6vw, 1.18rem);
+      color: var(--text);
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .55rem;
+      margin-top: 1.25rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .25rem .65rem;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: #141a2a;
+      color: var(--muted);
+      font: 600 .78rem/1.4 var(--mono);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 1.5rem;
+    }
+
+    .btn, button, select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .4rem;
+      padding: .56rem .95rem;
+      border-radius: .5rem;
+      border: 1px solid var(--line-strong);
+      background: #1c2336;
+      color: var(--ink);
+      font: 600 .9rem/1.35 inherit;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background .15s ease, border-color .15s ease;
+    }
+
+    .btn:hover, button:hover, select:hover {
+      background: #263049;
+      border-color: var(--violet);
+    }
+
+    .btn-primary, button.btn-primary {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #07221f;
+    }
+
+    .btn-primary:hover, button.btn-primary:hover {
+      background: #99f6e4;
+      border-color: #99f6e4;
+      color: #07221f;
+    }
+
+    button.btn-danger {
+      background: var(--rose-dim);
+      border-color: #883249;
+      color: #fecdd3;
+    }
+
+    button.btn-danger:hover {
+      background: #551d2d;
+      border-color: var(--rose);
+    }
+
+    button.btn-sm {
+      padding: .35rem .68rem;
+      font-size: .82rem;
+    }
+
+    button[aria-pressed="true"] {
+      background: var(--gold-dim);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    /* Hero interactive teaser card */
+    .hero-card {
+      background: var(--bg-deep);
+      border: 1px solid var(--line-strong);
+      border-radius: 1rem;
+      overflow: hidden;
+      box-shadow: 0 1.4rem 3.5rem #00000055;
+    }
+
+    .hero-card-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      padding: .75rem 1rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-elev);
+      font: 600 .78rem/1.4 var(--mono);
+      color: var(--muted);
+    }
+
+    .dot-live {
+      display: inline-flex;
+      align-items: center;
+      gap: .45rem;
+      color: var(--mint);
+    }
+
+    .dot-live::before {
+      content: "";
+      width: .5rem;
+      height: .5rem;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px var(--mint);
+    }
+
+    .hero-card-body { padding: 1rem; }
+
+    .hero-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .hero-card-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .65rem;
+      padding: .85rem 1rem;
+      border-top: 1px solid var(--line);
+      background: var(--bg-elev);
+      font-size: .88rem;
+    }
+
+    /* Main grid: sticky rail + article */
+    .page-grid {
+      display: grid;
+      grid-template-columns: 14.5rem minmax(0, 1fr);
+      gap: clamp(1.75rem, 4.5vw, 3.75rem);
+      align-items: start;
+      padding-bottom: 3rem;
+    }
+
+    .rail {
+      position: sticky;
+      top: 1.25rem;
+      margin-top: 2.25rem;
+      max-height: calc(100dvh - 2.5rem);
+      overflow-y: auto;
+      padding-right: .35rem;
+    }
+
+    .rail-title {
+      margin: 0 0 .65rem;
+      font: 700 .74rem/1.4 var(--mono);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .rail a {
+      display: flex;
+      gap: .55rem;
+      align-items: baseline;
+      padding: .42rem .6rem;
+      border-left: 2px solid var(--line);
+      color: var(--muted);
+      text-decoration: none;
+      font-size: .88rem;
+      line-height: 1.35;
+    }
+
+    .rail a span {
+      font: 600 .75rem var(--mono);
+      color: var(--muted);
+      flex: none;
+    }
+
+    .rail a:hover {
+      color: var(--ink);
+      border-left-color: var(--line-strong);
+    }
+
+    .rail a[aria-current="true"] {
+      color: var(--mint);
+      border-left-color: var(--mint);
+      background: #112426;
+    }
+
+    .rail a[aria-current="true"] span { color: var(--mint); }
+
+    .mobile-toc {
+      display: none;
+      margin: 1.25rem 0 0;
+      padding: .75rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      background: var(--bg-elev);
+    }
+
+    .mobile-toc summary {
+      cursor: pointer;
+      font-weight: 650;
+      font-size: .92rem;
+    }
+
+    .mobile-toc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem .9rem;
+      margin-top: .7rem;
+      font-size: .88rem;
+    }
+
+    /* Article typography */
+    article { min-width: 0; }
+
+    .chapter {
+      padding-block: 2.65rem 2.4rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .chapter:last-child { border-bottom: 0; }
+
+    .chapter-num {
+      margin: 0 0 .4rem;
+      font: 650 .78rem/1.4 var(--mono);
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--violet);
+    }
+
+    .chapter h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.6rem, 3.1vw, 2.25rem);
+      line-height: 1.16;
+      letter-spacing: -.035em;
+    }
+
+    .chapter h3 {
+      margin: 1.85rem 0 .65rem;
+      font-size: clamp(1.16rem, 2vw, 1.38rem);
+      letter-spacing: -.02em;
+    }
+
+    .chapter h4 {
+      margin: 1.25rem 0 .45rem;
+      font-size: 1.02rem;
+    }
+
+    p { margin: 0 0 1rem; max-width: 72ch; }
+    p:last-child { margin-bottom: 0; }
+
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.4rem;
+      max-width: 72ch;
+    }
+
+    li + li { margin-top: .45rem; }
+    li::marker { color: var(--mint); }
+
+    code, pre, output { font-family: var(--mono); }
+
+    code {
+      font-size: .88em;
+      padding: .1rem .32rem;
+      border-radius: .3rem;
+      background: #171d2e;
+      color: #c7dcff;
+    }
+
+    pre {
+      margin: 1rem 0;
+      padding: 1rem 1.15rem;
+      overflow-x: auto;
+      border-radius: .65rem;
+      border: 1px solid var(--line);
+      background: var(--bg-deep);
+      font-size: .85rem;
+      line-height: 1.6;
+    }
+
+    pre code {
+      padding: 0;
+      background: none;
+      font-size: inherit;
+    }
+
+    /* Prerequisites / Notation strip */
+    .prereq-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+      gap: .85rem;
+      margin: 0 0 1.65rem;
+      padding: 1rem 1.15rem;
+      border-radius: .85rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .prereq-item h3 {
+      margin: 0 0 .35rem;
+      font: 700 .78rem/1.4 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--mint);
+    }
+
+    .prereq-item p, .prereq-item ul {
+      font-size: .88rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .prereq-item ul { padding-left: 1.1rem; }
+    .prereq-item li + li { margin-top: .25rem; }
+
+    /* Callouts & Cards */
+    .callout {
+      margin: 1.35rem 0;
+      padding: 1rem 1.2rem;
+      border-radius: .65rem;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--mint);
+      background: var(--bg-elev);
+    }
+
+    .callout.warn {
+      border-left-color: var(--gold);
+      background: #221c12;
+    }
+
+    .callout.danger {
+      border-left-color: var(--rose);
+      background: #23131b;
+    }
+
+    .callout.info {
+      border-left-color: var(--violet);
+      background: #19162b;
+    }
+
+    .callout-title {
+      display: block;
+      margin-bottom: .35rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+      gap: 1rem;
+      margin: 1.35rem 0;
+    }
+
+    .card {
+      padding: 1.1rem 1.15rem;
+      border-radius: .8rem;
+      border: 1px solid var(--line);
+      background: var(--bg-card);
+    }
+
+    .card.highlight {
+      border-color: #2f776c;
+      background: linear-gradient(180deg, #132828, #151c2b);
+    }
+
+    .card h3, .card h4 {
+      margin: 0 0 .45rem;
+      font-size: 1.02rem;
+    }
+
+    .card p { font-size: .93rem; color: var(--text); }
+
+    .badge {
+      display: inline-block;
+      padding: .16rem .5rem;
+      border-radius: .35rem;
+      font: 700 .74rem/1.35 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      margin-bottom: .5rem;
+    }
+
+    .lab-head .badge, .subpanel h4 .badge { margin-bottom: 0; }
+
+    /* Keep exact hex hashes lowercase so readers can visually match them to the tree */
+    .badge-mono {
+      text-transform: none;
+      letter-spacing: .02em;
+    }
+
+    .badge-mint { background: var(--mint-dim); color: var(--mint); border: 1px solid #286a61; }
+    .badge-gold { background: var(--gold-dim); color: var(--gold); border: 1px solid #7c5c19; }
+    .badge-violet { background: var(--violet-dim); color: var(--violet); border: 1px solid #594494; }
+    .badge-rose { background: var(--rose-dim); color: var(--rose); border: 1px solid #8a2c44; }
+    .badge-blue { background: var(--blue-dim); color: var(--blue); border: 1px solid #2e4e80; }
+
+    /* Collapsible deep dives */
+    details {
+      margin: 1.25rem 0;
+      padding: .9rem 1.15rem;
+      border-radius: .7rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+      font-size: .97rem;
+    }
+
+    summary::marker { color: var(--violet); }
+    details[open] > summary { margin-bottom: .85rem; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.25rem 0;
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .92rem;
+      background: var(--bg-elev);
+    }
+
+    th, td {
+      padding: .75rem .9rem;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    thead th {
+      background: #1b2236;
+      color: var(--blue);
+      font-size: .82rem;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    /* Interactive Lab Shell */
+    .lab {
+      margin: 1.5rem 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 1rem;
+      background: var(--bg-deep);
+      overflow: hidden;
+    }
+
+    .lab-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .65rem;
+      padding: .85rem 1.15rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .lab-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .lab-body { padding: 1.15rem; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .55rem;
+      margin-bottom: 1rem;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .5rem;
+      padding: .45rem .65rem;
+      border-radius: .6rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .controls-group label {
+      font-size: .84rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input[type="text"], input[type="number"] {
+      padding: .42rem .6rem;
+      border-radius: .45rem;
+      border: 1px solid var(--line-strong);
+      background: #101522;
+      color: var(--ink);
+      font: 500 .88rem/1.3 var(--mono);
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--mint);
+      outline: none;
+    }
+
+    input[type="range"] {
+      accent-color: var(--mint);
+      cursor: pointer;
+    }
+
+    /* SVG stage */
+    .svg-stage {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: .65rem;
+      border-radius: .75rem;
+      border: 1px solid var(--line);
+      background:
+        radial-gradient(#26314a66 1px, transparent 1px) 0 0 / 18px 18px,
+        #0b0f18;
+    }
+
+    .svg-stage svg {
+      display: block;
+      margin-inline: auto;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .svg-scroll-hint {
+      display: none;
+      margin: .35rem 0 0;
+      font: 600 .75rem/1.3 var(--mono);
+      color: var(--muted);
+      text-align: right;
+    }
+
+    .tree-node { cursor: pointer; }
+    .tree-node rect { transition: fill .18s ease, stroke .18s ease; }
+
+    .tree-node:focus-visible rect {
+      stroke: var(--gold);
+      stroke-width: 2.5;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .55rem 1.1rem;
+      margin: .8rem 0 0;
+      font-size: .82rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+    }
+
+    .swatch {
+      width: .78rem;
+      height: .78rem;
+      border-radius: .2rem;
+      border: 1.5px solid currentColor;
+      flex: none;
+    }
+
+    .swatch-dashed {
+      border-style: dashed;
+    }
+
+    /* Leaf editor grid */
+    .leaf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+      gap: .55rem;
+      margin-top: 1rem;
+    }
+
+    .leaf-input-card {
+      padding: .55rem .65rem;
+      border-radius: .55rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .leaf-input-card.is-target {
+      border-color: var(--mint);
+      background: #102627;
+    }
+
+    .leaf-input-card.is-changed {
+      border-color: var(--rose);
+      background: #27131d;
+    }
+
+    .leaf-input-card label {
+      display: flex;
+      justify-content: space-between;
+      font: 700 .75rem/1.3 var(--mono);
+      color: var(--muted);
+      margin-bottom: .35rem;
+    }
+
+    .leaf-input-card input {
+      width: 100%;
+      font-size: .82rem;
+      padding: .35rem .5rem;
+    }
+
+    /* Status & Inspector panel */
+    .panel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+      gap: .9rem;
+      margin-top: 1rem;
+    }
+
+    .subpanel {
+      padding: .95rem 1.05rem;
+      border-radius: .75rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .subpanel h4 {
+      margin: 0 0 .55rem;
+      font-size: .92rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .45rem;
+    }
+
+    .mono-box {
+      padding: .65rem .75rem;
+      border-radius: .5rem;
+      background: var(--bg-deep);
+      border: 1px solid var(--line);
+      font: .8rem/1.58 var(--mono);
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .mono-box .hash-full { word-break: break-all; }
+
+    .proof-steps {
+      list-style: none;
+      margin: .6rem 0 0;
+      padding: 0;
+    }
+
+    .proof-steps li {
+      padding: .55rem .7rem;
+      border-radius: .5rem;
+      border: 1px solid var(--line);
+      background: var(--bg-deep);
+      font-size: .84rem;
+      margin-top: .45rem;
+    }
+
+    .proof-steps li.active {
+      border-color: var(--mint);
+      background: #0f2627;
+    }
+
+    .proof-steps li.fail {
+      border-color: var(--rose);
+      background: #29131c;
+    }
+
+    .proof-steps li.done { border-color: #2c6d63; }
+
+    .status-banner {
+      margin-top: .9rem;
+      padding: .8rem 1rem;
+      border-radius: .65rem;
+      border: 1px solid var(--line);
+      background: #141a2b;
+      font-size: .9rem;
+    }
+
+    .status-banner.ok {
+      border-color: #2f7f73;
+      background: #0f2927;
+      color: #ccfbf1;
+    }
+
+    .status-banner.err {
+      border-color: #9f354e;
+      background: #2b131c;
+      color: #ffe4e6;
+    }
+
+    .status-banner.warn {
+      border-color: #8c6a1f;
+      background: #261e10;
+      color: #fef3c7;
+    }
+
+    .status-banner.info {
+      border-color: #5b4899;
+      background: #1d1834;
+      color: #ede9fe;
+    }
+
+    /* Scale bar visualization */
+    .bar-row { margin: .85rem 0; }
+
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      gap: .75rem;
+      font-size: .88rem;
+      margin-bottom: .3rem;
+    }
+
+    .bar-track {
+      height: .95rem;
+      border-radius: 999px;
+      background: #151c2d;
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width .25s ease;
+    }
+
+    /* Metrics tiles (3x2 symmetric desktop grid) */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .7rem;
+      margin: 1rem 0 0;
+    }
+
+    @media (max-width: 46rem) {
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 28rem) {
+      .metric-grid { grid-template-columns: 1fr; }
+    }
+
+    .metric {
+      padding: .85rem .95rem;
+      border-radius: .7rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .metric-label {
+      display: block;
+      font: 600 .72rem/1.3 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      display: block;
+      margin-top: .3rem;
+      font: 700 1.32rem/1.2 var(--mono);
+      color: var(--ink);
+    }
+
+    .metric-sub {
+      display: block;
+      margin-top: .25rem;
+      font-size: .79rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Toggle pills for 6 optimizations */
+    .toggle-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .65rem;
+      margin: 1rem 0;
+    }
+
+    @media (max-width: 44rem) {
+      .toggle-list { grid-template-columns: 1fr; }
+    }
+
+    .toggle-card {
+      display: flex;
+      gap: .65rem;
+      align-items: flex-start;
+      padding: .72rem .85rem;
+      border-radius: .65rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      cursor: pointer;
+    }
+
+    .toggle-card:has(input:checked) {
+      border-color: var(--mint);
+      background: #102527;
+    }
+
+    .toggle-card input {
+      margin-top: .2rem;
+      width: 1.05rem;
+      height: 1.05rem;
+      accent-color: var(--mint);
+      flex: none;
+    }
+
+    .toggle-card strong {
+      display: block;
+      font-size: .88rem;
+    }
+
+    .toggle-card span {
+      display: block;
+      font-size: .8rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: .15rem;
+    }
+
+    /* Segmented mode buttons */
+    .seg-group {
+      display: inline-flex;
+      border-radius: .5rem;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+    }
+
+    .seg-group button {
+      border: 0;
+      border-radius: 0;
+      padding: .42rem .75rem;
+      font-size: .82rem;
+    }
+
+    .seg-group button + button { border-left: 1px solid var(--line-strong); }
+
+    /* Quiz cards */
+    .quiz-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .6rem;
+      margin: 1rem 0 .85rem;
+      padding: .65rem .95rem;
+      border-radius: .65rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      font-size: .88rem;
+    }
+
+    .quiz-card {
+      margin: 1.1rem 0;
+      padding: 1.05rem 1.2rem;
+      border-radius: .85rem;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+    }
+
+    .quiz-q {
+      margin: 0 0 .8rem;
+      font-weight: 650;
+      color: var(--ink);
+    }
+
+    .quiz-options {
+      display: grid;
+      gap: .5rem;
+    }
+
+    .quiz-opt {
+      justify-content: flex-start;
+      text-align: left;
+      font-weight: 500;
+      background: var(--bg-deep);
+      border-color: var(--line);
+      padding: .65rem .85rem;
+    }
+
+    .quiz-opt.is-correct {
+      border-color: var(--mint);
+      background: #102b29;
+      color: #ccfbf1;
+    }
+
+    .quiz-opt.is-wrong {
+      border-color: var(--rose);
+      background: #2b131d;
+      color: #ffe4e6;
+    }
+
+    .quiz-feedback {
+      margin-top: .75rem;
+      padding: .7rem .85rem;
+      border-radius: .55rem;
+      background: var(--bg-deep);
+      border: 1px solid var(--line);
+      font-size: .9rem;
+    }
+
+    /* Multi-proof chips */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem;
+      margin: .6rem 0;
+    }
+
+    .leaf-chip {
+      padding: .35rem .65rem;
+      font: 600 .8rem/1.3 var(--mono);
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--line);
+      background: var(--bg-elev);
+      padding-block: 1.4rem;
+      font-size: .88rem;
+      color: var(--muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem 1.5rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem 1.25rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 60rem) {
+      .hero { grid-template-columns: 1fr; }
+      .page-grid { grid-template-columns: 1fr; }
+      .rail { display: none; }
+      .mobile-toc { display: block; }
+    }
+
+    @media (max-width: 48rem) {
+      .svg-stage svg.wide-svg {
+        max-width: none;
+        min-width: 43rem;
+        width: 43rem;
+      }
+      .svg-scroll-hint { display: block; }
+    }
+
+    @media (max-width: 38rem) {
+      .controls-group { width: 100%; }
+      .hero-card-foot { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+
+  <header class="site-header">
+    <div class="shell topbar">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Merkle Trees &amp; Verifiable Databases</span>
+      </nav>
+      <a class="topbar-link" href="../pay-to-taproot/">See also: Taproot Merkle script trees →</a>
+    </div>
+  </header>
+
+  <div class="hero-wrap">
+    <div class="shell hero">
+      <div>
+        <p class="kicker">Authenticated Data Structures</p>
+        <h1>Merkle Trees &amp; <span>Verifiable Databases</span></h1>
+        <p class="hero-lead">
+          Suppose an untrusted server stores 10 million records. How can it prove that one record is authentic—and that nothing in history was quietly edited or deleted—using only a few hundred bytes?
+        </p>
+        <div class="hero-meta" aria-label="Guide overview">
+          <span class="pill">Real SHA-256</span>
+          <span class="pill">Inclusion &amp; Consistency Proofs</span>
+          <span class="pill">Sparse Merkle Trees</span>
+          <span class="pill">6 Production Optimizations</span>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#inclusion-lab">Try the Merkle Tree Lab</a>
+          <a class="btn" href="#verifiable-dbs">Jump to Verifiable Databases</a>
+        </div>
+      </div>
+
+      <div class="hero-card" aria-label="Interactive tamper demonstration">
+        <div class="hero-card-bar">
+          <span class="dot-live">Live 4-leaf hash tree</span>
+          <span id="hero-status">Status: INTACT</span>
+        </div>
+        <div class="hero-card-body">
+          <svg id="hero-svg" class="hero-svg" viewBox="0 0 420 215" role="img" aria-label="Four-leaf Merkle tree demonstrating how changing one leaf changes its parent and the root hash">
+            <line x1="210" y1="44" x2="106" y2="94" stroke="#3e4866" stroke-width="1.7"></line>
+            <line x1="210" y1="44" x2="314" y2="94" stroke="#3e4866" stroke-width="1.7"></line>
+            <line x1="106" y1="128" x2="54" y2="168" stroke="#3e4866" stroke-width="1.7"></line>
+            <line x1="106" y1="128" x2="158" y2="168" stroke="#3e4866" stroke-width="1.7"></line>
+            <line x1="314" y1="128" x2="262" y2="168" stroke="#3e4866" stroke-width="1.7"></line>
+            <line x1="314" y1="128" x2="366" y2="168" stroke="#3e4866" stroke-width="1.7"></line>
+            <rect x="148" y="10" width="124" height="35" rx="7" fill="#282046" stroke="#c4b5fd" stroke-width="1.8"></rect>
+            <text x="210" y="24" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="monospace" font-weight="700">TRUSTED ROOT</text>
+            <text x="210" y="38" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">b3918dd0</text>
+            <rect x="52" y="94" width="108" height="35" rx="7" fill="#181d2c" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="106" y="108" text-anchor="middle" fill="#98a4be" font-size="9" font-family="monospace" font-weight="700">H(L0, L1)</text>
+            <text x="106" y="122" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">049bbfd2</text>
+            <rect x="260" y="94" width="108" height="35" rx="7" fill="#181d2c" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="314" y="108" text-anchor="middle" fill="#98a4be" font-size="9" font-family="monospace" font-weight="700">H(L2, L3)</text>
+            <text x="314" y="122" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">b27ecbdb</text>
+            <rect x="10" y="168" width="88" height="37" rx="7" fill="#141926" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="54" y="182" text-anchor="middle" fill="#5eead4" font-size="9" font-family="monospace" font-weight="700">alice:+100</text>
+            <text x="54" y="196" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">7eab13ac</text>
+            <rect x="114" y="168" width="88" height="37" rx="7" fill="#141926" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="158" y="182" text-anchor="middle" fill="#5eead4" font-size="9" font-family="monospace" font-weight="700">bob:+50</text>
+            <text x="158" y="196" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">393ddd58</text>
+            <rect x="218" y="168" width="88" height="37" rx="7" fill="#141926" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="262" y="182" text-anchor="middle" fill="#5eead4" font-size="9" font-family="monospace" font-weight="700">carol:+75</text>
+            <text x="262" y="196" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">5e9d5fe6</text>
+            <rect x="322" y="168" width="88" height="37" rx="7" fill="#141926" stroke="#3e4866" stroke-width="1.5"></rect>
+            <text x="366" y="182" text-anchor="middle" fill="#5eead4" font-size="9" font-family="monospace" font-weight="700">dave:+20</text>
+            <text x="366" y="196" text-anchor="middle" fill="#f4f7ff" font-size="10.5" font-family="monospace">fe5f11d3</text>
+          </svg>
+        </div>
+        <div class="hero-card-foot">
+          <span id="hero-caption">Change one digit in <code>carol:+75</code> to see the avalanche ripple to the root.</span>
+          <button type="button" id="hero-tamper-btn" class="btn-danger">Tamper carol:+75 → +750</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main id="main" class="shell" tabindex="-1">
+    <details class="mobile-toc">
+      <summary>Jump to section</summary>
+      <div class="mobile-toc-links">
+        <a href="#intuition">1. Why Merkle Trees?</a>
+        <a href="#inclusion-lab">2. Inclusion Proof Lab</a>
+        <a href="#practical-uses">3. Practical Uses &amp; Pitfalls</a>
+        <a href="#verifiable-dbs">4. Verifiable DBs &amp; Logs</a>
+        <a href="#sparse-merkle">5. Mutable KV &amp; SMTs</a>
+        <a href="#optimizations">6. Production Optimizations</a>
+        <a href="#check-understanding">7. Self-Check &amp; Sources</a>
+      </div>
+    </details>
+
+    <div class="page-grid">
+      <nav class="rail" aria-label="Guide sections">
+        <p class="rail-title">In this guide</p>
+        <a href="#intuition" aria-current="true"><span>01</span>Why Merkle Trees?</a>
+        <a href="#inclusion-lab"><span>02</span>Inclusion Proof Lab</a>
+        <a href="#practical-uses"><span>03</span>Practical Uses &amp; Pitfalls</a>
+        <a href="#verifiable-dbs"><span>04</span>Verifiable DBs &amp; Logs</a>
+        <a href="#sparse-merkle"><span>05</span>Mutable KV &amp; SMTs</a>
+        <a href="#optimizations"><span>06</span>6 Production Optimizations</a>
+        <a href="#check-understanding"><span>07</span>Check &amp; Sources</a>
+      </nav>
+
+      <article>
+        <!-- SECTION 1 -->
+        <section class="chapter" id="intuition" aria-labelledby="intuition-title">
+          <p class="chapter-num">01 — Concept &amp; Intuition</p>
+          <h2 id="intuition-title">Why hash in a tree instead of a flat line?</h2>
+
+          <div class="prereq-grid" aria-label="Learning objectives, prerequisites, and notation">
+            <div class="prereq-item">
+              <h3>What you’ll learn</h3>
+              <p>Build and verify Merkle inclusion &amp; consistency proofs, design append-only and mutable verifiable databases, and apply 6 real storage/proof optimizations.</p>
+            </div>
+            <div class="prereq-item">
+              <h3>Prerequisites</h3>
+              <p>Only basic binary trees and familiarity with what a hash function does. (Optional background on signatures: <a href="../ed25519/">Ed25519 guide</a>.)</p>
+            </div>
+            <div class="prereq-item">
+              <h3>Symbol key</h3>
+              <ul>
+                <li><code>A || B</code> — concatenate bytes of <code>A</code> and <code>B</code></li>
+                <li><code>0x00</code> / <code>0x01</code> — single prefix byte in hex</li>
+                <li><code>O(log N)</code> — grows by +1 each time <code>N</code> doubles</li>
+              </ul>
+            </div>
+          </div>
+
+          <p>
+            Start with one building block: a <strong>cryptographic hash function</strong> such as <code>SHA-256</code>. It turns any piece of data into a fixed 32-byte fingerprint (64 hexadecimal characters). Two properties power everything in this guide:
+          </p>
+          <ul>
+            <li><strong>Avalanche effect:</strong> Changing even a single bit of input scrambles the output fingerprint completely.</li>
+            <li><strong>Collision resistance:</strong> Nobody can practically craft two different inputs that share the same fingerprint.</li>
+          </ul>
+          <p>
+            Now imagine <strong>LedgerVault</strong>, a remote database storing <strong>N = 10,000,000</strong> records. You hold only a tiny trusted commitment on your phone (say, signed and cosigned by independent auditors) and ask the server: <em>“Show me Carol’s record, and prove you didn’t fabricate or alter it.”</em>
+          </p>
+
+          <div class="card-grid">
+            <div class="card">
+              <span class="badge badge-rose">Naive 1: Flat Hash</span>
+              <h3>Hash the entire database</h3>
+              <p>Keep one 32-byte hash of all records concatenated. Tiny storage on your phone, but to verify Carol’s single row you must download <strong>all 10,000,000 rows</strong> to re-hash them. Bandwidth: <code>O(N)</code>.</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-gold">Naive 2: Hash List</span>
+              <h3>Store every row’s hash locally</h3>
+              <p>Keep a 32-byte hash for each record on your phone. Verification is instant, but your phone must store <strong>320 MB</strong> of hashes and download every update. Storage: <code>O(N)</code>.</p>
+            </div>
+            <div class="card highlight">
+              <span class="badge badge-mint">Merkle Tree</span>
+              <h3>Hash pairs into a tree</h3>
+              <p>Hash each record into a leaf, then hash pairs of hashes up to a single 32-byte <strong>Merkle root</strong>. You keep <strong>32 bytes</strong>, and verifying any row needs only <strong>~24 sibling hashes</strong> (768 bytes). Both proof size and verify time: <code>O(log N)</code>.</p>
+            </div>
+          </div>
+
+          <div class="lab" aria-label="Interactive scaling comparison">
+            <div class="lab-head">
+              <h3 class="lab-title">Feel the logarithmic curve: Flat hash vs. Merkle proof</h3>
+              <span class="badge badge-mint badge-mono" id="scale-label">N = 1,048,576 records</span>
+            </div>
+            <div class="lab-body">
+              <div class="controls">
+                <label for="scale-slider" style="font-size:.9rem;font-weight:600;color:var(--ink);">
+                  Database size (powers of 2): 2<sup id="scale-exp">20</sup> = <strong id="scale-count">1,048,576</strong> records
+                </label>
+                <input type="range" id="scale-slider" min="3" max="30" value="20" style="width:100%;">
+              </div>
+              <div class="bar-row">
+                <div class="bar-head">
+                  <span>Flat hash verification (download all rows @ 128 B each)</span>
+                  <strong id="scale-flat" style="font-family:var(--mono);color:var(--rose);">128.0 MB</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill" id="scale-flat-bar" style="width:100%;background:var(--rose);"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-head">
+                  <span>Merkle inclusion proof (<span id="scale-hashes">20</span> sibling hashes × 32 B + 1 row)</span>
+                  <strong id="scale-merkle" style="font-family:var(--mono);color:var(--mint);">768 B</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill" id="scale-merkle-bar" style="width:3%;background:var(--mint);"></div></div>
+              </div>
+              <p id="scale-ratio" style="font-size:.9rem;color:var(--muted);margin-top:.75rem;">
+                At 1,048,576 records, the Merkle proof is <strong>174,762× smaller</strong> than downloading the database—and doubling the database adds only <strong>one 32-byte hash</strong>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2 -->
+        <section class="chapter" id="inclusion-lab" aria-labelledby="lab-title">
+          <p class="chapter-num">02 — Running Example &amp; Inclusion Proofs</p>
+          <h2 id="lab-title">Build the tree and trace an inclusion proof</h2>
+          <p>
+            Let’s trace our running <strong>LedgerVault</strong> dataset of 8 records (<code>L0</code>–<code>L7</code>). Every digest below is a <strong>real SHA-256 hash</strong> computed synchronously in your browser using the <abbr title="RFC 6962 Certificate Transparency">RFC 6962</abbr> domain-separation rule:
+          </p>
+          <ul>
+            <li><strong>Leaf hash:</strong> <code>H_leaf(data) = SHA256(0x00 || data)</code></li>
+            <li><strong>Internal node hash:</strong> <code>H_node(left, right) = SHA256(0x01 || left || right)</code></li>
+          </ul>
+          <p>
+            (We display the first 8 lowercase hex characters on the tree so it stays readable; click any node to inspect its full 64-hex SHA-256 digest, binary bit-path, and exact input bytes.)
+          </p>
+
+          <noscript>
+            <div class="callout warn">
+              <strong class="callout-title">JavaScript is disabled — verified SHA-256 inclusion trace</strong>
+              <p>For the 8 LedgerVault records (<code>alice:+100</code> … <code>heidi:+40</code>), the trusted root is <code>db4cd998…</code>. To prove <code>L2 = "carol:+75"</code> (hash <code>5e9d5fe6</code>) is in the tree, the server sends only 3 sibling hashes: <code>L3 = fe5f11d3</code> (right), <code>N1_0 = 049bbfd2</code> (left), and <code>N2_1 = 0f0c6493</code> (right). Re-hashing upward yields <code>b27ecbdb</code> → <code>b3918dd0</code> → <code>db4cd998</code>, matching the trusted root.</p>
+            </div>
+          </noscript>
+
+          <div class="lab" id="merkle-lab">
+            <div class="lab-head">
+              <h3 class="lab-title">8-Leaf Merkle Tree &amp; Audit Path Verifier</h3>
+              <span class="badge badge-violet badge-mono" id="merkle-root-badge">Trusted Root: db4cd998</span>
+            </div>
+            <div class="lab-body">
+              <div class="controls">
+                <div class="controls-group">
+                  <label for="target-leaf-select">Prove record:</label>
+                  <select id="target-leaf-select">
+                    <option value="0">L0 (alice:+100)</option>
+                    <option value="1">L1 (bob:+50)</option>
+                    <option value="2" selected>L2 (carol:+75)</option>
+                    <option value="3">L3 (dave:+20)</option>
+                    <option value="4">L4 (erin:+90)</option>
+                    <option value="5">L5 (frank:+15)</option>
+                    <option value="6">L6 (grace:+60)</option>
+                    <option value="7">L7 (heidi:+40)</option>
+                  </select>
+                </div>
+
+                <button type="button" id="proof-step-btn" class="btn-primary">Step proof (0 / 4)</button>
+                <button type="button" id="proof-play-btn">Play</button>
+                <button type="button" id="proof-reset-btn">Reset</button>
+                <button type="button" id="tamper-preset-btn" class="btn-danger">Preset: Tamper L2 (+75 → +750)</button>
+                <button type="button" id="lying-server-btn" aria-pressed="false">Simulate Lying Server: OFF</button>
+              </div>
+
+              <div class="svg-stage">
+                <svg id="merkle-svg" class="wide-svg" viewBox="0 0 820 335" width="820" height="335" role="img" aria-label="Interactive 8-leaf Merkle tree diagram"></svg>
+              </div>
+              <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+
+              <div class="legend" aria-label="Tree color and label legend">
+                <span class="legend-item"><span class="swatch" style="color:var(--mint);background:var(--mint-dim);"></span>TARGET / COMPUTED path</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--gold);background:var(--gold-dim);"></span>PROOF sibling sent by server</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--violet);background:var(--violet-dim);"></span>ROOT commitment</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--rose);background:var(--rose-dim);"></span>TAMPERED / MISMATCH</span>
+              </div>
+
+              <div id="proof-banner" class="status-banner info" aria-live="polite">
+                Click <strong>Step proof</strong> or <strong>Play</strong> to watch a client verify <code>L2 (carol:+75)</code> against trusted root <code>db4cd998</code> using only 3 sibling hashes.
+              </div>
+
+              <div class="panel-grid">
+                <div class="subpanel">
+                  <h4>
+                    <span>Verifier Step-by-Step Trace</span>
+                    <span class="badge badge-mint badge-mono" id="proof-bytes-badge">3 hashes = 96 B</span>
+                  </h4>
+                  <ol class="proof-steps" id="proof-steps-list"></ol>
+                </div>
+
+                <div class="subpanel">
+                  <h4>
+                    <span>Node Inspector (click any node)</span>
+                    <span class="badge badge-blue badge-mono" id="inspector-kind">ROOT</span>
+                  </h4>
+                  <div class="mono-box" id="inspector-box"></div>
+                  <div id="inspector-actions" style="margin-top:.55rem;"></div>
+                </div>
+              </div>
+
+              <details style="margin-top:1rem;">
+                <summary>Edit any of the 8 records live (test the avalanche effect &amp; replica diffing)</summary>
+                <p style="font-size:.88rem;color:var(--muted);margin-bottom:.65rem;">
+                  The client’s <strong>Trusted Root</strong> stays anchored to the committed snapshot until you click “Commit current root as Trusted”. Editing a record highlights the exact red path from that leaf to the root—which is also how two distributed database replicas locate 1 differing row in <code>O(log N)</code> steps!
+                </p>
+                <div class="leaf-grid" id="leaf-editor-grid"></div>
+                <div class="controls" style="margin-top:.85rem;margin-bottom:0;">
+                  <button type="button" id="commit-root-btn">Commit current root as Trusted</button>
+                  <button type="button" id="restore-defaults-btn">Restore original 8 records</button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <details>
+            <summary>Worked verification table for L2 (<code>carol:+75</code>) — verified SHA-256 values</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>Operation</th>
+                    <th>Input (with domain byte)</th>
+                    <th>SHA-256 prefix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>0 (Leaf)</td>
+                    <td>Hash claimed record</td>
+                    <td><code>0x00 || "carol:+75"</code></td>
+                    <td><code>5e9d5fe6</code></td>
+                  </tr>
+                  <tr>
+                    <td>1 (Level 1)</td>
+                    <td>Combine with right sibling <code>L3</code></td>
+                    <td><code>0x01 || 5e9d5fe6… || fe5f11d3…</code></td>
+                    <td><code>b27ecbdb</code></td>
+                  </tr>
+                  <tr>
+                    <td>2 (Level 2)</td>
+                    <td>Combine with left sibling <code>N1_0</code></td>
+                    <td><code>0x01 || 049bbfd2… || b27ecbdb…</code></td>
+                    <td><code>b3918dd0</code></td>
+                  </tr>
+                  <tr>
+                    <td>3 (Root)</td>
+                    <td>Combine with right sibling <code>N2_1</code></td>
+                    <td><code>0x01 || b3918dd0… || 0f0c6493…</code></td>
+                    <td><code>db4cd998</code> ✓</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:.9rem;color:var(--muted);">Notice that <strong>left vs. right order matters</strong>! <code>SHA256(0x01 || A || B)</code> differs completely from <code>SHA256(0x01 || B || A)</code>. That’s why the verifier reads the leaf’s binary index bottom-up (<code>2 = 010₂</code>: bit <code>0</code> = left child at level 0, bit <code>1</code> = right child at level 1, bit <code>0</code> = left child at level 2).</p>
+          </details>
+        </section>
+
+        <!-- SECTION 3 -->
+        <section class="chapter" id="practical-uses" aria-labelledby="uses-title">
+          <p class="chapter-num">03 — Practical Uses &amp; Production Pitfalls</p>
+          <h2 id="uses-title">Where Merkle trees run in the real world</h2>
+          <p>
+            Any time a system needs to <strong>verify a small slice of a massive dataset</strong> or <strong>rapidly pinpoint what differs between two replicas</strong>, a Merkle tree (or its close cousin, a Merkle DAG) sits underneath:
+          </p>
+
+          <div class="card-grid">
+            <div class="card">
+              <span class="badge badge-mint">Web Security</span>
+              <h3>Certificate Transparency</h3>
+              <p>Every public HTTPS certificate your browser trusts is recorded in append-only Merkle logs (RFC 6962 / 9162). Independent monitors audit logs so a rogue Certificate Authority cannot secretly issue a fake cert for your domain.</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-gold">Blockchains</span>
+              <h3>Bitcoin SPV &amp; Taproot</h3>
+              <p>Block headers commit to thousands of transactions via a Merkle root so light wallets verify payments without downloading full blocks. <a href="../pay-to-taproot/">Bitcoin Taproot</a> also puts spending scripts in a Merkle tree so unused branches stay private.</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-violet">Distributed DBs</span>
+              <h3>DynamoDB &amp; Cassandra Sync</h3>
+              <p>During anti-entropy repair, two replicas compare Merkle roots. If roots match, zero data transfers. If they differ, replicas descend only the mismatched branches to sync just the diverging key ranges.</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-blue">Version Control &amp; Storage</span>
+              <h3>Git, IPFS, ZFS &amp; dm-verity</h3>
+              <p>Git commits hash directory trees (a Merkle DAG). Linux <code>dm-verity</code> and Android Verified Boot stream 4 KB disk blocks and verify each block’s Merkle path before the kernel executes a single byte.</p>
+            </div>
+          </div>
+
+          <details>
+            <summary>How two DynamoDB / Cassandra replicas locate 1 differing row out of 10 million</summary>
+            <ol>
+              <li>Replica A and Replica B exchange their 32-byte <strong>Root</strong>. Suppose A has <code>db4cd998</code> and B has <code>6f270f32</code> — mismatch!</li>
+              <li>They exchange the two children of the root: <code>N2_0</code> differs (<code>b3918dd0</code> vs <code>b2e6fbe4</code>), while <code>N2_1</code> is <em>identical</em> (<code>0f0c6493</code>). They immediately skip the entire right half (5 million rows!).</li>
+              <li>Repeating down only the disagreeing branch takes ~24 tiny hash exchanges to isolate the exact diverging leaf range—sending kilobytes instead of gigabytes.</li>
+            </ol>
+          </details>
+
+          <div class="callout danger">
+            <strong class="callout-title">Toy vs. Production Security Pitfall: Why <code>0x00</code> and <code>0x01</code> prefixes are mandatory</strong>
+            <p>
+              Many introductory diagrams write <code>leaf = H(data)</code> and <code>parent = H(left || right)</code> with no tag byte. <strong>That naive tree is exploitable in production!</strong>
+            </p>
+            <p style="margin-top:.5rem;">
+              <strong>1. Second-preimage attack:</strong> Take any internal node whose children are 32-byte hashes <code>A</code> and <code>B</code>. Concatenate them into a 64-byte string <code>fake_record = A || B</code> and claim it is a <em>leaf</em>. Without a tag byte, <code>H(fake_record) == H(A || B)</code>, so the verifier accepts an internal node as a real database record! Prefixing leaves with <code>0x00</code> and internal nodes with <code>0x01</code> makes leaf preimages and node preimages disjoint forever.
+            </p>
+            <p style="margin-top:.5rem;">
+              <strong>2. Bitcoin’s trailing-leaf bug (CVE-2012-2459):</strong> When a level has an odd number of nodes, Bitcoin’s original Merkle tree duplicated the last hash: <code>[A, B, C] → [A, B, C, C]</code>. That meant <code>[A, B, C]</code> and <code>[A, B, C, C]</code> produced the <em>identical Merkle root</em>, letting an attacker poison a peer’s block-hash rejection cache with a mutated duplicate-tx block. Modern logs (RFC 6962) never duplicate nodes—they promote the odd subtree upward unchanged.
+            </p>
+          </div>
+        </section>
+
+        <!-- SECTION 4 -->
+        <section class="chapter" id="verifiable-dbs" aria-labelledby="vdb-title">
+          <p class="chapter-num">04 — Verifiable Databases (Architecture &amp; Append-Only Logs)</p>
+          <h2 id="vdb-title">How verifiable databases work end to end</h2>
+          <p>
+            A regular database asks you to <em>trust the operator</em>: if a compromised server or insider alters a row and rewrites the audit table, nothing proves the crime ever happened. A <strong>verifiable database</strong> couples storage with a Merkle tree whose root hash is periodically signed into a <strong>Signed Tree Head</strong> (<code>STH</code>, also called a <em>checkpoint</em>) and witnessed externally.
+          </p>
+
+          <h3>The big picture: Write path, Read path, and Witnessing</h3>
+          <div class="svg-stage" style="margin:1rem 0 1.25rem;">
+            <svg class="wide-svg" viewBox="0 0 820 260" width="820" height="260" role="img" aria-label="End-to-end verifiable database architecture showing write path through WAL and batched sequencer to tiled Merkle storage, checkpoint cosigning by independent witnesses, and client local proof verification on reads">
+              <defs>
+                <marker id="arr-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#5eead4"></path>
+                </marker>
+                <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"></path>
+                </marker>
+                <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#c4b5fd"></path>
+                </marker>
+              </defs>
+
+              <!-- Band labels -->
+              <text x="16" y="22" fill="#5eead4" font-size="10" font-family="monospace" font-weight="700">WRITE PATH (INGEST → BATCH → COMMIT)</text>
+              <text x="16" y="158" fill="#fbbf24" font-size="10" font-family="monospace" font-weight="700">READ &amp; VERIFY PATH (ZERO TRUST IN SERVER)</text>
+
+              <!-- Write path boxes -->
+              <rect x="16" y="34" width="120" height="58" rx="8" fill="#151b2b" stroke="#5eead4" stroke-width="1.5"></rect>
+              <text x="76" y="55" text-anchor="middle" fill="#5eead4" font-size="10" font-family="monospace" font-weight="700">1. Client TX</text>
+              <text x="76" y="72" text-anchor="middle" fill="#d7deee" font-size="9.5" font-family="sans-serif">Insert / Update</text>
+              <text x="76" y="84" text-anchor="middle" fill="#98a4be" font-size="8.5" font-family="monospace">PUT(k, v)</text>
+
+              <line x1="136" y1="63" x2="168" y2="63" stroke="#5eead4" stroke-width="1.8" marker-end="url(#arr-mint)"></line>
+
+              <rect x="172" y="34" width="132" height="58" rx="8" fill="#151b2b" stroke="#3e4866" stroke-width="1.5"></rect>
+              <text x="238" y="55" text-anchor="middle" fill="#f4f7ff" font-size="10" font-family="monospace" font-weight="700">2. Fast WAL</text>
+              <text x="238" y="72" text-anchor="middle" fill="#d7deee" font-size="9.5" font-family="sans-serif">Sequential append</text>
+              <text x="238" y="84" text-anchor="middle" fill="#98a4be" font-size="8.5" font-family="monospace">No root lock</text>
+
+              <line x1="304" y1="63" x2="336" y2="63" stroke="#5eead4" stroke-width="1.8" marker-end="url(#arr-mint)"></line>
+
+              <rect x="340" y="34" width="150" height="58" rx="8" fill="#151b2b" stroke="#3e4866" stroke-width="1.5"></rect>
+              <text x="415" y="55" text-anchor="middle" fill="#f4f7ff" font-size="10" font-family="monospace" font-weight="700">3. Sequencer</text>
+              <text x="415" y="72" text-anchor="middle" fill="#d7deee" font-size="9.5" font-family="sans-serif">Batch + sort paths</text>
+              <text x="415" y="84" text-anchor="middle" fill="#98a4be" font-size="8.5" font-family="monospace">Hash ancestors 1×</text>
+
+              <line x1="490" y1="63" x2="522" y2="63" stroke="#5eead4" stroke-width="1.8" marker-end="url(#arr-mint)"></line>
+
+              <rect x="526" y="34" width="134" height="58" rx="8" fill="#112b2a" stroke="#5eead4" stroke-width="1.6"></rect>
+              <text x="593" y="55" text-anchor="middle" fill="#5eead4" font-size="10" font-family="monospace" font-weight="700">4. Merkle Tiles</text>
+              <text x="593" y="72" text-anchor="middle" fill="#d7deee" font-size="9.5" font-family="sans-serif">CoW height-8 blobs</text>
+              <text x="593" y="84" text-anchor="middle" fill="#98a4be" font-size="8.5" font-family="monospace">+ RAM top cache</text>
+
+              <line x1="660" y1="63" x2="684" y2="63" stroke="#c4b5fd" stroke-width="1.8" marker-end="url(#arr-violet)"></line>
+
+              <rect x="688" y="34" width="118" height="58" rx="8" fill="#282046" stroke="#c4b5fd" stroke-width="1.8"></rect>
+              <text x="747" y="55" text-anchor="middle" fill="#c4b5fd" font-size="10" font-family="monospace" font-weight="700">5. New STH</text>
+              <text x="747" y="72" text-anchor="middle" fill="#f4f7ff" font-size="9.5" font-family="sans-serif">Signed Root</text>
+              <text x="747" y="84" text-anchor="middle" fill="#c4b5fd" font-size="8.5" font-family="monospace">size + hash + sig</text>
+
+              <!-- Witness box bridging write and read -->
+              <line x1="747" y1="92" x2="747" y2="112" stroke="#c4b5fd" stroke-width="1.6" marker-end="url(#arr-violet)"></line>
+              <rect x="606" y="116" width="200" height="44" rx="8" fill="#231c10" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4 3"></rect>
+              <text x="706" y="134" text-anchor="middle" fill="#fbbf24" font-size="9.2" font-family="monospace" font-weight="700">WITNESSES / GOSSIP</text>
+              <text x="706" y="149" text-anchor="middle" fill="#d7deee" font-size="8.6" font-family="sans-serif">Verify consistency &amp; cosign STH</text>
+              <line x1="706" y1="160" x2="706" y2="174" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arr-gold)"></line>
+
+              <!-- Direct tile read arrow from 4. Merkle Tiles straight into Proof Builder -->
+              <line x1="564" y1="92" x2="564" y2="174" stroke="#5eead4" stroke-width="1.8" marker-end="url(#arr-mint)"></line>
+              <text x="556" y="140" text-anchor="end" fill="#5eead4" font-size="8.5" font-family="monospace">read tile</text>
+
+              <!-- Read path boxes -->
+              <rect x="16" y="172" width="170" height="72" rx="8" fill="#151b2b" stroke="#fbbf24" stroke-width="1.6"></rect>
+              <text x="101" y="193" text-anchor="middle" fill="#fbbf24" font-size="10" font-family="monospace" font-weight="700">Client Verifier</text>
+              <text x="101" y="210" text-anchor="middle" fill="#d7deee" font-size="9.2" font-family="sans-serif">Stores only 32 B STH</text>
+              <text x="101" y="224" text-anchor="middle" fill="#d7deee" font-size="9.2" font-family="sans-serif">Checks proof + consistency</text>
+              <text x="101" y="237" text-anchor="middle" fill="#5eead4" font-size="8.5" font-family="monospace">~10 μs local SHA-256</text>
+
+              <rect x="242" y="172" width="248" height="72" rx="8" fill="#151b2b" stroke="#3e4866" stroke-width="1.5"></rect>
+              <text x="366" y="193" text-anchor="middle" fill="#f4f7ff" font-size="10" font-family="monospace" font-weight="700">DB Response Packet (~700 B)</text>
+              <text x="366" y="210" text-anchor="middle" fill="#d7deee" font-size="9.2" font-family="sans-serif">Row value (or EMPTY proof)</text>
+              <text x="366" y="224" text-anchor="middle" fill="#fbbf24" font-size="9" font-family="monospace">+ Bitmap + Non-empty siblings</text>
+              <text x="366" y="237" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="monospace">+ Cosigned STH + Consistency proof</text>
+
+              <!-- Arrows connecting Read path -->
+              <path d="M 526 208 L 494 208" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-gold)"></path>
+              <rect x="526" y="178" width="280" height="60" rx="8" fill="#151b2b" stroke="#3e4866" stroke-width="1.5"></rect>
+              <text x="666" y="199" text-anchor="middle" fill="#f4f7ff" font-size="10" font-family="monospace" font-weight="700">Proof Builder (DB Server)</text>
+              <text x="666" y="216" text-anchor="middle" fill="#d7deee" font-size="9.2" font-family="sans-serif">Reads 1 SSD tile + RAM upper cache</text>
+              <text x="666" y="230" text-anchor="middle" fill="#98a4be" font-size="8.5" font-family="monospace">Server cannot forge valid SHA-256 path</text>
+
+              <line x1="242" y1="208" x2="190" y2="208" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-gold)"></line>
+            </svg>
+          </div>
+          <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+
+          <p>
+            In practice, production verifiable databases choose among <strong>three architectural patterns</strong> depending on what queries clients must verify:
+          </p>
+          <div class="card-grid">
+            <div class="card">
+              <span class="badge badge-gold">Pattern 1: Append-Only Log</span>
+              <h3>Immutable Journal DB</h3>
+              <p>Every write appends to an immutable Merkle log (<strong>Amazon QLDB, immudb, Trillian Log, Sigstore Rekor</strong>). Supports <strong>Inclusion</strong> &amp; <strong>Consistency</strong> proofs. Fast sequential writes, but a bare log cannot prove a key’s <em>absence</em> without scanning.</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-mint">Pattern 2: Mutable KV Map</span>
+              <h3>Authenticated State Trie</h3>
+              <p>Commits directly to current <code>key → value</code> state via a Sparse Merkle Tree or Patricia Trie (<strong>Aptos Jellyfish, Ethereum MPT, Trillian Map</strong>). Proves <strong>latest value</strong> and <strong>non-inclusion</strong> in <code>O(log N)</code> (Section 05).</p>
+            </div>
+            <div class="card">
+              <span class="badge badge-violet">Pattern 3: Log-Backed Map</span>
+              <h3>Auditable State Machine</h3>
+              <p>Pairs both: an append-only <strong>Mutation Log</strong> drives a <strong>Sparse Merkle Map</strong>, and every map root is anchored in a <strong>Root Log</strong> (<strong>WhatsApp / Signal Key Transparency</strong>). Clients get instant KV proofs while auditors replay the log to verify every transition!</p>
+            </div>
+          </div>
+
+          <div class="callout warn">
+            <strong class="callout-title">Wait — what if the server signs TWO different valid trees? (The Split-View Attack)</strong>
+            <p>
+              Suppose a rogue database operator builds <em>Tree A</em> for Alice and a quietly edited <em>Tree B</em> for Bob, signing both roots with the server’s key. Alice’s proofs pass against Tree A, and Bob’s pass against Tree B!
+            </p>
+            <p style="margin-top:.45rem;">
+              <strong>The defense: Independent Witnesses &amp; Gossip.</strong> In real transparency systems (Certificate Transparency, C2SP Witness Network, Sigstore), clients refuse to trust a bare server signature. Instead, independent third-party <strong>witnesses</strong> fetch every new <code>STH</code>, verify its <strong>consistency proof</strong> against the previous <code>STH</code>, and <strong>cosign</strong> it. Because witnesses reject any fork, the server cannot show Alice and Bob divergent histories without colliding SHA-256 or compromising a quorum of independent witnesses.
+            </p>
+          </div>
+
+          <h3>Append-only logs: Why Inclusion Proofs alone are NOT enough</h3>
+          <p>
+            Suppose yesterday the log held 4 records with root <code>STH_4</code>. Today it holds 7 records with root <code>STH_7</code>. How do you know the server only <em>appended</em> records 4, 5, and 6—and didn’t secretly rewrite record 1 and compute a fresh valid tree for all 7 records?
+          </p>
+          <p>
+            Enter the <strong>Consistency Proof</strong> (RFC 6962 §2.1.2). Because an append-only Merkle tree packs leaves into maximal power-of-2 subtrees from left to right, <strong>any complete power-of-2 subtree is frozen forever</strong>:
+          </p>
+          <ul>
+            <li>At <code>N = 4</code>, <code>STH_4</code> is the hash of the complete 4-leaf subtree <code>[0..3]</code>.</li>
+            <li>When leaves 4, 5, and 6 arrive (<code>N = 7</code>), the left half <code>[0..3]</code> <em>never changes again</em>. The server sends just 1 hash: the new right-hand subtree <code>H[4..6] = H_node(H[4..5], H[6])</code>!</li>
+            <li>Your client computes <code>H_node(STH_4, H[4..6])</code>. If it equals <code>STH_7</code>, it is <strong>mathematically proven</strong> that <code>STH_7</code> preserves the exact unaltered history of <code>STH_4</code> as its prefix!</li>
+          </ul>
+
+          <h3>How append-only insertions stay O(log N) (The Right-Edge Frontier)</h3>
+          <p>
+            Any log size <code>N</code> decomposes into binary powers of 2—just like binary addition! For example, <code>N = 6 = 4 + 2</code> (<code>110₂</code>) has just <strong>2 frozen subtree peaks</strong>: <code>[0..3]</code> and <code>[4..5]</code>.
+          </p>
+          <ul>
+            <li>Appending record #6 (<code>N = 7 = 4 + 2 + 1</code>) hashes 1 leaf and adds a size-1 peak. <strong>Zero internal merges!</strong> To compute <code>STH_7</code>, peaks are <em>bagged right-to-left</em>: <code>H_node(P[0..3], H_node(P[4..5], P[6]))</code>.</li>
+            <li>Appending record #7 (<code>N = 8 = 8</code>) cascades merges like a binary carry from <code>0111₂</code> to <code>1000₂</code>: <code>[6]+[7] → [6..7]</code>, then <code>[4..5]+[6..7] → [4..7]</code>, then <code>[0..3]+[4..7] → [0..7]</code>.</li>
+            <li>Across <code>N</code> appends, the database keeps at most <strong><code>⌈log₂ N⌉</code> frontier hashes</strong> in RAM (~1 KB for a billion rows!) and averages only <strong>1 internal hash per append</strong>. This same peak-bagging principle powers both RFC 6962 logs and <strong>Merkle Mountain Ranges (MMRs)</strong>.</li>
+          </ul>
+
+          <noscript>
+            <div class="callout warn">
+              <strong class="callout-title">JavaScript is disabled — verified RFC 6962 consistency trace (N = 4 → N = 7)</strong>
+              <p>Checkpoint <code>STH_4 = b3918dd0</code> commits to <code>[0..3]</code>. After appending records #4–#6, the frontier peaks are <code>P[0..3] = b3918dd0</code>, <code>P[4..5] = 488a0431</code>, and <code>P[6] = 49d1d70f</code>. Bagging right-to-left yields <code>H[4..6] = H_node(488a0431, 49d1d70f) = 7999f783</code> and <code>STH_7 = H_node(b3918dd0, 7999f783) = a0211c80</code>. Sending just <code>7999f783</code> (32 B) proves <code>STH_7</code> extends <code>STH_4</code> without modifying records 0–3.</p>
+            </div>
+          </noscript>
+
+          <div class="lab" id="append-lab">
+            <div class="lab-head">
+              <h3 class="lab-title">Verifiable Append-Only Log: Frontier &amp; Consistency Lab</h3>
+              <span class="badge badge-gold badge-mono" id="log-size-badge">Size N = 4 (100₂)</span>
+            </div>
+            <div class="lab-body">
+              <div class="controls">
+                <button type="button" id="log-append-btn" class="btn-primary">+ Append Record</button>
+                <button type="button" id="log-checkpoint-btn">Save Client Checkpoint (STH_old)</button>
+                <button type="button" id="log-verify-btn">Verify Consistency (STH_old → Current)</button>
+                <button type="button" id="log-attack-btn" class="btn-danger">Attack: Rewrite Past Record #1</button>
+                <button type="button" id="log-reset-btn">Reset Log (N = 4)</button>
+              </div>
+
+              <div class="svg-stage">
+                <svg id="log-svg" class="wide-svg" viewBox="0 0 820 290" width="820" height="290" role="img" aria-label="Append-only Merkle log showing frozen power-of-2 subtrees, right-edge frontier peaks, and binary peak bagging to the Signed Tree Head"></svg>
+              </div>
+              <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+
+              <div class="legend">
+                <span class="legend-item"><span class="swatch" style="color:var(--gold);background:var(--gold-dim);"></span>ACTIVE FRONTIER PEAK (kept in RAM)</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--mint);background:var(--mint-dim);"></span>FROZEN SUBTREE / PROOF NODE</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--violet);background:var(--violet-dim);"></span>SIGNED TREE HEAD (STH)</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--rose);background:var(--rose-dim);"></span>TAMPERED HISTORY</span>
+              </div>
+
+              <div id="log-status" class="status-banner info" aria-live="polite">
+                Client trusts checkpoint <code>STH_4 = b3918dd0</code>. Click <strong>+ Append Record</strong> a few times, then click <strong>Verify Consistency</strong>—or click <strong>Attack</strong> to watch consistency verification catch a silent rewrite!
+              </div>
+
+              <div class="panel-grid">
+                <div class="subpanel">
+                  <h4><span>Active Frontier &amp; Peak Bagging</span><span class="badge badge-gold badge-mono" id="frontier-count-badge">1 peak in RAM</span></h4>
+                  <div class="mono-box" id="frontier-box"></div>
+                </div>
+                <div class="subpanel">
+                  <h4><span>Consistency Proof Verification Math</span><span class="badge badge-mint badge-mono" id="consistency-badge">0 proof hashes</span></h4>
+                  <div class="mono-box" id="consistency-box"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details>
+            <summary>How Amazon QLDB and immudb combine SQL/KV tables with an append-only Merkle log</summary>
+            <p>
+              <strong>Amazon QLDB</strong> records every committed transaction in an immutable append-only <em>journal</em> hashed into a Merkle tree (issuing a signed digest for the ledger and inclusion proofs for any document revision). Indexed current-state tables are materialized views projected from that journal.
+            </p>
+            <p>
+              <strong>immudb</strong> maintains a dual structure: an append-only Merkle log (implemented as an <em>Appendable Hash Tree</em> / MMR) capturing every transaction, paired with a versioned B-tree index so clients can query the latest key value and verify both inclusion in the log and consistency from their previously saved state.
+            </p>
+          </details>
+        </section>
+
+        <!-- SECTION 5 -->
+        <section class="chapter" id="sparse-merkle" aria-labelledby="smt-title">
+          <p class="chapter-num">05 — Verifiable Databases (Part 2: Mutable Key-Value Maps)</p>
+          <h2 id="smt-title">Sparse Merkle Trees: Proving updates, deletions, and non-existence</h2>
+          <p>
+            Append-only logs excel at audit trails, but what if you need a <strong>verifiable key-value database</strong>—like an account balance ledger, a DNS registry, or WhatsApp / Signal <em>Key Transparency</em>? Here clients ask two harder questions:
+          </p>
+          <ol>
+            <li><strong>Mutable state:</strong> “What is <code>alice</code>’s <em>current</em> balance?” (Not an outdated balance from last week!)</li>
+            <li><strong>Non-inclusion:</strong> “Prove that user <code>zoe</code> does <em>not</em> exist in the database!”</li>
+          </ol>
+          <p>
+            An ordinary Merkle tree cannot prove a key is absent unless leaves are kept sorted (which requires costly rebalancing on inserts). A <strong>Sparse Merkle Tree (SMT)</strong> solves this cleanly:
+          </p>
+
+          <div class="callout">
+            <strong class="callout-title">The Sparse Merkle Tree trick: Give every possible key a fixed home in advance</strong>
+            <p>
+              Hash every key with SHA-256 to get a 256-bit path: bit <code>0</code> means “go left”, bit <code>1</code> means “go right”. Imagine a fixed binary tree with <code>2²⁵⁶</code> leaves—one deterministic slot for every possible key in the universe!
+            </p>
+            <ul style="margin-top:.5rem;">
+              <li>If <code>"alice"</code> exists, her slot holds <code>H_leaf("alice" || value)</code>.</li>
+              <li>If <code>"zoe"</code> is absent, her slot holds the sentinel <code>EMPTY[0]</code> (32 zero bytes).</li>
+              <li><strong>Non-inclusion proof = an inclusion proof for <code>EMPTY[0]</code> at <code>SHA256("zoe")</code>’s slot!</strong></li>
+            </ul>
+          </div>
+
+          <h3>How do you store a tree with 2²⁵⁶ leaves without running out of atoms?</h3>
+          <p>
+            Almost all <code>2²⁵⁶</code> slots are empty, and every empty subtree of height <code>h</code> hashes to the <strong>exact same precomputed constant</strong>:
+          </p>
+          <pre><code>EMPTY[0] = 0x0000…0000                      // empty leaf (32 zero bytes)
+EMPTY[1] = H_node(EMPTY[0], EMPTY[0])       // = ae0798d0…
+EMPTY[2] = H_node(EMPTY[1], EMPTY[1])       // = 90534fe0…
+…
+EMPTY[h] = H_node(EMPTY[h-1], EMPTY[h-1])   // only 256 constants total!</code></pre>
+          <p>
+            Any empty subtree collapses into <code>EMPTY[h]</code> stored nowhere on disk. Even better, production designs like <strong>Aptos’s Jellyfish Merkle Tree</strong> also collapse any subtree holding only <strong>1 key</strong> into a single <em>shortcut leaf node</em>—cutting stored nodes from <code>256 × N</code> down to roughly <strong><code>2 × N</code></strong>!
+          </p>
+
+          <h3>Copy-on-Write (Path Copying), History Independence &amp; Stale-Node Pruning</h3>
+          <p>
+            When you insert, update, or delete a key, you <strong>never overwrite existing nodes in place</strong>. Instead, you allocate only the nodes along that single path up to a new root and <strong>share pointers to every untouched sibling subtree</strong> from the previous version. This unlocks three superpowers:
+          </p>
+          <ul>
+            <li><strong>Atomic MVCC snapshots &amp; time-travel proofs:</strong> Readers on <code>v1</code> keep verifying against <code>v1</code>’s root while <code>v2</code> is committed.</li>
+            <li><strong>History independence (try deleting a key below!):</strong> Deleting a key sets its slot back to <code>EMPTY[0]</code> and re-collapses empty subtrees. The resulting Merkle root depends <em>only</em> on the current live key-value pairs—never on the order of past inserts or deletes!</li>
+            <li><strong>Keeping disk bounded (Stale-Node Pruning):</strong> Keeping every old CoW path forever would bloat disk over time. Production DBs record each replaced node in a <em>stale-node index</em> tagged with the version that orphaned it, and a background garbage collector prunes nodes older than the retention window (e.g. last 100,000 versions).</li>
+          </ul>
+
+          <noscript>
+            <div class="callout warn">
+              <strong class="callout-title">JavaScript is disabled — verified 4-bit SMT non-inclusion trace for <code>"zoe"</code></strong>
+              <p>In snapshot <code>v1</code> (<code>alice=100</code> at <code>0010</code>, <code>carol=75</code> at <code>0100</code>, <code>bob=50</code> at <code>1000</code>), the root is <code>e4063112</code>. Key <code>"zoe"</code> hashes to top 4 bits <code>1001</code> (slot 9), which holds <code>EMPTY[0]</code>. Hashing upward with left sibling <code>bob:50</code> (<code>19e219f1</code>), right <code>EMPTY[1]</code> (<code>ae0798d0</code>, omitted via bitmap), right <code>EMPTY[2]</code> (<code>90534fe0</code>, omitted), and left subtree <code>d82ce302</code> reproduces <code>e4063112</code>—proving <code>"zoe"</code> does not exist using only 2 sibling hashes!</p>
+            </div>
+          </noscript>
+
+          <div class="lab" id="smt-lab">
+            <div class="lab-head">
+              <h3 class="lab-title">4-Bit Sparse Merkle Tree (16 Slots) &amp; Copy-on-Write Lab</h3>
+              <span class="badge badge-violet badge-mono" id="smt-version-badge">v1 · root: e4063112</span>
+            </div>
+            <div class="lab-body">
+              <p style="font-size:.88rem;color:var(--muted);margin-bottom:.85rem;">
+                <strong>Toy simplification:</strong> Real SMTs use all 256 bits of <code>SHA256(key)</code> (<code>2²⁵⁶</code> slots). To make every branch visible on screen, this lab uses the <strong>first 4 bits</strong> of <code>SHA256(key)</code> (16 slots, depth 4). All hashes are still real SHA-256!
+              </p>
+              <div class="controls">
+                <div class="controls-group">
+                  <label for="smt-key-input">Key:</label>
+                  <input type="text" id="smt-key-input" value="dave" size="9" aria-label="Key name">
+                  <label for="smt-val-input">Value:</label>
+                  <input type="text" id="smt-val-input" value="20" size="6" aria-label="Key value">
+                  <button type="button" id="smt-put-btn" class="btn-primary">Insert / Update</button>
+                  <button type="button" id="smt-del-btn" class="btn-danger">Delete Key</button>
+                </div>
+                <button type="button" id="smt-preset-noninc">Prove “zoe” absent</button>
+                <button type="button" id="smt-preset-update">Update “alice” → 999</button>
+                <button type="button" id="smt-collapse-btn" aria-pressed="true">Collapse Empty: ON</button>
+                <button type="button" id="smt-reset-btn">Reset SMT</button>
+              </div>
+
+              <div class="controls" id="smt-version-bar" style="margin-bottom:.75rem;">
+                <span style="font-size:.84rem;color:var(--muted);font-weight:600;">Inspect Snapshot (Copy-on-Write):</span>
+                <div id="smt-version-buttons" style="display:flex;flex-wrap:wrap;gap:.4rem;"></div>
+              </div>
+
+              <div class="svg-stage">
+                <svg id="smt-svg" class="wide-svg" viewBox="0 0 820 352" width="820" height="352" role="img" aria-label="Interactive 4-bit Sparse Merkle Tree showing populated paths, collapsed empty subtrees, copy-on-write version sharing, and proof siblings"></svg>
+              </div>
+              <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+
+              <div class="legend">
+                <span class="legend-item"><span class="swatch" style="color:var(--mint);background:var(--mint-dim);"></span>NEW in this version</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--blue);background:var(--blue-dim);"></span>SHARED from previous version</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--gold);background:var(--gold-dim);"></span>QUERIED path</span>
+                <span class="legend-item"><span class="swatch swatch-dashed" style="color:var(--gold);background:#1b1a22;"></span>PROOF SIBLING (SIB)</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--muted);background:#141824;"></span>EMPTY[h] (unwritten)</span>
+              </div>
+
+              <div id="smt-status" class="status-banner info" aria-live="polite"></div>
+
+              <div class="panel-grid">
+                <div class="subpanel">
+                  <h4><span>Query &amp; Live Verification Trace</span><span class="badge badge-gold badge-mono" id="smt-query-badge">Non-Inclusion</span></h4>
+                  <div class="controls" style="margin-bottom:.65rem;">
+                    <input type="text" id="smt-query-input" value="zoe" size="10" aria-label="Key to query">
+                    <button type="button" id="smt-query-btn" class="btn-sm">Verify Key</button>
+                  </div>
+                  <div class="mono-box" id="smt-proof-box"></div>
+                </div>
+                <div class="subpanel">
+                  <h4><span>Storage, CoW &amp; Shortcut Footprint</span><span class="badge badge-mint badge-mono" id="smt-cow-badge">CoW Sharing</span></h4>
+                  <div class="mono-box" id="smt-stats-box"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details>
+            <summary>Sparse Merkle Tree vs. Merkle Patricia Trie (Ethereum): What’s the difference?</summary>
+            <p>
+              Both prove inclusion and non-inclusion for key-value maps, but they pick different branching factors:
+            </p>
+            <ul>
+              <li><strong>Sparse Merkle Tree (binary, radix 2):</strong> Splits on 1 bit (2 children) per level. Only 1 sibling hash per level keeps proofs tiny and ZK-friendly, especially with empty-sibling bitmaps and shortcut nodes (<em>Google Trillian Map, Aptos Jellyfish, Celestia</em>).</li>
+              <li><strong>Merkle Patricia Trie (hexary, radix 16):</strong> Ethereum’s state trie splits on 4 bits (16 children) per level. The tree is 4× shallower (fewer disk hops), and extension/leaf nodes compress single-key chains—but each proof level must carry up to <strong>15 sibling hashes</strong>, making proofs several kilobytes larger.</li>
+            </ul>
+          </details>
+        </section>
+
+        <!-- SECTION 6 -->
+        <section class="chapter" id="optimizations" aria-labelledby="opt-title">
+          <p class="chapter-num">06 — Engineering at Scale</p>
+          <h2 id="opt-title">Six production optimizations for storage, inserts, and proofs</h2>
+          <p>
+            If you implement a textbook 256-bit Merkle tree naively on top of PostgreSQL or RocksDB—storing one row per node and hashing every write synchronously—you hit a brick wall immediately (tens of GB of index bloat, 256 random SSD reads per query, and a global root lock). Toggle each of the <strong>six core optimizations</strong> below to see exactly what it fixes:
+          </p>
+
+          <div class="lab" id="opt-lab">
+            <div class="lab-head">
+              <h3 class="lab-title">Verifiable DB Engineering Simulator (256-bit KV Map)</h3>
+              <span class="badge badge-mint badge-mono" id="opt-n-badge">N = 1,000,000 keys · Batch k = 16</span>
+            </div>
+            <div class="lab-body">
+              <div class="controls">
+                <div class="controls-group" style="flex:1 1 15rem;">
+                  <label for="opt-n-slider" style="width:100%;">
+                    Stored keys (<code>N</code>): <strong id="opt-n-label" style="color:var(--ink);">1,000,000</strong>
+                  </label>
+                  <input type="range" id="opt-n-slider" min="3" max="8" value="6" step="1" style="width:100%;">
+                </div>
+                <div class="controls-group" style="flex:1 1 13rem;">
+                  <label for="opt-k-slider" style="width:100%;">
+                    Batch size (<code>k</code>): <strong id="opt-k-label" style="color:var(--ink);">16</strong> keys
+                  </label>
+                  <input type="range" id="opt-k-slider" min="1" max="64" value="16" step="1" style="width:100%;">
+                </div>
+                <div class="controls-group">
+                  <span style="font-size:.82rem;color:var(--muted);font-weight:600;">Access pattern:</span>
+                  <div class="seg-group" role="group" aria-label="Batch access pattern">
+                    <button type="button" id="opt-mode-rand" aria-pressed="true">Random keys</button>
+                    <button type="button" id="opt-mode-range" aria-pressed="false">Sorted / Range</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="toggle-list" role="group" aria-label="Six production optimizations">
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-shortcuts" checked>
+                  <div>
+                    <strong>1. Shortcut / Jellyfish Nodes</strong>
+                    <span>Collapse single-leaf paths instead of storing 256 internal nodes per key (~256N → ~2N nodes).</span>
+                  </div>
+                </label>
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-tiles" checked>
+                  <div>
+                    <strong>2. Height-8 Subtree Packing (Tiles)</strong>
+                    <span>Pack 8 levels (256 leaves) into one 8 KB blob/tile, cutting random disk I/O by 8× (Trillian / Tessera / JMT).</span>
+                  </div>
+                </label>
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-cache" checked>
+                  <div>
+                    <strong>3. Upper-Tree RAM Cache (Top 16 Levels)</strong>
+                    <span>Pin top 16 levels (65,535 hashes ≈ 2.0 MB RAM) so reads skip upper disk tiles—often needing just 1 SSD read!</span>
+                  </div>
+                </label>
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-bitmap" checked>
+                  <div>
+                    <strong>4. Empty-Sibling Proof Bitmap</strong>
+                    <span>Send a 32-byte bitmask + only non-empty siblings instead of 256 hashes (8 KB → ~672 B).</span>
+                  </div>
+                </label>
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-batch" checked>
+                  <div>
+                    <strong>5. WAL + Batched Sequencing &amp; Multi-Proof Dedup</strong>
+                    <span>Buffer writes in WAL, sort paths into shared tiles, and deduplicate shared ancestor hashes across <code>k</code> keys.</span>
+                  </div>
+                </label>
+                <label class="toggle-card">
+                  <input type="checkbox" id="opt-prune" checked>
+                  <div>
+                    <strong>6. Stale-Node Pruning / GC (CoW History)</strong>
+                    <span>Reclaim orphaned Copy-on-Write paths older than the retention window (models 5× historical key churn).</span>
+                  </div>
+                </label>
+              </div>
+
+              <div class="metric-grid" aria-live="polite">
+                <div class="metric">
+                  <span class="metric-label">Tree Index Storage</span>
+                  <span class="metric-val" id="m-storage" style="color:var(--mint);">147.4 MB</span>
+                  <span class="metric-sub" id="m-storage-sub">~2.1 nodes/key · pruned CoW (1.15×)</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">SSD Reads / Lookup</span>
+                  <span class="metric-val" id="m-reads" style="color:var(--gold);">1 I/O</span>
+                  <span class="metric-sub" id="m-reads-sub">Top 16 lvls in 2.0 MB RAM + 1 tile</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Upper-Tree RAM Cache</span>
+                  <span class="metric-val" id="m-ram" style="color:var(--violet);">2.0 MB</span>
+                  <span class="metric-sub" id="m-ram-sub">65,535 pinned upper hashes</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Single-Key Proof</span>
+                  <span class="metric-val" id="m-proof" style="color:var(--violet);">672 B</span>
+                  <span class="metric-sub" id="m-proof-sub">32 B bitmask + 20 non-empty siblings</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Batch Proof (k keys)</span>
+                  <span class="metric-val" id="m-batch" style="color:var(--blue);">7.6 KB</span>
+                  <span class="metric-sub" id="m-batch-sub">27% smaller than 16 separate proofs</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Disk Writes / Batch</span>
+                  <span class="metric-val" id="m-writes" style="color:var(--mint);">33 I/Os</span>
+                  <span class="metric-sub" id="m-writes-sub">2.06 tiles/insert (vs 48 unbatched)</span>
+                </div>
+              </div>
+              <p style="font-size:.82rem;color:var(--muted);margin-top:.8rem;">
+                <em>Tip:</em> Uncheck all 6 boxes to see the naive textbook cost (<strong>70.93 GB</strong> storage, <strong>256</strong> reads, <strong>4,096</strong> writes/batch), then turn them on one by one—and switch <strong>Access pattern</strong> to <em>Sorted / Range</em> to see why sorting writes by tree path is magic!
+              </p>
+            </div>
+          </div>
+
+          <h3>Deep Dive 1: Height-8 Tiling + Upper-Tree RAM Cache</h3>
+          <p>
+            Storing one database row per Merkle node turns a depth-24 lookup into <strong>24 random SSD reads</strong>—and tiny 32-byte values drown in B-tree/LSM key metadata. Packing 8 levels (256 leaves) into a single contiguous <strong>8 KB tile</strong>—and pinning the top 16 levels in just <strong>2.0 MB of RAM</strong>—collapses those 24 random reads into <strong>1 single SSD read</strong>! Even better, once an append-only tile fills all 256 leaves, it is <strong>immutable forever</strong> and can be served straight from S3 or a static CDN (used by C2SP <em>Sunlight / Tessera</em> and Go’s Checksum Database).
+          </p>
+
+          <div class="svg-stage" style="margin:1rem 0 1.35rem;">
+            <svg class="wide-svg" viewBox="0 0 820 225" width="820" height="225" role="img" aria-label="Visual comparison of naive one-node-per-row storage requiring 24 scattered SSD seeks versus RAM-cached top 16 levels plus height-8 tiled blobs requiring only 1 SSD read">
+              <!-- Left side: Naive -->
+              <rect x="12" y="12" width="386" height="200" rx="10" fill="#141826" stroke="#883249" stroke-width="1.4"></rect>
+              <text x="28" y="36" fill="#fb7185" font-size="10.5" font-family="monospace" font-weight="700">NAIVE: 1 NODE PER DB ROW (24 LEVELS)</text>
+              <text x="28" y="53" fill="#98a4be" font-size="10" font-family="sans-serif">Every level jumps to a different random SSD page</text>
+
+              <!-- Scattered SSD pages -->
+              <g font-family="monospace" font-size="8.5" text-anchor="middle">
+                <rect x="28" y="68" width="66" height="26" rx="4" fill="#3d1621" stroke="#fb7185"></rect>
+                <text x="61" y="84" fill="#fecdd3">Lvl 0 seek</text>
+                <rect x="114" y="68" width="66" height="26" rx="4" fill="#181f32" stroke="#2f3a56"></rect>
+                <text x="147" y="84" fill="#64748b">page 402</text>
+                <rect x="200" y="68" width="66" height="26" rx="4" fill="#3d1621" stroke="#fb7185"></rect>
+                <text x="233" y="84" fill="#fecdd3">Lvl 1 seek</text>
+                <rect x="286" y="68" width="96" height="26" rx="4" fill="#181f32" stroke="#2f3a56"></rect>
+                <text x="334" y="84" fill="#64748b">page 8191</text>
+
+                <rect x="28" y="106" width="66" height="26" rx="4" fill="#181f32" stroke="#2f3a56"></rect>
+                <text x="61" y="122" fill="#64748b">page 119</text>
+                <rect x="114" y="106" width="66" height="26" rx="4" fill="#3d1621" stroke="#fb7185"></rect>
+                <text x="147" y="122" fill="#fecdd3">Lvl 2 seek</text>
+                <rect x="200" y="106" width="66" height="26" rx="4" fill="#181f32" stroke="#2f3a56"></rect>
+                <text x="233" y="122" fill="#64748b">page 5510</text>
+                <rect x="286" y="106" width="96" height="26" rx="4" fill="#3d1621" stroke="#fb7185"></rect>
+                <text x="334" y="122" fill="#fecdd3">…Lvl 23 seek</text>
+
+                <path d="M 61 68 Q 147 54 233 68 M 233 94 Q 190 100 147 106 M 147 132 Q 240 146 334 132" stroke="#fb7185" stroke-width="1.4" stroke-dasharray="3 3" fill="none"></path>
+              </g>
+              <rect x="28" y="152" width="354" height="44" rx="6" fill="#25121b" stroke="#632638"></rect>
+              <text x="205" y="171" text-anchor="middle" fill="#fecdd3" font-size="10.5" font-family="monospace" font-weight="700">24 random IOPS per lookup · 24 scattered writes</text>
+              <text x="205" y="187" text-anchor="middle" fill="#98a4be" font-size="9.2" font-family="sans-serif">32-byte hashes waste >50% space on DB key overhead</text>
+
+              <!-- Right side: Tiled + RAM Cache -->
+              <rect x="418" y="12" width="390" height="200" rx="10" fill="#102122" stroke="#2f7f73" stroke-width="1.5"></rect>
+              <text x="434" y="36" fill="#5eead4" font-size="10.5" font-family="monospace" font-weight="700">PRODUCTION: RAM TOP CACHE + HEIGHT-8 TILES</text>
+              <text x="434" y="53" fill="#98a4be" font-size="10" font-family="sans-serif">Pack 8 levels (256 leaves) into 1 contiguous 8 KB blob</text>
+
+              <!-- 3 Tile tiers -->
+              <rect x="434" y="66" width="358" height="34" rx="6" fill="#282046" stroke="#c4b5fd" stroke-width="1.4"></rect>
+              <text x="446" y="81" fill="#c4b5fd" font-size="9" font-family="monospace" font-weight="700">TIER 0–1 (Levels 0–15) · IN RAM (≈ 2.0 MB)</text>
+              <text x="446" y="94" fill="#d7deee" font-size="8.8" font-family="sans-serif">0 disk I/O! Top 2 tile tiers pinned in memory → nanoseconds</text>
+
+              <line x1="613" y1="100" x2="613" y2="112" stroke="#5eead4" stroke-width="1.8"></line>
+
+              <rect x="434" y="112" width="358" height="36" rx="6" fill="#113532" stroke="#5eead4" stroke-width="1.6"></rect>
+              <text x="446" y="128" fill="#5eead4" font-size="9" font-family="monospace" font-weight="700">TIER 2 (Levels 16–23) · 1 CONTIGUOUS 8 KB TILE</text>
+              <text x="446" y="141" fill="#d7deee" font-size="8.8" font-family="sans-serif">Single SSD read fetches all 256 leaves; recompute 8 levels in L1 cache</text>
+
+              <rect x="434" y="158" width="358" height="38" rx="6" fill="#0c2625" stroke="#286a61"></rect>
+              <text x="613" y="175" text-anchor="middle" fill="#5eead4" font-size="10.5" font-family="monospace" font-weight="700">1 SSD read for depth 24 · Immutable tiles CDN-cacheable</text>
+              <text x="613" y="190" text-anchor="middle" fill="#98a4be" font-size="9.2" font-family="sans-serif">Or only 3 reads even on a completely cold RAM cache</text>
+            </svg>
+          </div>
+          <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+
+          <h3>Deep Dive 2: Multi-Proof Deduplication (Visual Sandbox)</h3>
+          <p>
+            When a query returns multiple records (such as a range scan or block of transactions), sending separate inclusion proofs wastes bandwidth because paths <strong>overlap at shared ancestors</strong>—and adjacent queried leaves act as <em>each other’s sibling</em>! Click leaves below (or try the presets) and watch the mini tree drop redundant siblings in real time:
+          </p>
+
+          <div class="lab" id="multiproof-lab">
+            <div class="lab-head">
+              <h3 class="lab-title">Multi-Proof Deduplicator (8-Leaf Tree)</h3>
+              <span class="badge badge-mint badge-mono" id="mp-savings-badge">Saved 78%</span>
+            </div>
+            <div class="lab-body">
+              <div class="controls" style="margin-bottom:.6rem;">
+                <span style="font-size:.84rem;color:var(--muted);font-weight:600;">Toggle queried leaves:</span>
+                <div class="chip-row" id="mp-leaf-chips" role="group" aria-label="Select leaves for multi-proof" style="margin:0;"></div>
+              </div>
+              <div class="controls" style="margin-bottom:.85rem;">
+                <span style="font-size:.82rem;color:var(--muted);font-weight:600;">Presets:</span>
+                <button type="button" class="btn-sm" id="mp-preset-range">Adjacent range (L0–L3)</button>
+                <button type="button" class="btn-sm" id="mp-preset-scatter">Scattered (L0, L3, L6)</button>
+                <button type="button" class="btn-sm" id="mp-preset-all">All 8 leaves (0 siblings!)</button>
+              </div>
+              <div class="svg-stage">
+                <svg id="mp-svg" class="wide-svg" viewBox="0 0 760 220" width="760" height="220" role="img" aria-label="Mini 8-leaf Merkle tree illustrating multi-proof sibling deduplication"></svg>
+              </div>
+              <p class="svg-scroll-hint">Swipe diagram horizontally ↔</p>
+              <div class="legend">
+                <span class="legend-item"><span class="swatch" style="color:var(--mint);background:var(--mint-dim);"></span>QUERIED leaf / computed ancestor</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--gold);background:var(--gold-dim);"></span>ONLY sibling hashes actually transmitted</span>
+                <span class="legend-item"><span class="swatch" style="color:var(--muted);background:#121622;"></span>SKIPPED (already covered!)</span>
+              </div>
+              <div class="mono-box" id="mp-result-box" style="margin-top:.85rem;" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <h3>Deep Dive 3: WAL + Batched Sequencing &amp; Parallel Hashing</h3>
+          <p>
+            Because every mutation must eventually fold into the <strong>single Merkle root</strong>, naive synchronous commits turn the root into a global write lock—capping throughput at a few hundred writes per second. Production verifiable databases (<strong>Trillian</strong>, <strong>immudb</strong>, <strong>QLDB</strong>, <strong>Aptos</strong>) break that bottleneck in four steps:
+          </p>
+          <ol>
+            <li><strong>Decoupled WAL ingestion:</strong> Incoming writes append sequentially to a durable Write-Ahead Log / queue in microseconds—zero Merkle tree contention on the request thread.</li>
+            <li><strong>Path-sorted batch sequencing:</strong> Every 10–100 ms, a Sequencer pulls a batch of (say) <code>1,000</code> mutations and <strong>sorts them by tree bit-path</strong>, clustering nearby writes into the same height-8 tiles.</li>
+            <li><strong>Single-pass parallel hashing:</strong> Independent lower subtrees hash in parallel across CPU cores (and hardware SHA-NI / AVX2 instructions), and shared upper ancestors hash <strong>only once per batch</strong> before signing one new <code>STH</code>.</li>
+            <li><strong>Asynchronous stale-node pruning:</strong> Replaced CoW tiles are logged to a stale index and deleted in the background after the snapshot retention window expires, keeping disk usage steady at <code>O(N)</code>.</li>
+          </ol>
+
+          <h3>Deep Dive 4: Comparing Tree Designs (Binary vs. 16-ary vs. Verkle)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Structure</th>
+                  <th>Branching</th>
+                  <th>Single Proof (N = 10⁷)</th>
+                  <th>Disk Depth</th>
+                  <th>Used By</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Binary Merkle / Compact SMT</strong></td>
+                  <td>2</td>
+                  <td>~750 B (with bitmap)</td>
+                  <td>~24 levels (3 tiles; 1 SSD read w/ RAM cache)</td>
+                  <td>Certificate Transparency, Trillian, Aptos Jellyfish, Bitcoin</td>
+                </tr>
+                <tr>
+                  <td><strong>Merkle Patricia Trie (MPT)</strong></td>
+                  <td>16</td>
+                  <td>~3,000–4,500 B (up to 15 siblings/level)</td>
+                  <td>~6–7 levels</td>
+                  <td>Ethereum Execution State</td>
+                </tr>
+                <tr>
+                  <td><strong>Verkle Tree (KZG / IPA)</strong></td>
+                  <td>256</td>
+                  <td>~200 B (vector commitment, no siblings!)</td>
+                  <td>~3–4 levels</td>
+                  <td>Ethereum Statelessness roadmap</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:.9rem;color:var(--muted);">
+            <strong>Trade-off summary:</strong> Higher branching makes trees shallower on disk, but in hash-based trees it bloats proof sizes (you must reveal all <code>b − 1</code> siblings per level). <em>Verkle trees</em> replace hashes with elliptic-curve vector commitments so wide 256-ary nodes still yield ~200 B proofs—at the cost of heavier prover math and non-post-quantum assumptions. For hash choice itself, systems pick <code>SHA-256</code> for standards/hardware SHA-NI compatibility, <code>BLAKE3</code> for SIMD tree-hashing speed, or algebraic hashes like <code>Poseidon</code> inside zero-knowledge circuits.
+          </p>
+        </section>
+
+        <!-- SECTION 7 -->
+        <section class="chapter" id="check-understanding" aria-labelledby="quiz-title">
+          <p class="chapter-num">07 — Check Your Intuition &amp; Primary Sources</p>
+          <h2 id="quiz-title">Test what you learned</h2>
+          <p>Predict the answer to each question before clicking—every option explains why it works or where the trap lies.</p>
+
+          <div class="quiz-bar">
+            <span id="quiz-score" style="font-family:var(--mono);font-weight:650;color:var(--mint);">Answered 0 / 5 · Correct: 0</span>
+            <button type="button" id="quiz-reset-btn" class="btn-sm">Reset quiz</button>
+          </div>
+
+          <div class="quiz-card" data-quiz="q1">
+            <p class="quiz-q">1. A verifiable database grows from 1,000 records to 1,000,000 records (1,000× larger). Roughly how much larger does a binary Merkle inclusion proof become?</p>
+            <div class="quiz-options">
+              <button type="button" class="quiz-opt" data-correct="false">About 1,000× larger, because every new record adds a hash to the proof.</button>
+              <button type="button" class="quiz-opt" data-correct="true">About 2× larger — from ~10 sibling hashes (320 B) to ~20 sibling hashes (640 B).</button>
+              <button type="button" class="quiz-opt" data-correct="false">It stays exactly the same size (1 hash) regardless of N.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+          </div>
+
+          <div class="quiz-card" data-quiz="q2">
+            <p class="quiz-q">2. A malicious log operator secretly edits record #1 from last week, rebuilds a valid Merkle tree, and serves a fresh Signed Tree Head. Which check catches them?</p>
+            <div class="quiz-options">
+              <button type="button" class="quiz-opt" data-correct="false">An inclusion proof for record #99 against the new root.</button>
+              <button type="button" class="quiz-opt" data-correct="true">A consistency proof comparing your previously saved old root (STH_old) against the new root (STH_new).</button>
+              <button type="button" class="quiz-opt" data-correct="false">Checking that the server’s cryptographic signature on STH_new is valid.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+          </div>
+
+          <div class="quiz-card" data-quiz="q3">
+            <p class="quiz-q">3. Even if every client checks consistency proofs, how do production systems like Certificate Transparency stop a rogue operator from executing a split-view attack (showing Alice one consistent tree and Bob a different one)?</p>
+            <div class="quiz-options">
+              <button type="button" class="quiz-opt" data-correct="false">By hashing leaves with 0x00 and internal nodes with 0x01.</button>
+              <button type="button" class="quiz-opt" data-correct="true">By requiring independent witnesses (or gossip networks) to verify consistency and cosign each Signed Tree Head.</button>
+              <button type="button" class="quiz-opt" data-correct="false">By switching from SHA-256 to a 16-ary Merkle Patricia Trie.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+          </div>
+
+          <div class="quiz-card" data-quiz="q4">
+            <p class="quiz-q">4. In a Sparse Merkle Tree, you insert key <code>"dave"</code> (creating v2) and immediately delete <code>"dave"</code> (creating v3). How does v3’s root hash compare to v1’s root hash?</p>
+            <div class="quiz-options">
+              <button type="button" class="quiz-opt" data-correct="true">They are bit-for-bit identical! Setting the slot back to EMPTY[0] re-collapses the subtree—SMTs are history-independent.</button>
+              <button type="button" class="quiz-opt" data-correct="false">They are completely different, because v3 embeds a tombstone record proving "dave" once existed.</button>
+              <button type="button" class="quiz-opt" data-correct="false">Deletions are impossible in Sparse Merkle Trees.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+          </div>
+
+          <div class="quiz-card" data-quiz="q5">
+            <p class="quiz-q">5. Why do production verifiable databases pack 8 tree levels into 8 KB tiles and pin the top 16 levels in RAM?</p>
+            <div class="quiz-options">
+              <button type="button" class="quiz-opt" data-correct="false">To reduce the mathematical SHA-256 proof size sent to clients.</button>
+              <button type="button" class="quiz-opt" data-correct="true">To turn ~24 random SSD lookups into ~1 contiguous disk read (and allow immutable tiles to be cached on a CDN).</button>
+              <button type="button" class="quiz-opt" data-correct="false">To eliminate the need for domain-separation prefix bytes 0x00 and 0x01.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+          </div>
+
+          <h3>Primary sources &amp; further reading</h3>
+          <ul>
+            <li>Ralph C. Merkle (1987), <a href="https://doi.org/10.1007/3-540-48184-2_32" target="_blank" rel="noopener"><em>A Digital Signature Based on a Conventional Encryption Function</em></a> (CRYPTO ’87) — the foundational paper introducing cryptographic hash trees.</li>
+            <li><a href="https://datatracker.ietf.org/doc/html/rfc6962" target="_blank" rel="noopener"><strong>RFC 6962</strong></a> &amp; <a href="https://datatracker.ietf.org/doc/html/rfc9162" target="_blank" rel="noopener"><strong>RFC 9162</strong></a> — <em>Certificate Transparency</em>: exact algorithms for domain-separated hashing (<code>0x00</code>/<code>0x01</code>), inclusion proofs, and consistency proofs.</li>
+            <li>Adam Eijdenberg, Ben Laurie, Al Cutter (Google), <a href="https://github.com/google/trillian/blob/master/docs/papers/VerifiableDataStructures.pdf" target="_blank" rel="noopener"><em>Verifiable Data Structures</em></a> — architecture behind <strong>Google Trillian</strong> (verifiable logs, verifiable maps, and log-backed maps).</li>
+            <li><a href="https://c2sp.org/tlog-tiles" target="_blank" rel="noopener"><strong>C2SP Tiled Transparency Logs</strong></a> &amp; <a href="https://c2sp.org/tlog-witness" target="_blank" rel="noopener"><strong>C2SP Witness Cosigning</strong></a> — how modern transparency logs use immutable height-8 tiles and independent witnesses.</li>
+            <li><a href="https://github.com/aptos-labs/aptos-core/tree/main/storage/jellyfish-merkle" target="_blank" rel="noopener"><strong>Aptos Jellyfish Merkle Tree</strong></a> — practical compact Sparse Merkle Tree with shortcut leaf nodes, versioned RocksDB storage, and stale-node pruning.</li>
+            <li><a href="https://en.bitcoin.it/wiki/CVE-2012-2459" target="_blank" rel="noopener"><strong>Bitcoin CVE-2012-2459</strong></a> — real-world postmortem of the odd trailing-leaf duplication bug.</li>
+            <li>In this site: <a href="../pay-to-taproot/">Bitcoin Taproot, from first principles</a> (tagged Merkle script trees) and <a href="../ed25519/">EdDSA and Ed25519</a> (how roots and checkpoints are signed).</li>
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Every hash on this page is real RFC 6962 SHA-256 computed locally in your browser.</span>
+      <div class="footer-links">
+        <a href="../">← Interactive Learning directory</a>
+        <a href="../pay-to-taproot/">Bitcoin Taproot</a>
+        <a href="../ed25519/">Ed25519</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+  (() => {
+    "use strict";
+
+    /* =========================================================================
+       1. Synchronous, zero-dependency, NIST-verified pure-JS SHA-256
+       Works offline and on non-HTTPS origins without crypto.subtle restrictions.
+    ========================================================================= */
+    const K = new Uint32Array([
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ]);
+
+    function sha256Bytes(bytes) {
+      const len = bytes.length;
+      const bitLenHi = Math.floor((len * 8) / 0x100000000);
+      const bitLenLo = (len * 8) >>> 0;
+      const paddedLen = ((len + 9 + 63) >> 6) << 6;
+      const buf = new Uint8Array(paddedLen);
+      buf.set(bytes);
+      buf[len] = 0x80;
+      const dv = new DataView(buf.buffer);
+      dv.setUint32(paddedLen - 8, bitLenHi, false);
+      dv.setUint32(paddedLen - 4, bitLenLo, false);
+
+      let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+      let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+      const w = new Uint32Array(64);
+
+      for (let off = 0; off < paddedLen; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+          const s0 = ((w[i-15] >>> 7) | (w[i-15] << 25)) ^ ((w[i-15] >>> 18) | (w[i-15] << 14)) ^ (w[i-15] >>> 3);
+          const s1 = ((w[i-2] >>> 17) | (w[i-2] << 15)) ^ ((w[i-2] >>> 19) | (w[i-2] << 13)) ^ (w[i-2] >>> 10);
+          w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+        }
+        let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+        for (let i = 0; i < 64; i++) {
+          const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+          const ch = (e & f) ^ (~e & g);
+          const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+          const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + temp1) >>> 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+        h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+      }
+
+      const out = new Uint8Array(32);
+      const odv = new DataView(out.buffer);
+      [h0, h1, h2, h3, h4, h5, h6, h7].forEach((v, idx) => odv.setUint32(idx * 4, v, false));
+      return out;
+    }
+
+    const utf8 = new TextEncoder();
+
+    function toHex(bytes) {
+      let s = "";
+      for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, "0");
+      return s;
+    }
+
+    function shortHex(bytes, n = 8) {
+      return toHex(bytes).slice(0, n);
+    }
+
+    function bytesEq(a, b) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }
+
+    function escHtml(str) {
+      return String(str).replace(/[&<>"']/g, ch => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+      ));
+    }
+
+    function hashLeaf(str) {
+      const payload = utf8.encode(str);
+      const buf = new Uint8Array(1 + payload.length);
+      buf[0] = 0x00;
+      buf.set(payload, 1);
+      return sha256Bytes(buf);
+    }
+
+    function hashNode(left, right) {
+      const buf = new Uint8Array(65);
+      buf[0] = 0x01;
+      buf.set(left, 1);
+      buf.set(right, 33);
+      return sha256Bytes(buf);
+    }
+
+    function svgEl(tag, attrs = {}, text = null) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      if (text !== null) el.textContent = text;
+      return el;
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b.toFixed(0) + " B";
+      if (b < 1024 ** 2) return (b / 1024).toFixed(1) + " KB";
+      if (b < 1024 ** 3) return (b / 1024 ** 2).toFixed(1) + " MB";
+      if (b < 1024 ** 4) return (b / 1024 ** 3).toFixed(2) + " GB";
+      return (b / 1024 ** 4).toFixed(2) + " TB";
+    }
+
+    /* =========================================================================
+       2. Hero 4-Leaf Live Tamper Mini-Diagram
+    ========================================================================= */
+    const heroState = { tampered: false };
+    const heroBase = ["alice:+100", "bob:+50", "carol:+75", "dave:+20"];
+
+    function renderHero() {
+      const svg = document.getElementById("hero-svg");
+      const status = document.getElementById("hero-status");
+      const caption = document.getElementById("hero-caption");
+      const btn = document.getElementById("hero-tamper-btn");
+      const leaves = heroBase.slice();
+      if (heroState.tampered) leaves[2] = "carol:+750";
+
+      const lH = leaves.map(hashLeaf);
+      const n0 = hashNode(lH[0], lH[1]);
+      const n1 = hashNode(lH[2], lH[3]);
+      const root = hashNode(n0, n1);
+
+      const t = heroState.tampered;
+      svg.innerHTML = "";
+
+      const edges = [
+        [210, 44, 106, 94, false],
+        [210, 44, 314, 94, t],
+        [106, 128, 54, 168, false],
+        [106, 128, 158, 168, false],
+        [314, 128, 262, 168, t],
+        [314, 128, 366, 168, false]
+      ];
+      for (const [x1, y1, x2, y2, hot] of edges) {
+        svg.appendChild(svgEl("line", {
+          x1, y1, x2, y2,
+          stroke: hot ? "#fb7185" : "#3e4866",
+          "stroke-width": hot ? 2.6 : 1.7
+        }));
+      }
+
+      const drawBox = (x, y, w, h, label, val, style) => {
+        const g = svgEl("g");
+        g.appendChild(svgEl("rect", {
+          x, y, width: w, height: h, rx: 7,
+          fill: style.fill, stroke: style.stroke, "stroke-width": style.sw || 1.5
+        }));
+        g.appendChild(svgEl("text", {
+          x: x + w / 2, y: y + 14, "text-anchor": "middle",
+          fill: style.labelColor, "font-size": 9, "font-family": "monospace", "font-weight": 700
+        }, label));
+        g.appendChild(svgEl("text", {
+          x: x + w / 2, y: y + 28, "text-anchor": "middle",
+          fill: "#f4f7ff", "font-size": 10.5, "font-family": "monospace"
+        }, val));
+        svg.appendChild(g);
+      };
+
+      const sNorm = { fill: "#181d2c", stroke: "#3e4866", labelColor: "#98a4be" };
+      const sRoot = t
+        ? { fill: "#3d1621", stroke: "#fb7185", sw: 2, labelColor: "#fb7185" }
+        : { fill: "#282046", stroke: "#c4b5fd", sw: 1.8, labelColor: "#c4b5fd" };
+      const sHot = { fill: "#3d1621", stroke: "#fb7185", sw: 2, labelColor: "#fb7185" };
+      const sLeaf = { fill: "#141926", stroke: "#3e4866", labelColor: "#5eead4" };
+
+      drawBox(148, 10, 124, 35, t ? "ROOT CHANGED!" : "TRUSTED ROOT", shortHex(root), sRoot);
+      drawBox(52, 94, 108, 35, "H(L0, L1)", shortHex(n0), sNorm);
+      drawBox(260, 94, 108, 35, t ? "CHANGED" : "H(L2, L3)", shortHex(n1), t ? sHot : sNorm);
+
+      const lx = [10, 114, 218, 322];
+      leaves.forEach((txt, i) => {
+        drawBox(lx[i], 168, 88, 37, txt, shortHex(lH[i]), (t && i === 2) ? sHot : sLeaf);
+      });
+
+      if (t) {
+        status.textContent = "Status: ROOT MISMATCH!";
+        status.style.color = "#fb7185";
+        caption.innerHTML = "Root jumped from <code>b3918dd0</code> to <code>" + shortHex(root) + "</code>—only the 2 ancestors above L2 changed!";
+        btn.textContent = "Restore carol:+75";
+      } else {
+        status.textContent = "Status: INTACT";
+        status.style.color = "#5eead4";
+        caption.innerHTML = "Change one digit in <code>carol:+75</code> to see the avalanche ripple to the root.";
+        btn.textContent = "Tamper carol:+75 → +750";
+      }
+    }
+
+    document.getElementById("hero-tamper-btn").addEventListener("click", () => {
+      heroState.tampered = !heroState.tampered;
+      renderHero();
+    });
+    renderHero();
+
+    /* =========================================================================
+       3. Section 1: Logarithmic Scaling Slider
+    ========================================================================= */
+    const scaleSlider = document.getElementById("scale-slider");
+
+    function updateScale() {
+      const exp = Number(scaleSlider.value);
+      const n = 2 ** exp;
+      const flatBytes = n * 128;
+      const merkleBytes = exp * 32 + 128;
+      const ratio = Math.round(flatBytes / merkleBytes);
+
+      document.getElementById("scale-exp").textContent = exp;
+      document.getElementById("scale-count").textContent = n.toLocaleString();
+      document.getElementById("scale-label").textContent = "N = " + n.toLocaleString() + " records";
+      document.getElementById("scale-flat").textContent = formatBytes(flatBytes);
+      document.getElementById("scale-hashes").textContent = exp;
+      document.getElementById("scale-merkle").textContent = formatBytes(merkleBytes);
+
+      const pct = Math.max(1.8, Math.min(100, (merkleBytes / flatBytes) * 100));
+      document.getElementById("scale-merkle-bar").style.width = pct.toFixed(2) + "%";
+      document.getElementById("scale-ratio").innerHTML =
+        `At <strong>${n.toLocaleString()}</strong> records, the Merkle proof is <strong>${ratio.toLocaleString()}× smaller</strong> than downloading the database—and doubling the database adds only <strong>one 32-byte hash</strong>.`;
+    }
+    scaleSlider.addEventListener("input", updateScale);
+    updateScale();
+
+    /* =========================================================================
+       4. Section 2: Interactive 8-Leaf Merkle Tree & Step-by-Step Proof Lab
+    ========================================================================= */
+    const DEFAULT_LEAVES = [
+      "alice:+100", "bob:+50", "carol:+75", "dave:+20",
+      "erin:+90", "frank:+15", "grace:+60", "heidi:+40"
+    ];
+
+    function buildTree8(leafTexts) {
+      const lvl0 = leafTexts.map((txt, i) => ({
+        id: `0-${i}`, level: 0, idx: i, label: `L${i}`, text: txt,
+        hash: hashLeaf(txt),
+        preimageDesc: `SHA256(0x00 || "${txt}")`
+      }));
+      const lvl1 = [];
+      for (let i = 0; i < 4; i++) {
+        const l = lvl0[i * 2], r = lvl0[i * 2 + 1];
+        lvl1.push({
+          id: `1-${i}`, level: 1, idx: i, label: `N1_${i}`,
+          hash: hashNode(l.hash, r.hash),
+          preimageDesc: `SHA256(0x01 || ${shortHex(l.hash)}… || ${shortHex(r.hash)}…)`
+        });
+      }
+      const lvl2 = [];
+      for (let i = 0; i < 2; i++) {
+        const l = lvl1[i * 2], r = lvl1[i * 2 + 1];
+        lvl2.push({
+          id: `2-${i}`, level: 2, idx: i, label: `N2_${i}`,
+          hash: hashNode(l.hash, r.hash),
+          preimageDesc: `SHA256(0x01 || ${shortHex(l.hash)}… || ${shortHex(r.hash)}…)`
+        });
+      }
+      const root = {
+        id: "3-0", level: 3, idx: 0, label: "ROOT",
+        hash: hashNode(lvl2[0].hash, lvl2[1].hash),
+        preimageDesc: `SHA256(0x01 || ${shortHex(lvl2[0].hash)}… || ${shortHex(lvl2[1].hash)}…)`
+      };
+      return [lvl0, lvl1, lvl2, [root]];
+    }
+
+    const baseTree8 = buildTree8(DEFAULT_LEAVES);
+    const lab2 = {
+      leaves: DEFAULT_LEAVES.slice(),
+      committedLeaves: DEFAULT_LEAVES.slice(),
+      committedTree: baseTree8,
+      trustedRoot: baseTree8[3][0].hash,
+      targetIdx: 2,
+      step: 0,
+      lyingServer: false,
+      selectedNodeId: "3-0",
+      playTimer: null
+    };
+
+    function getProofPath(levels, leafIdx, lying) {
+      const siblings = [];
+      let idx = leafIdx;
+      for (let lv = 0; lv < 3; lv++) {
+        const sibIdx = idx ^ 1;
+        const side = (idx % 2 === 0) ? "right" : "left";
+        siblings.push({ level: lv, idx: sibIdx, side, node: levels[lv][sibIdx] });
+        idx = idx >> 1;
+      }
+
+      const claimedText = lying ? (lab2.leaves[leafIdx] + " [FORGED]") : lab2.leaves[leafIdx];
+      const steps = [];
+      let cur = hashLeaf(claimedText);
+      steps.push({
+        level: 0, idx: leafIdx, hash: cur,
+        desc: `Hash claimed record: H_leaf("${claimedText}") = ${shortHex(cur)}`
+      });
+      let curIdx = leafIdx;
+      for (let lv = 0; lv < 3; lv++) {
+        const sib = siblings[lv];
+        const nextHash = sib.side === "right"
+          ? hashNode(cur, sib.node.hash)
+          : hashNode(sib.node.hash, cur);
+        const orderStr = sib.side === "right"
+          ? `${shortHex(cur)} || ${shortHex(sib.node.hash)} (${sib.node.label})`
+          : `${shortHex(sib.node.hash)} (${sib.node.label}) || ${shortHex(cur)}`;
+        cur = nextHash;
+        curIdx = curIdx >> 1;
+        steps.push({
+          level: lv + 1, idx: curIdx, hash: cur, sib,
+          desc: `Level ${lv + 1}: H_node(${orderStr}) = ${shortHex(cur)}`
+        });
+      }
+      return { siblings, steps, claimedText };
+    }
+
+    function renderLeafEditors() {
+      const grid = document.getElementById("leaf-editor-grid");
+      grid.innerHTML = "";
+      lab2.leaves.forEach((val, i) => {
+        const changed = val !== lab2.committedLeaves[i];
+        const card = document.createElement("div");
+        card.className = "leaf-input-card" +
+          (i === lab2.targetIdx ? " is-target" : "") +
+          (changed ? " is-changed" : "");
+        const lbl = document.createElement("label");
+        lbl.setAttribute("for", `leaf-edit-${i}`);
+        lbl.innerHTML = `<span>L${i}</span><span>${changed ? "EDITED" : ""}</span>`;
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.id = `leaf-edit-${i}`;
+        inp.value = val;
+        inp.addEventListener("input", () => {
+          lab2.leaves[i] = inp.value;
+          updateTargetSelectLabels();
+          const nowChanged = inp.value !== lab2.committedLeaves[i];
+          card.classList.toggle("is-changed", nowChanged);
+          lbl.lastElementChild.textContent = nowChanged ? "EDITED" : "";
+          renderMerkleLab();
+        });
+        card.append(lbl, inp);
+        grid.appendChild(card);
+      });
+    }
+
+    function updateTargetSelectLabels() {
+      const sel = document.getElementById("target-leaf-select");
+      Array.from(sel.options).forEach((opt, i) => {
+        opt.textContent = `L${i} (${lab2.leaves[i]})`;
+      });
+    }
+
+    function renderMerkleLab() {
+      const levels = buildTree8(lab2.leaves);
+      const proof = getProofPath(levels, lab2.targetIdx, lab2.lyingServer);
+      const rootMatches = bytesEq(proof.steps[3].hash, lab2.trustedRoot);
+      const treeChangedFromCommitted = !bytesEq(levels[3][0].hash, lab2.trustedRoot);
+
+      document.getElementById("merkle-root-badge").textContent =
+        "Trusted Root: " + shortHex(lab2.trustedRoot);
+
+      const coords = {};
+      const yByLevel = [265, 185, 105, 25];
+      const wByLevel = [92, 114, 126, 146];
+      const hNode = 44;
+
+      for (let i = 0; i < 8; i++) coords[`0-${i}`] = { x: 12 + i * 100, y: yByLevel[0], w: wByLevel[0] };
+      for (let i = 0; i < 4; i++) {
+        const c1 = coords[`0-${i*2}`], c2 = coords[`0-${i*2+1}`];
+        const cx = (c1.x + c1.w/2 + c2.x + c2.w/2) / 2;
+        coords[`1-${i}`] = { x: cx - wByLevel[1]/2, y: yByLevel[1], w: wByLevel[1] };
+      }
+      for (let i = 0; i < 2; i++) {
+        const c1 = coords[`1-${i*2}`], c2 = coords[`1-${i*2+1}`];
+        const cx = (c1.x + c1.w/2 + c2.x + c2.w/2) / 2;
+        coords[`2-${i}`] = { x: cx - wByLevel[2]/2, y: yByLevel[2], w: wByLevel[2] };
+      }
+      coords["3-0"] = { x: 410 - wByLevel[3]/2, y: yByLevel[3], w: wByLevel[3] };
+
+      const sibIds = new Set(proof.siblings.map(s => s.node.id));
+      const pathIds = new Map();
+      proof.steps.forEach((st, idx) => pathIds.set(`${st.level}-${st.idx}`, idx));
+
+      const svg = document.getElementById("merkle-svg");
+      svg.innerHTML = "";
+
+      for (let lv = 1; lv <= 3; lv++) {
+        for (let i = 0; i < levels[lv].length; i++) {
+          const pId = `${lv}-${i}`;
+          const p = coords[pId];
+          const px = p.x + p.w / 2, py = p.y + hNode;
+          for (const ci of [i * 2, i * 2 + 1]) {
+            const cId = `${lv - 1}-${ci}`;
+            const c = coords[cId];
+            const cx = c.x + c.w / 2, cy = c.y;
+
+            const isPathEdge = pathIds.has(pId) && (pathIds.has(cId) || sibIds.has(cId)) && lab2.step >= lv + 1;
+            const isChangedEdge = !bytesEq(levels[lv][i].hash, lab2.committedTree[lv][i].hash) &&
+                                  !bytesEq(levels[lv-1][ci].hash, lab2.committedTree[lv-1][ci].hash);
+            let stroke = "#323c57";
+            let sw = 1.6;
+            if (isPathEdge) {
+              stroke = (!rootMatches && lv === 3) ? "#fb7185" : (sibIds.has(cId) ? "#fbbf24" : "#5eead4");
+              sw = 2.5;
+            } else if (isChangedEdge && treeChangedFromCommitted) {
+              stroke = "#fb7185";
+              sw = 2.2;
+            }
+            svg.appendChild(svgEl("line", { x1: px, y1: py, x2: cx, y2: cy, stroke, "stroke-width": sw }));
+          }
+        }
+      }
+
+      const allNodes = levels.flat();
+      let selectedNodeObj = levels[3][0];
+
+      for (const node of allNodes) {
+        if (node.id === lab2.selectedNodeId) selectedNodeObj = node;
+        const pos = coords[node.id];
+        const isRoot = node.level === 3;
+        const isTarget = node.level === 0 && node.idx === lab2.targetIdx;
+        const isSib = sibIds.has(node.id);
+        const stepIdx = pathIds.has(node.id) ? pathIds.get(node.id) : -1;
+        const isComputedNow = stepIdx >= 0 && lab2.step >= stepIdx + 1;
+        const isChanged = !bytesEq(node.hash, lab2.committedTree[node.level][node.idx].hash) && treeChangedFromCommitted;
+
+        let fill = "#161b2a", stroke = "#38425e", topColor = "#98a4be", badgeTxt = node.label;
+        let displayHash = shortHex(node.hash);
+
+        if (isRoot) {
+          fill = "#282046"; stroke = "#c4b5fd"; topColor = "#c4b5fd"; badgeTxt = "ROOT";
+        }
+        if (isChanged) {
+          fill = "#3a1622"; stroke = "#fb7185"; topColor = "#fb7185"; badgeTxt = node.label + " • DIFF";
+        }
+        if (isSib && (lab2.step === 0 || lab2.step >= node.level + 2)) {
+          fill = "#362912"; stroke = "#fbbf24"; topColor = "#fbbf24"; badgeTxt = node.label + " • PROOF";
+        }
+        if (isTarget) {
+          fill = "#113330"; stroke = "#5eead4"; topColor = "#5eead4"; badgeTxt = node.label + " • TARGET";
+        }
+        if (isComputedNow) {
+          displayHash = shortHex(proof.steps[stepIdx].hash);
+          if (isRoot) {
+            if (rootMatches) {
+              fill = "#113832"; stroke = "#5eead4"; topColor = "#5eead4"; badgeTxt = "ROOT • MATCH ✓";
+            } else {
+              fill = "#421623"; stroke = "#fb7185"; topColor = "#fb7185"; badgeTxt = "ROOT • FAIL ✗";
+            }
+          } else {
+            fill = "#123432"; stroke = "#5eead4"; topColor = "#5eead4";
+            badgeTxt = isTarget ? `${node.label} • HASHED` : `${node.label} • CALC`;
+          }
+        }
+        if (lab2.lyingServer && isTarget && lab2.step >= 1) {
+          fill = "#421623"; stroke = "#fb7185"; topColor = "#fb7185"; badgeTxt = `${node.label} • FORGED`;
+        }
+
+        const g = svgEl("g", {
+          class: "tree-node",
+          tabindex: "0",
+          role: "button",
+          "aria-label": `${node.label}, SHA-256 ${shortHex(node.hash)}`
+        });
+        g.appendChild(svgEl("rect", {
+          x: pos.x, y: pos.y, width: pos.w, height: hNode, rx: 7,
+          fill, stroke, "stroke-width": node.id === lab2.selectedNodeId ? 2.6 : 1.5
+        }));
+        g.appendChild(svgEl("text", {
+          x: pos.x + pos.w / 2, y: pos.y + 15, "text-anchor": "middle",
+          fill: topColor, "font-size": 9, "font-family": "monospace", "font-weight": 700
+        }, badgeTxt));
+        g.appendChild(svgEl("text", {
+          x: pos.x + pos.w / 2, y: pos.y + 31, "text-anchor": "middle",
+          fill: "#f4f7ff", "font-size": 10.8, "font-family": "monospace"
+        }, displayHash));
+
+        if (node.level === 0) {
+          const shortPayload = node.text.length > 11 ? node.text.slice(0, 10) + "…" : node.text;
+          g.appendChild(svgEl("text", {
+            x: pos.x + pos.w / 2, y: pos.y + hNode + 14, "text-anchor": "middle",
+            fill: isTarget ? "#5eead4" : "#98a4be", "font-size": 9.5, "font-family": "monospace"
+          }, shortPayload));
+        }
+
+        const selectMe = () => { lab2.selectedNodeId = node.id; renderMerkleLab(); };
+        g.addEventListener("click", selectMe);
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectMe(); }
+        });
+        svg.appendChild(g);
+      }
+
+      document.getElementById("proof-step-btn").textContent =
+        lab2.step < 4 ? `Step proof (${lab2.step} / 4)` : "Step proof (Done — restart)";
+
+      const list = document.getElementById("proof-steps-list");
+      list.innerHTML = "";
+      proof.steps.forEach((st, i) => {
+        const li = document.createElement("li");
+        const active = lab2.step === i + 1;
+        const done = lab2.step > i + 1;
+        if (active) li.className = (i === 3 && !rootMatches) ? "fail" : "active";
+        else if (done) li.className = "done";
+        const stateTag = i < lab2.step ? (i === 3 ? (rootMatches ? " ✓ MATCH" : " ✗ MISMATCH") : " ✓") : "";
+        li.innerHTML = `<strong>Step ${i + 1}${stateTag}:</strong> <code>${escHtml(st.desc)}</code>`;
+        list.appendChild(li);
+      });
+
+      // Enhanced Node Inspector with binary path decoding & quick-prove button
+      document.getElementById("inspector-kind").textContent = selectedNodeObj.label;
+      let extraHtml = "";
+      if (selectedNodeObj.level === 0) {
+        const bits = selectedNodeObj.idx.toString(2).padStart(3, "0");
+        const dirs = bits.split("").map(b => b === "0" ? "L" : "R").join(" → ");
+        extraHtml = `<div style="margin-top:.4rem;"><strong style="color:var(--muted);">Binary path:</strong> <code>${bits}₂</code> (${dirs} from root; verifier reads bits right-to-left)</div>`;
+      }
+      const selStepIdx = pathIds.has(selectedNodeObj.id) ? pathIds.get(selectedNodeObj.id) : -1;
+      if (lab2.lyingServer && selStepIdx >= 0 && lab2.step >= selStepIdx + 1) {
+        extraHtml += `<div style="margin-top:.4rem;color:var(--rose);"><strong>Client recomputed (forged):</strong> ${shortHex(proof.steps[selStepIdx].hash)} ≠ server ${shortHex(selectedNodeObj.hash)}</div>`;
+      }
+      document.getElementById("inspector-box").innerHTML =
+        `<div><strong style="color:var(--muted);">Preimage:</strong> ${escHtml(selectedNodeObj.preimageDesc)}</div>` +
+        `<div style="margin-top:.4rem;"><strong style="color:var(--muted);">Full SHA-256 (64 hex):</strong><br><span class="hash-full" style="color:var(--mint);">${toHex(selectedNodeObj.hash)}</span></div>` +
+        extraHtml;
+
+      const actionsEl = document.getElementById("inspector-actions");
+      actionsEl.innerHTML = "";
+      if (selectedNodeObj.level === 0 && selectedNodeObj.idx !== lab2.targetIdx) {
+        const proveBtn = document.createElement("button");
+        proveBtn.type = "button";
+        proveBtn.className = "btn-sm";
+        proveBtn.textContent = `Prove ${selectedNodeObj.label} (${selectedNodeObj.text})`;
+        proveBtn.addEventListener("click", () => {
+          stopPlay();
+          lab2.targetIdx = selectedNodeObj.idx;
+          document.getElementById("target-leaf-select").value = String(selectedNodeObj.idx);
+          lab2.step = 1;
+          renderLeafEditors();
+          renderMerkleLab();
+        });
+        actionsEl.appendChild(proveBtn);
+      }
+
+      const banner = document.getElementById("proof-banner");
+      if (lab2.step === 0) {
+        if (treeChangedFromCommitted) {
+          banner.className = "status-banner err";
+          banner.innerHTML = `<strong>Tampering detected!</strong> The tree’s root is now <code>${shortHex(levels[3][0].hash)}</code>, which differs from the client’s trusted root <code>${shortHex(lab2.trustedRoot)}</code>. Click <strong>Step proof</strong> to watch verification fail.`;
+        } else {
+          banner.className = "status-banner info";
+          banner.innerHTML = `Ready to verify <code>L${lab2.targetIdx} (${escHtml(lab2.leaves[lab2.targetIdx])})</code> against trusted root <code>${shortHex(lab2.trustedRoot)}</code>. Server sends only 3 gold sibling hashes (96 bytes).`;
+        }
+      } else if (lab2.step < 4) {
+        banner.className = "status-banner info";
+        banner.innerHTML = `<strong>Verifying step ${lab2.step} of 4:</strong> ${escHtml(proof.steps[lab2.step - 1].desc)}`;
+      } else {
+        if (rootMatches) {
+          banner.className = "status-banner ok";
+          banner.innerHTML = `<strong>VERIFIED ✓</strong> Reconstructed root <code>${shortHex(proof.steps[3].hash)}</code> matches trusted root <code>${shortHex(lab2.trustedRoot)}</code>! Only 3 sibling hashes were needed—the other 4 leaves were never downloaded.`;
+        } else {
+          banner.className = "status-banner err";
+          banner.innerHTML = `<strong>VERIFICATION FAILED ✗</strong> Reconstructed root <code>${shortHex(proof.steps[3].hash)}</code> ≠ trusted root <code>${shortHex(lab2.trustedRoot)}</code>. ${lab2.lyingServer ? "The lying server’s forged record was caught immediately!" : "The modified record breaks the cryptographic chain to the trusted root."}`;
+        }
+      }
+    }
+
+    function stopPlay() {
+      if (lab2.playTimer) {
+        clearInterval(lab2.playTimer);
+        lab2.playTimer = null;
+        document.getElementById("proof-play-btn").textContent = "Play";
+      }
+    }
+
+    document.getElementById("target-leaf-select").addEventListener("change", (e) => {
+      stopPlay();
+      lab2.targetIdx = Number(e.target.value);
+      lab2.step = 0;
+      renderLeafEditors();
+      renderMerkleLab();
+    });
+
+    document.getElementById("proof-step-btn").addEventListener("click", () => {
+      stopPlay();
+      lab2.step = lab2.step >= 4 ? 1 : lab2.step + 1;
+      renderMerkleLab();
+    });
+
+    document.getElementById("proof-play-btn").addEventListener("click", () => {
+      if (lab2.playTimer) { stopPlay(); return; }
+      if (lab2.step >= 4) lab2.step = 0;
+      document.getElementById("proof-play-btn").textContent = "Pause";
+      const advance = () => {
+        lab2.step++;
+        renderMerkleLab();
+        if (lab2.step >= 4) stopPlay();
+      };
+      advance();
+      lab2.playTimer = setInterval(advance, 900);
+    });
+
+    document.getElementById("proof-reset-btn").addEventListener("click", () => {
+      stopPlay();
+      lab2.leaves = DEFAULT_LEAVES.slice();
+      lab2.committedLeaves = DEFAULT_LEAVES.slice();
+      lab2.committedTree = baseTree8;
+      lab2.trustedRoot = baseTree8[3][0].hash;
+      lab2.lyingServer = false;
+      lab2.step = 0;
+      const lb = document.getElementById("lying-server-btn");
+      lb.setAttribute("aria-pressed", "false");
+      lb.textContent = "Simulate Lying Server: OFF";
+      updateTargetSelectLabels();
+      renderLeafEditors();
+      renderMerkleLab();
+    });
+
+    document.getElementById("tamper-preset-btn").addEventListener("click", () => {
+      stopPlay();
+      lab2.leaves = lab2.committedLeaves.slice();
+      lab2.leaves[2] = lab2.leaves[2] === "carol:+750" ? "carol:+7500" : "carol:+750";
+      lab2.targetIdx = 2;
+      document.getElementById("target-leaf-select").value = "2";
+      lab2.step = 4;
+      updateTargetSelectLabels();
+      renderLeafEditors();
+      renderMerkleLab();
+    });
+
+    document.getElementById("lying-server-btn").addEventListener("click", (e) => {
+      stopPlay();
+      lab2.lyingServer = !lab2.lyingServer;
+      e.target.setAttribute("aria-pressed", String(lab2.lyingServer));
+      e.target.textContent = "Simulate Lying Server: " + (lab2.lyingServer ? "ON" : "OFF");
+      lab2.step = 4;
+      renderMerkleLab();
+    });
+
+    document.getElementById("commit-root-btn").addEventListener("click", () => {
+      const levels = buildTree8(lab2.leaves);
+      lab2.committedLeaves = lab2.leaves.slice();
+      lab2.committedTree = levels;
+      lab2.trustedRoot = levels[3][0].hash;
+      lab2.step = 0;
+      renderLeafEditors();
+      renderMerkleLab();
+    });
+
+    document.getElementById("restore-defaults-btn").addEventListener("click", () => {
+      document.getElementById("proof-reset-btn").click();
+    });
+
+    renderLeafEditors();
+    renderMerkleLab();
+
+    /* =========================================================================
+       5. Section 4: Verifiable Append-Only Log (RFC 6962 / MMR Frontier & Consistency)
+    ========================================================================= */
+    const LOG_POOL = [
+      "alice:+100", "bob:+50", "carol:+75", "dave:+20",
+      "erin:+90", "frank:+15", "grace:+60", "heidi:+40",
+      "ivan:+30", "judy:+85", "karl:+12", "liam:+55"
+    ];
+
+    function mth(leafHashes, start, end) {
+      const n = end - start;
+      if (n === 1) return leafHashes[start];
+      let k = 1;
+      while ((k << 1) < n) k <<= 1;
+      return hashNode(mth(leafHashes, start, start + k), mth(leafHashes, start + k, end));
+    }
+
+    function decomposePeaks(leafHashes) {
+      const peaks = [];
+      let start = 0;
+      const n = leafHashes.length;
+      while (start < n) {
+        let size = 1;
+        while (start + (size << 1) <= n) size <<= 1;
+        const height = Math.log2(size);
+        peaks.push({
+          start, end: start + size, size, height,
+          hash: mth(leafHashes, start, start + size)
+        });
+        start += size;
+      }
+      return peaks;
+    }
+
+    function rfcConsistencyProof(leafHashes, m, n) {
+      function subproof(m, start, end, b) {
+        const size = end - start;
+        if (m === size) {
+          return b ? [] : [{ start, end, hash: mth(leafHashes, start, end) }];
+        }
+        let k = 1;
+        while ((k << 1) < size) k <<= 1;
+        if (m <= k) {
+          return [
+            ...subproof(m, start, start + k, b),
+            { start: start + k, end, hash: mth(leafHashes, start + k, end) }
+          ];
+        } else {
+          return [
+            ...subproof(m - k, start + k, end, false),
+            { start, end: start + k, hash: mth(leafHashes, start, start + k) }
+          ];
+        }
+      }
+      if (m === n) return [];
+      return subproof(m, 0, n, true);
+    }
+
+    // Returns { ok, fr, sr, trace } so learners see exact dual-root reconstruction!
+    function verifyConsistencyDetailed(first, second, oldRoot, newRoot, proofNodes) {
+      const trace = [];
+      if (first === second) {
+        const eq = bytesEq(oldRoot, newRoot) && proofNodes.length === 0;
+        trace.push(`Same size (N = ${first}): compare STH_${first} directly (${shortHex(oldRoot)} ${eq ? "==" : "≠"} ${shortHex(newRoot)})`);
+        return { ok: eq, fr: newRoot, sr: newRoot, trace };
+      }
+
+      let fn = first - 1;
+      let sn = second - 1;
+      let idx = 0;
+      let fr, sr;
+
+      if ((first & (first - 1)) === 0) {
+        fr = oldRoot;
+        sr = oldRoot;
+        trace.push(`Init (m=${first} is 2^k): fr = sr = STH_${first} (${shortHex(oldRoot)})`);
+      } else {
+        if (proofNodes.length === 0) return { ok: false, fr: null, sr: null, trace: ["Missing initial proof node"] };
+        const p0 = proofNodes[0];
+        fr = p0.hash;
+        sr = p0.hash;
+        idx = 1;
+        trace.push(`Init from H[${p0.start}..${p0.end - 1}]: fr = sr = ${shortHex(p0.hash)}`);
+      }
+
+      while (fn & 1) { fn >>= 1; sn >>= 1; }
+      for (; idx < proofNodes.length; idx++) {
+        const pn = proofNodes[idx];
+        const c = pn.hash;
+        const lbl = `H[${pn.start}..${pn.end - 1}]`;
+        if ((fn & 1) || fn === sn) {
+          fr = hashNode(c, fr);
+          sr = hashNode(c, sr);
+          trace.push(`Left shared ${lbl}: fr → ${shortHex(fr)}, sr → ${shortHex(sr)}`);
+          while (fn !== 0 && !(fn & 1)) { fn >>= 1; sn >>= 1; }
+        } else {
+          sr = hashNode(sr, c);
+          trace.push(`Right appended ${lbl}: sr = H(sr, ${shortHex(c)}) → ${shortHex(sr)}`);
+        }
+        fn >>= 1;
+        sn >>= 1;
+      }
+      const ok = sn === 0 && bytesEq(fr, oldRoot) && bytesEq(sr, newRoot);
+      trace.push(`Check: fr=${shortHex(fr)} ${bytesEq(fr, oldRoot) ? "==" : "≠"} STH_${first} AND sr=${shortHex(sr)} ${bytesEq(sr, newRoot) ? "==" : "≠"} STH_${second}`);
+      return { ok, fr, sr, trace };
+    }
+
+    const logState = {
+      entries: LOG_POOL.slice(0, 4),
+      tampered: false,
+      tamperCount: 0,
+      checkpointSize: 4,
+      checkpointRoot: null,
+      checkpointEntry1: LOG_POOL[1],
+      highlightProof: false,
+      lastVerifyMsg: null
+    };
+    logState.checkpointRoot = mth(logState.entries.map(hashLeaf), 0, 4);
+
+    function formatBagFormula(peaks) {
+      if (peaks.length === 1) return `P[${peaks[0].start}..${peaks[0].end - 1}]`;
+      let expr = `P[${peaks[peaks.length - 1].start}..${peaks[peaks.length - 1].end - 1}]`;
+      for (let i = peaks.length - 2; i >= 0; i--) {
+        expr = `H_node(P[${peaks[i].start}..${peaks[i].end - 1}], ${expr})`;
+      }
+      return expr;
+    }
+
+    function renderAppendLog() {
+      const n = logState.entries.length;
+      const leafHashes = logState.entries.map(hashLeaf);
+      const peaks = decomposePeaks(leafHashes);
+      const root = mth(leafHashes, 0, n);
+      const proof = rfcConsistencyProof(leafHashes, logState.checkpointSize, n);
+      const ver = verifyConsistencyDetailed(logState.checkpointSize, n, logState.checkpointRoot, root, proof);
+
+      document.getElementById("log-size-badge").textContent =
+        `Size N = ${n} (${n.toString(2)}₂)`;
+      document.getElementById("log-append-btn").disabled = n >= LOG_POOL.length;
+
+      // Map proof spans for SVG highlighting
+      const proofSpanSet = new Set(proof.map(p => `${p.start}-${p.end}`));
+
+      const svg = document.getElementById("log-svg");
+      svg.innerHTML = "";
+
+      const padX = 18;
+      const slotW = Math.min(64, (820 - padX * 2) / Math.max(n, 4));
+      const totalW = slotW * n;
+      const startX = (820 - totalW) / 2;
+
+      // Compute peak box coordinates
+      const peakGeom = peaks.map(pk => {
+        const x1 = startX + pk.start * slotW + 3;
+        const x2 = startX + pk.end * slotW - 3;
+        const w = x2 - x1;
+        const cx = (x1 + x2) / 2;
+        const peakY = 108 + (3 - pk.height) * 15;
+        const containsTampered = logState.tampered && pk.start <= 1 && pk.end > 1;
+        return { ...pk, x1, x2, w, cx, peakY, containsTampered };
+      });
+
+      // Draw right-to-left binary bagging nodes if > 1 peak (so readers see real binary H_node bagging!)
+      const rootX = 410 - 78, rootY = 12, rootW = 156, rootH = 38;
+      if (peakGeom.length === 1) {
+        svg.appendChild(svgEl("line", {
+          x1: 410, y1: rootY + rootH, x2: peakGeom[0].cx, y2: peakGeom[0].peakY,
+          stroke: peakGeom[0].containsTampered ? "#fb7185" : "#fbbf24", "stroke-width": 2
+        }));
+      } else if (peakGeom.length === 2) {
+        peakGeom.forEach(pg => {
+          svg.appendChild(svgEl("line", {
+            x1: 410, y1: rootY + rootH, x2: pg.cx, y2: pg.peakY,
+            stroke: pg.containsTampered ? "#fb7185" : (logState.highlightProof && proofSpanSet.has(`${pg.start}-${pg.end}`) ? "#5eead4" : "#fbbf24"),
+            "stroke-width": 1.9
+          }));
+        });
+      } else {
+        // Bag right-to-left: combine rightmost 2 peaks into an intermediate bag node, then bag leftwards
+        const rightTwo = peakGeom.slice(-2);
+        const bagCx = (rightTwo[0].cx + rightTwo[1].cx) / 2;
+        const bagY = 66;
+        const bagSpan = `${rightTwo[0].start}-${rightTwo[1].end}`;
+        const bagHash = mth(leafHashes, rightTwo[0].start, rightTwo[1].end);
+        const bagInProof = logState.highlightProof && proofSpanSet.has(bagSpan);
+
+        svg.appendChild(svgEl("line", {
+          x1: bagCx, y1: bagY + 26, x2: rightTwo[0].cx, y2: rightTwo[0].peakY,
+          stroke: bagInProof ? "#5eead4" : "#fbbf24", "stroke-width": 1.7
+        }));
+        svg.appendChild(svgEl("line", {
+          x1: bagCx, y1: bagY + 26, x2: rightTwo[1].cx, y2: rightTwo[1].peakY,
+          stroke: bagInProof ? "#5eead4" : "#fbbf24", "stroke-width": 1.7
+        }));
+        svg.appendChild(svgEl("line", {
+          x1: 410, y1: rootY + rootH, x2: bagCx, y2: bagY,
+          stroke: bagInProof ? "#5eead4" : "#c4b5fd", "stroke-width": 1.8
+        }));
+        for (let i = 0; i < peakGeom.length - 2; i++) {
+          const pg = peakGeom[i];
+          svg.appendChild(svgEl("line", {
+            x1: 410, y1: rootY + rootH, x2: pg.cx, y2: pg.peakY,
+            stroke: pg.containsTampered ? "#fb7185" : "#fbbf24", "stroke-width": 1.8
+          }));
+        }
+
+        // Draw intermediate bag node H[rightTwo.start..end-1]
+        const bw = 112;
+        svg.appendChild(svgEl("rect", {
+          x: bagCx - bw / 2, y: bagY, width: bw, height: 28, rx: 6,
+          fill: bagInProof ? "#103532" : "#1c2236",
+          stroke: bagInProof ? "#5eead4" : "#93c5fd", "stroke-width": bagInProof ? 2 : 1.3
+        }));
+        svg.appendChild(svgEl("text", {
+          x: bagCx, y: bagY + 11, "text-anchor": "middle",
+          fill: bagInProof ? "#5eead4" : "#93c5fd",
+          "font-size": 8, "font-family": "monospace", "font-weight": 700
+        }, `${bagInProof ? "PROOF " : ""}H[${rightTwo[0].start}..${rightTwo[1].end - 1}]`));
+        svg.appendChild(svgEl("text", {
+          x: bagCx, y: bagY + 22, "text-anchor": "middle",
+          fill: "#f4f7ff", "font-size": 9, "font-family": "monospace"
+        }, shortHex(bagHash)));
+      }
+
+      // Root box
+      svg.appendChild(svgEl("rect", {
+        x: rootX, y: rootY, width: rootW, height: rootH, rx: 8,
+        fill: logState.tampered ? "#421623" : "#282046",
+        stroke: logState.tampered ? "#fb7185" : "#c4b5fd", "stroke-width": 1.8
+      }));
+      svg.appendChild(svgEl("text", {
+        x: 410, y: 27, "text-anchor": "middle",
+        fill: logState.tampered ? "#fb7185" : "#c4b5fd",
+        "font-size": 9, "font-family": "monospace", "font-weight": 700
+      }, `CURRENT STH_${n}${logState.tampered ? " (TAMPERED)" : ""}`));
+      svg.appendChild(svgEl("text", {
+        x: 410, y: 42, "text-anchor": "middle",
+        fill: "#f4f7ff", "font-size": 11, "font-family": "monospace"
+      }, shortHex(root)));
+
+      // Draw each power-of-2 peak subtree
+      peakGeom.forEach((pk) => {
+        const isProofPeak = logState.highlightProof && proofSpanSet.has(`${pk.start}-${pk.end}`);
+
+        svg.appendChild(svgEl("rect", {
+          x: pk.x1, y: pk.peakY + 42, width: pk.w, height: 118 - (pk.peakY - 108), rx: 8,
+          fill: pk.containsTampered ? "#2d121c88" : (isProofPeak ? "#11363377" : "#0e242455"),
+          stroke: pk.containsTampered ? "#fb7185" : (isProofPeak ? "#5eead4" : "#286a61"),
+          "stroke-dasharray": "4 3", "stroke-width": isProofPeak ? 1.7 : 1.2
+        }));
+
+        const pw = pk.size === 1 ? Math.max(pk.w - 2, 54) : Math.min(pk.w - 8, 146);
+        const pkLabel = pk.size === 1
+          ? `#${pk.start} (2^0)`
+          : `${isProofPeak ? "PROOF " : "PEAK "}[${pk.start}..${pk.end - 1}] (2^${pk.height})`;
+        svg.appendChild(svgEl("rect", {
+          x: pk.cx - pw / 2, y: pk.peakY, width: pw, height: 38, rx: 7,
+          fill: pk.containsTampered ? "#421623" : (isProofPeak ? "#103532" : "#3b2d12"),
+          stroke: pk.containsTampered ? "#fb7185" : (isProofPeak ? "#5eead4" : "#fbbf24"),
+          "stroke-width": 1.8
+        }));
+        svg.appendChild(svgEl("text", {
+          x: pk.cx, y: pk.peakY + 14, "text-anchor": "middle",
+          fill: pk.containsTampered ? "#fb7185" : (isProofPeak ? "#5eead4" : "#fbbf24"),
+          "font-size": pk.size === 1 ? 8 : 8.3, "font-family": "monospace", "font-weight": 700
+        }, pkLabel));
+        svg.appendChild(svgEl("text", {
+          x: pk.cx, y: pk.peakY + 29, "text-anchor": "middle",
+          fill: "#f4f7ff", "font-size": pk.size === 1 ? 9.5 : 10.5, "font-family": "monospace"
+        }, shortHex(pk.hash, pk.size === 1 ? 6 : 8)));
+
+        for (let i = pk.start; i < pk.end; i++) {
+          const lx = startX + i * slotW + 5;
+          const lw = slotW - 10;
+          const isTampLeaf = logState.tampered && i === 1;
+          svg.appendChild(svgEl("line", {
+            x1: pk.cx, y1: pk.peakY + 38, x2: lx + lw / 2, y2: 222,
+            stroke: isTampLeaf ? "#fb7185" : "#2f5f58", "stroke-width": 1.2
+          }));
+          svg.appendChild(svgEl("rect", {
+            x: lx, y: 222, width: lw, height: 42, rx: 5,
+            fill: isTampLeaf ? "#421623" : "#132929",
+            stroke: isTampLeaf ? "#fb7185" : "#3a7d73"
+          }));
+          svg.appendChild(svgEl("text", {
+            x: lx + lw / 2, y: 237, "text-anchor": "middle",
+            fill: isTampLeaf ? "#fb7185" : "#5eead4",
+            "font-size": 8.5, "font-family": "monospace", "font-weight": 700
+          }, `#${i}`));
+          svg.appendChild(svgEl("text", {
+            x: lx + lw / 2, y: 253, "text-anchor": "middle",
+            fill: "#d7deee", "font-size": 8.5, "font-family": "monospace"
+          }, shortHex(leafHashes[i], 6)));
+        }
+      });
+
+      document.getElementById("frontier-count-badge").textContent =
+        `${peaks.length} peak${peaks.length === 1 ? "" : "s"} in RAM`;
+      document.getElementById("frontier-box").innerHTML =
+        `<div><strong>Binary split:</strong> ${n} = ${peaks.map(p => p.size).join(" + ")}</div>` +
+        `<div style="margin-top:.3rem;"><strong>Right-to-left bagging:</strong><br><span style="color:var(--violet);">STH_${n} = ${formatBagFormula(peaks)}</span></div>` +
+        `<div style="margin-top:.4rem;"><strong>Frontier hashes (${peaks.length * 32} B in RAM):</strong></div>` +
+        peaks.map(p => `<div>• P[${p.start}..${p.end - 1}] (2^${p.height}): <span style="color:var(--gold);">${shortHex(p.hash)}</span></div>`).join("");
+
+      document.getElementById("consistency-badge").textContent =
+        `${proof.length} proof hash${proof.length === 1 ? "" : "es"} (${proof.length * 32} B)`;
+      document.getElementById("consistency-box").innerHTML =
+        `<div>Saved checkpoint: <code>STH_${logState.checkpointSize} = ${shortHex(logState.checkpointRoot)}</code></div>` +
+        `<div>Current root: <code>STH_${n} = ${shortHex(root)}</code></div>` +
+        `<div style="margin-top:.35rem;"><strong>Proof nodes:</strong> ${
+          proof.length === 0
+            ? "<span style='color:var(--muted);'>none (append records to span versions)</span>"
+            : proof.map(p => `<span style="color:var(--mint);">H[${p.start}..${p.end - 1}]=${shortHex(p.hash)}</span>`).join(", ")
+        }</div>` +
+        `<div style="margin-top:.45rem;border-top:1px solid var(--line);padding-top:.4rem;"><strong>Dual-root verifier steps:</strong>` +
+        ver.trace.map((line, i) => `<div style="color:${i === ver.trace.length - 1 ? (ver.ok ? "var(--mint)" : "var(--rose)") : "var(--text)"};">${i + 1}. ${escHtml(line)}</div>`).join("") +
+        `</div>`;
+
+      const status = document.getElementById("log-status");
+      if (logState.lastVerifyMsg) {
+        status.className = "status-banner " + (ver.ok ? "ok" : "err");
+        status.innerHTML = logState.lastVerifyMsg;
+      } else if (logState.tampered) {
+        status.className = "status-banner err";
+        status.innerHTML = `<strong>Attack active:</strong> The malicious server silently rewrote Record #1 from <code>${escHtml(logState.checkpointEntry1)}</code> to <code>${escHtml(logState.entries[1])}</code> and signed a fresh <code>STH_${n}</code>. Click <strong>Verify Consistency</strong> to watch the dual-root check catch it!`;
+      } else {
+        status.className = "status-banner info";
+        status.innerHTML = `Log has <strong>${n}</strong> records (${peaks.length} active frontier peak${peaks.length === 1 ? "" : "s"}). Saved client checkpoint: <code>STH_${logState.checkpointSize} = ${shortHex(logState.checkpointRoot)}</code>.`;
+      }
+    }
+
+    document.getElementById("log-append-btn").addEventListener("click", () => {
+      if (logState.entries.length >= LOG_POOL.length) return;
+      logState.entries.push(LOG_POOL[logState.entries.length]);
+      logState.highlightProof = false;
+      logState.lastVerifyMsg = null;
+      renderAppendLog();
+    });
+
+    document.getElementById("log-checkpoint-btn").addEventListener("click", () => {
+      const lh = logState.entries.map(hashLeaf);
+      logState.checkpointSize = logState.entries.length;
+      logState.checkpointRoot = mth(lh, 0, logState.checkpointSize);
+      logState.checkpointEntry1 = logState.entries[1];
+      logState.tampered = false;
+      logState.highlightProof = false;
+      logState.lastVerifyMsg = null;
+      renderAppendLog();
+    });
+
+    document.getElementById("log-verify-btn").addEventListener("click", () => {
+      const lh = logState.entries.map(hashLeaf);
+      const n = logState.entries.length;
+      const root = mth(lh, 0, n);
+      const proof = rfcConsistencyProof(lh, logState.checkpointSize, n);
+      const ver = verifyConsistencyDetailed(logState.checkpointSize, n, logState.checkpointRoot, root, proof);
+      logState.highlightProof = true;
+      if (ver.ok) {
+        if (logState.checkpointSize === n) {
+          logState.lastVerifyMsg = `<strong>MATCH AT SAME SIZE (N = ${n}) ✓</strong> Root matches your saved checkpoint trivially. Click <strong>+ Append Record</strong> 2–3 times, then verify again to see a cross-version consistency proof!`;
+        } else {
+          logState.lastVerifyMsg = `<strong>CONSISTENCY VERIFIED ✓</strong> Using only ${proof.length} proof hash${proof.length === 1 ? "" : "es"} (${proof.length * 32} B, highlighted in mint above), the client reconstructed both <code>STH_${logState.checkpointSize}</code> and <code>STH_${n}</code>—proving records <code>0..${logState.checkpointSize - 1}</code> were never altered!`;
+        }
+      } else {
+        logState.lastVerifyMsg = `<strong>HISTORY REWRITE CAUGHT ✗</strong> Consistency proof from <code>STH_${logState.checkpointSize}</code> to <code>STH_${n}</code> FAILED! Reconstructed old root <code>${shortHex(ver.fr)}</code> ≠ saved checkpoint <code>${shortHex(logState.checkpointRoot)}</code>.`;
+      }
+      renderAppendLog();
+    });
+
+    document.getElementById("log-attack-btn").addEventListener("click", () => {
+      logState.tamperCount++;
+      const forgedAmount = 9000 + logState.tamperCount * 111;
+      logState.entries[1] = `bob:+${forgedAmount}`;
+      logState.tampered = true;
+      logState.highlightProof = false;
+      logState.lastVerifyMsg = null;
+      renderAppendLog();
+    });
+
+    document.getElementById("log-reset-btn").addEventListener("click", () => {
+      logState.entries = LOG_POOL.slice(0, 4);
+      logState.tampered = false;
+      logState.tamperCount = 0;
+      logState.checkpointSize = 4;
+      logState.checkpointEntry1 = LOG_POOL[1];
+      logState.checkpointRoot = mth(logState.entries.map(hashLeaf), 0, 4);
+      logState.highlightProof = false;
+      logState.lastVerifyMsg = null;
+      renderAppendLog();
+    });
+
+    renderAppendLog();
+
+    /* =========================================================================
+       6. Section 5: 4-Bit Sparse Merkle Tree & Copy-on-Write Versions Lab
+    ========================================================================= */
+    const SMT_EMPTY = [new Uint8Array(32)];
+    for (let h = 1; h <= 4; h++) {
+      SMT_EMPTY[h] = hashNode(SMT_EMPTY[h - 1], SMT_EMPTY[h - 1]);
+    }
+
+    function smtKeyBits(key) {
+      const digest = sha256Bytes(utf8.encode(key));
+      const nibble = (digest[0] >> 4) & 0xf;
+      const bits = nibble.toString(2).padStart(4, "0");
+      return { slot: nibble, bits, fullHex: toHex(digest) };
+    }
+
+    function countJellyfishNodes(nodes, d, idx) {
+      const nd = nodes[`${d}-${idx}`];
+      if (nd.isEmpty) return 0;
+      if (d === 4) return 1;
+      // Count leaves in this subtree
+      let leafCount = 0;
+      const stack = [[d, idx]];
+      while (stack.length) {
+        const [cd, ci] = stack.pop();
+        const cn = nodes[`${cd}-${ci}`];
+        if (cn.isEmpty) continue;
+        if (cd === 4) leafCount++;
+        else { stack.push([cd + 1, ci * 2], [cd + 1, ci * 2 + 1]); }
+      }
+      if (leafCount <= 1) return 1; // Collapses entire single-key subtree into 1 shortcut leaf node!
+      return 1 + countJellyfishNodes(nodes, d + 1, idx * 2) + countJellyfishNodes(nodes, d + 1, idx * 2 + 1);
+    }
+
+    function buildSmtSnapshot(entriesObj, prevSnap) {
+      const slots = Array(16).fill(null);
+      for (const [k, v] of Object.entries(entriesObj)) {
+        const info = smtKeyBits(k);
+        slots[info.slot] = { key: k, val: v, bits: info.bits };
+      }
+
+      const nodes = {};
+      for (let i = 0; i < 16; i++) {
+        const entry = slots[i];
+        const isEmpty = !entry;
+        const hash = isEmpty ? SMT_EMPTY[0] : hashLeaf(`${entry.key}:${entry.val}`);
+        const id = `4-${i}`;
+        const prev = prevSnap ? prevSnap.nodes[id] : null;
+        const isNew = !isEmpty && (!prev || !bytesEq(prev.hash, hash));
+        nodes[id] = { id, depth: 4, idx: i, isEmpty, entry, hash, isNew };
+      }
+      for (let d = 3; d >= 0; d--) {
+        const count = 1 << d;
+        for (let i = 0; i < count; i++) {
+          const l = nodes[`${d + 1}-${i * 2}`];
+          const r = nodes[`${d + 1}-${i * 2 + 1}`];
+          const isEmpty = l.isEmpty && r.isEmpty;
+          const hash = isEmpty ? SMT_EMPTY[4 - d] : hashNode(l.hash, r.hash);
+          const id = `${d}-${i}`;
+          const prev = prevSnap ? prevSnap.nodes[id] : null;
+          const isNew = !isEmpty && (!prev || !bytesEq(prev.hash, hash));
+          nodes[id] = { id, depth: d, idx: i, isEmpty, hash, isNew, left: l, right: r };
+        }
+      }
+      return {
+        version: prevSnap ? prevSnap.version + 1 : 1,
+        entries: { ...entriesObj },
+        slots,
+        nodes,
+        root: nodes["0-0"].hash,
+        jellyfishCount: countJellyfishNodes(nodes, 0, 0)
+      };
+    }
+
+    const smtState = {
+      snapshots: [],
+      viewVersionIdx: 0,
+      collapseEmpty: true,
+      queriedKey: "zoe",
+      lastStatusTone: "info",
+      lastAction: ""
+    };
+
+    function initSmt() {
+      const s1 = buildSmtSnapshot({ alice: "100", bob: "50", carol: "75" }, null);
+      smtState.snapshots = [s1];
+      smtState.viewVersionIdx = 0;
+      smtState.queriedKey = "zoe";
+      smtState.lastStatusTone = "info";
+      smtState.lastAction = "Snapshot <strong>v1</strong> starts with 3 keys (<code>alice</code>, <code>bob</code>, <code>carol</code>). Try inserting <code>dave</code>, then clicking <strong>Delete Key</strong> on <code>dave</code> to watch the root return bit-for-bit to <code>e4063112</code>!";
+    }
+    initSmt();
+
+    function renderSmt() {
+      const snap = smtState.snapshots[smtState.viewVersionIdx];
+      document.getElementById("smt-version-badge").textContent =
+        `v${snap.version} · root: ${shortHex(snap.root)}`;
+
+      const vBar = document.getElementById("smt-version-buttons");
+      vBar.innerHTML = "";
+      smtState.snapshots.forEach((s, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn-sm";
+        b.textContent = `v${s.version} (${shortHex(s.root, 6)})`;
+        b.setAttribute("aria-pressed", String(idx === smtState.viewVersionIdx));
+        b.addEventListener("click", () => {
+          smtState.viewVersionIdx = idx;
+          renderSmt();
+        });
+        vBar.appendChild(b);
+      });
+
+      const qInfo = smtKeyBits(smtState.queriedKey);
+      const qSlotEntry = snap.slots[qInfo.slot];
+      const qFound = Boolean(qSlotEntry && qSlotEntry.key === smtState.queriedKey);
+      const qPathIds = new Set();
+      const qSibIds = new Set();
+      const qSibList = [];
+
+      // Compute exact step-by-step verification trace bottom-up
+      let curIdx = qInfo.slot;
+      let verifyCur = qSlotEntry ? hashLeaf(`${qSlotEntry.key}:${qSlotEntry.val}`) : SMT_EMPTY[0];
+      const verifyTrace = [
+        `Start leaf (${qInfo.bits}): ${qSlotEntry ? `H_leaf("${qSlotEntry.key}:${qSlotEntry.val}")` : "EMPTY[0]"} = ${shortHex(verifyCur)}`
+      ];
+
+      for (let d = 4; d >= 1; d--) {
+        qPathIds.add(`${d}-${curIdx}`);
+        const sibIdx = curIdx ^ 1;
+        qSibIds.add(`${d}-${sibIdx}`);
+        const sibNode = snap.nodes[`${d}-${sibIdx}`];
+        const sibIsLeft = (curIdx & 1) === 1;
+        const height = 4 - d;
+        verifyCur = sibIsLeft ? hashNode(sibNode.hash, verifyCur) : hashNode(verifyCur, sibNode.hash);
+        const sibDesc = sibNode.isEmpty ? `EMPTY[${height}] (omitted!)` : `${shortHex(sibNode.hash)} (sent)`;
+        verifyTrace.push(`Lvl ${d}→${d - 1}: combine ${sibIsLeft ? "left" : "right"} ${sibDesc} → ${shortHex(verifyCur)}`);
+        qSibList.push({ depth: d, height, isEmpty: sibNode.isEmpty, hash: sibNode.hash });
+        curIdx >>= 1;
+      }
+      qPathIds.add("0-0");
+      const rootOk = bytesEq(verifyCur, snap.root);
+
+      const svg = document.getElementById("smt-svg");
+      svg.innerHTML = "";
+
+      const yLevels = [18, 86, 154, 222, 290];
+      const boxH = 34;
+
+      function nodeX(depth, idx) {
+        const cols = 1 << depth;
+        const step = 800 / cols;
+        return 10 + idx * step + step / 2;
+      }
+
+      const visible = new Set();
+      function markVisible(d, idx) {
+        const id = `${d}-${idx}`;
+        const nd = snap.nodes[id];
+        visible.add(id);
+        if (d === 4) return;
+        if (smtState.collapseEmpty && nd.isEmpty && !qPathIds.has(id)) return;
+        markVisible(d + 1, idx * 2);
+        markVisible(d + 1, idx * 2 + 1);
+      }
+      markVisible(0, 0);
+
+      for (const id of visible) {
+        const nd = snap.nodes[id];
+        if (nd.depth === 4) continue;
+        const px = nodeX(nd.depth, nd.idx);
+        const py = yLevels[nd.depth] + boxH;
+        for (const bit of [0, 1]) {
+          const cid = `${nd.depth + 1}-${nd.idx * 2 + bit}`;
+          if (!visible.has(cid)) continue;
+          const cx = nodeX(nd.depth + 1, nd.idx * 2 + bit);
+          const cy = yLevels[nd.depth + 1];
+          const child = snap.nodes[cid];
+          let stroke = "#2a3248", sw = 1.3;
+          if (qPathIds.has(cid)) { stroke = "#fbbf24"; sw = 2.3; }
+          else if (child.isNew) { stroke = "#5eead4"; sw = 2; }
+          else if (!child.isEmpty) { stroke = "#60a5fa"; sw = 1.6; }
+          svg.appendChild(svgEl("line", { x1: px, y1: py, x2: cx, y2: cy, stroke, "stroke-width": sw }));
+          if (nd.depth <= 1 || qPathIds.has(cid)) {
+            svg.appendChild(svgEl("text", {
+              x: (px + cx) / 2 + (bit === 0 ? -7 : 7),
+              y: (py + cy) / 2 + 2,
+              "text-anchor": "middle",
+              fill: qPathIds.has(cid) ? "#fbbf24" : "#64748b",
+              "font-size": 9, "font-family": "monospace", "font-weight": 700
+            }, String(bit)));
+          }
+        }
+      }
+
+      for (const id of visible) {
+        const nd = snap.nodes[id];
+        const cx = nodeX(nd.depth, nd.idx);
+        const y = yLevels[nd.depth];
+        const w = nd.depth === 4 ? 46 : (nd.depth === 3 ? 66 : (nd.depth === 0 ? 116 : 78));
+        const x = cx - w / 2;
+
+        let fill = "#121622", stroke = "#323a52", topTxt = "", botTxt = shortHex(nd.hash, nd.depth === 4 ? 5 : 6), topColor = "#64748b";
+        let dash = "none";
+
+        if (nd.isEmpty) {
+          topTxt = `E[${4 - nd.depth}]`;
+          botTxt = nd.depth === 4 ? "EMPTY" : shortHex(nd.hash, 5);
+        } else if (nd.depth === 4 && nd.entry) {
+          topTxt = nd.entry.key;
+          botTxt = "=" + nd.entry.val;
+          fill = nd.isNew ? "#113532" : "#172742";
+          stroke = nd.isNew ? "#5eead4" : "#60a5fa";
+          topColor = nd.isNew ? "#5eead4" : "#93c5fd";
+        } else {
+          topTxt = nd.depth === 0 ? `ROOT v${snap.version}` : (nd.isNew ? "NEW" : "SHARED");
+          fill = nd.isNew ? "#113532" : "#172742";
+          stroke = nd.isNew ? "#5eead4" : "#60a5fa";
+          topColor = nd.isNew ? "#5eead4" : "#93c5fd";
+        }
+
+        if (qPathIds.has(id) && nd.depth === 4) {
+          stroke = "#fbbf24";
+          fill = qFound ? "#123832" : "#3a2c12";
+          topColor = "#fbbf24";
+          if (nd.isEmpty) topTxt = "ABSENT";
+        } else if (qSibIds.has(id)) {
+          stroke = "#fbbf24";
+          dash = "4 2";
+          if (nd.depth < 4) topTxt = nd.isEmpty ? `E[${4 - nd.depth}]·SIB` : `${topTxt}·SIB`;
+        }
+
+        svg.appendChild(svgEl("rect", {
+          x, y, width: w, height: boxH, rx: 6, fill, stroke,
+          "stroke-width": (qPathIds.has(id) || qSibIds.has(id)) ? 1.9 : 1.3,
+          "stroke-dasharray": dash
+        }));
+        svg.appendChild(svgEl("text", {
+          x: cx, y: y + 13, "text-anchor": "middle",
+          fill: topColor, "font-size": nd.depth === 4 ? 8.3 : 8, "font-family": "monospace", "font-weight": 700
+        }, topTxt));
+        svg.appendChild(svgEl("text", {
+          x: cx, y: y + 26, "text-anchor": "middle",
+          fill: nd.isEmpty ? "#7e8aa6" : "#f4f7ff", "font-size": 9.2, "font-family": "monospace"
+        }, botTxt));
+
+        if (nd.depth === 4) {
+          svg.appendChild(svgEl("text", {
+            x: cx, y: y + boxH + 12, "text-anchor": "middle",
+            fill: qPathIds.has(id) ? "#fbbf24" : "#64748b",
+            "font-size": 8, "font-family": "monospace"
+          }, nd.idx.toString(2).padStart(4, "0")));
+        }
+      }
+
+      const nonEmptySibs = qSibList.filter(s => !s.isEmpty);
+      const bitmask = qSibList.map(s => s.isEmpty ? "0" : "1").join("");
+      const qBadge = document.getElementById("smt-query-badge");
+      qBadge.textContent = qFound ? "Inclusion Proof" : "Non-Inclusion Proof";
+      qBadge.className = "badge badge-mono " + (qFound ? "badge-mint" : "badge-gold");
+
+      document.getElementById("smt-proof-box").innerHTML =
+        `<div>Key <code>"${escHtml(smtState.queriedKey)}"</code> → SHA-256 top 4 bits = <strong>${qInfo.bits}</strong> (slot ${qInfo.slot})</div>` +
+        `<div style="margin-top:.3rem;">Slot state: ${
+          qFound
+            ? `<span style="color:var(--mint);">PRESENT (${escHtml(qSlotEntry.key)} = ${escHtml(qSlotEntry.val)})</span>`
+            : (qSlotEntry
+                ? `<span style="color:var(--gold);">OCCUPIED BY "${escHtml(qSlotEntry.key)}" (toy 4-bit prefix collision; impossible in 256-bit SHA-256)</span>`
+                : `<span style="color:var(--gold);">EMPTY[0] — proves "${escHtml(smtState.queriedKey)}" does NOT exist in v${snap.version}!</span>`)
+        }</div>` +
+        `<div style="margin-top:.3rem;">Bitmap <code>${bitmask}</code> → sends only <strong>${nonEmptySibs.length} of 4</strong> siblings (${nonEmptySibs.length * 32} B).</div>` +
+        `<div style="margin-top:.4rem;border-top:1px solid var(--line);padding-top:.35rem;"><strong>Reconstruct root (${rootOk ? "MATCH ✓" : "FAIL"}):</strong>` +
+        verifyTrace.map((ln, i) => `<div style="color:${i === verifyTrace.length - 1 ? "var(--mint)" : "var(--text)"};">${escHtml(ln)}</div>`).join("") +
+        `</div>`;
+
+      const allNodes = Object.values(snap.nodes);
+      const nonEmptyNodes = allNodes.filter(n => !n.isEmpty).length;
+      const newNodes = allNodes.filter(n => n.isNew).length;
+      const sharedNodes = nonEmptyNodes - newNodes;
+      const liveKeys = Object.keys(snap.entries).length;
+
+      document.getElementById("smt-cow-badge").textContent =
+        snap.version === 1 ? `${nonEmptyNodes} / 31 nodes` : `${newNodes} new · ${sharedNodes} shared`;
+      document.getElementById("smt-stats-box").innerHTML =
+        `<div>Live keys in v${snap.version}: <strong>${liveKeys}</strong> (${liveKeys === 0 ? "empty map" : Object.keys(snap.entries).join(", ")})</div>` +
+        `<div style="margin-top:.35rem;">Full 4-bit tree nodes: <strong>31</strong></div>` +
+        `<div>Empty-collapsed nodes stored: <strong style="color:var(--mint);">${nonEmptyNodes}</strong> (${31 - nonEmptyNodes} skipped as <code>EMPTY[h]</code>)</div>` +
+        `<div>With Jellyfish shortcut leaves: <strong style="color:var(--violet);">${snap.jellyfishCount}</strong> nodes (collapses single-key chains!)</div>` +
+        `<div style="margin-top:.35rem;border-top:1px solid var(--line);padding-top:.35rem;">Copy-on-Write in v${snap.version}: <strong style="color:var(--mint);">${newNodes} new</strong> written, <strong style="color:var(--blue);">${sharedNodes} shared</strong> from v${Math.max(1, snap.version - 1)}.</div>`;
+
+      const status = document.getElementById("smt-status");
+      status.className = "status-banner " + smtState.lastStatusTone;
+      status.innerHTML = smtState.lastAction;
+    }
+
+    document.getElementById("smt-put-btn").addEventListener("click", () => {
+      const k = document.getElementById("smt-key-input").value.trim();
+      const v = document.getElementById("smt-val-input").value.trim() || "0";
+      if (!k) return;
+      const latest = smtState.snapshots[smtState.snapshots.length - 1];
+      const info = smtKeyBits(k);
+      const occupant = latest.slots[info.slot];
+      if (occupant && occupant.key !== k) {
+        smtState.viewVersionIdx = smtState.snapshots.length - 1;
+        smtState.queriedKey = k;
+        document.getElementById("smt-query-input").value = k;
+        smtState.lastStatusTone = "warn";
+        smtState.lastAction = `<strong>Toy 4-bit prefix collision!</strong> <code>"${escHtml(k)}"</code> hashes to top 4 bits <code>${info.bits}</code>, which is already occupied by <code>"${escHtml(occupant.key)}"</code>. In a real 256-bit SMT (<code>2²⁵⁶</code> slots), two keys practically never collide—try a different key name (like <code>dave</code>, <code>grace</code>, <code>heidi</code>, or <code>ivan</code>) or update <code>${escHtml(occupant.key)}</code>!`;
+        renderSmt();
+        return;
+      }
+      const nextEntries = { ...latest.entries, [k]: v };
+      const nextSnap = buildSmtSnapshot(nextEntries, latest);
+      smtState.snapshots.push(nextSnap);
+      smtState.viewVersionIdx = smtState.snapshots.length - 1;
+      smtState.queriedKey = k;
+      document.getElementById("smt-query-input").value = k;
+      smtState.lastStatusTone = "ok";
+      smtState.lastAction = `Created <strong>v${nextSnap.version}</strong>: set <code>${escHtml(k)} = ${escHtml(v)}</code> at bit-path <code>${info.bits}</code>. Only the <strong>mint</strong> path nodes were allocated—every <strong>blue</strong> sibling subtree is shared with v${latest.version}!`;
+      renderSmt();
+    });
+
+    document.getElementById("smt-del-btn").addEventListener("click", () => {
+      const k = document.getElementById("smt-key-input").value.trim();
+      if (!k) return;
+      const latest = smtState.snapshots[smtState.snapshots.length - 1];
+      if (!(k in latest.entries)) {
+        smtState.lastStatusTone = "warn";
+        smtState.lastAction = `Key <code>"${escHtml(k)}"</code> is not in the latest snapshot (v${latest.version}), so there is nothing to delete. Insert it first, or enter an existing key like <code>carol</code>.`;
+        renderSmt();
+        return;
+      }
+      const nextEntries = { ...latest.entries };
+      delete nextEntries[k];
+      const nextSnap = buildSmtSnapshot(nextEntries, latest);
+      smtState.snapshots.push(nextSnap);
+      smtState.viewVersionIdx = smtState.snapshots.length - 1;
+      smtState.queriedKey = k;
+      document.getElementById("smt-query-input").value = k;
+
+      const matchingOld = smtState.snapshots.slice(0, -1).find(s => bytesEq(s.root, nextSnap.root));
+      smtState.lastStatusTone = "ok";
+      smtState.lastAction = `Created <strong>v${nextSnap.version}</strong>: deleted <code>${escHtml(k)}</code> (slot reset to <code>EMPTY[0]</code>).` +
+        (matchingOld
+          ? ` <strong>History independence!</strong> Root <code>${shortHex(nextSnap.root)}</code> returned bit-for-bit to <strong>v${matchingOld.version}</strong>!`
+          : ` Empty subtrees re-collapsed automatically; new root is <code>${shortHex(nextSnap.root)}</code>.`);
+      renderSmt();
+    });
+
+    document.getElementById("smt-preset-noninc").addEventListener("click", () => {
+      smtState.queriedKey = "zoe";
+      document.getElementById("smt-query-input").value = "zoe";
+      const bits = smtKeyBits("zoe").bits;
+      smtState.lastStatusTone = "info";
+      smtState.lastAction = `Queried <code>"zoe"</code> (bit-path <code>${bits}</code>): the path lands directly on <code>EMPTY[0]</code>, cryptographically proving <code>"zoe"</code> does not exist in this snapshot!`;
+      renderSmt();
+    });
+
+    document.getElementById("smt-preset-update").addEventListener("click", () => {
+      document.getElementById("smt-key-input").value = "alice";
+      document.getElementById("smt-val-input").value = "999";
+      document.getElementById("smt-put-btn").click();
+    });
+
+    document.getElementById("smt-query-btn").addEventListener("click", () => {
+      const k = document.getElementById("smt-query-input").value.trim();
+      if (!k) return;
+      smtState.queriedKey = k;
+      smtState.lastStatusTone = "info";
+      smtState.lastAction = `Verified path for key <code>"${escHtml(k)}"</code> (bit-path <code>${smtKeyBits(k).bits}</code>) against root <code>${shortHex(smtState.snapshots[smtState.viewVersionIdx].root)}</code>.`;
+      renderSmt();
+    });
+
+    document.getElementById("smt-collapse-btn").addEventListener("click", (e) => {
+      smtState.collapseEmpty = !smtState.collapseEmpty;
+      e.target.setAttribute("aria-pressed", String(smtState.collapseEmpty));
+      e.target.textContent = "Collapse Empty: " + (smtState.collapseEmpty ? "ON" : "OFF");
+      renderSmt();
+    });
+
+    document.getElementById("smt-reset-btn").addEventListener("click", () => {
+      initSmt();
+      document.getElementById("smt-key-input").value = "dave";
+      document.getElementById("smt-val-input").value = "20";
+      document.getElementById("smt-query-input").value = "zoe";
+      renderSmt();
+    });
+
+    renderSmt();
+
+    /* =========================================================================
+       7. Section 6: Production Engineering & 6-Optimization Simulator
+    ========================================================================= */
+    let optContiguous = false;
+
+    function updateOptSim() {
+      const exp10 = Number(document.getElementById("opt-n-slider").value);
+      const N = 10 ** exp10;
+      const k = Number(document.getElementById("opt-k-slider").value);
+
+      const useShortcuts = document.getElementById("opt-shortcuts").checked;
+      const useTiles = document.getElementById("opt-tiles").checked;
+      const useCache = document.getElementById("opt-cache").checked;
+      const useBitmap = document.getElementById("opt-bitmap").checked;
+      const useBatch = document.getElementById("opt-batch").checked;
+      const usePrune = document.getElementById("opt-prune").checked;
+
+      document.getElementById("opt-n-label").textContent = N.toLocaleString();
+      document.getElementById("opt-k-label").textContent = String(k);
+      document.getElementById("opt-n-badge").textContent =
+        `N = ${N.toLocaleString()} keys · Batch k = ${k} (${optContiguous ? "Sorted/Range" : "Random"})`;
+
+      const L = Math.ceil(Math.log2(N));
+      const effDepth = useShortcuts ? L : 256;
+
+      // 1. Storage (models 5x historical key churn so CoW Pruning impact is clear)
+      const baseNodesPerKey = useShortcuts ? 2.1 : (256 - L + 2);
+      const churnMult = usePrune ? 1.15 : 5.0;
+      const storageBytes = N * baseNodesPerKey * 64 * churnMult;
+      document.getElementById("m-storage").textContent = formatBytes(storageBytes);
+      document.getElementById("m-storage-sub").textContent =
+        `~${baseNodesPerKey.toFixed(1)} nodes/key · ${usePrune ? "pruned CoW (1.15×)" : "unpruned 5× churn bloat"}`;
+
+      // 2. SSD Reads per Lookup + 3. Upper-Tree RAM Cache Size
+      const cachedLevels = useCache ? Math.min(effDepth, 16) : 0;
+      const uncachedLevels = Math.max(0, effDepth - cachedLevels);
+      const diskReads = useTiles ? Math.ceil(uncachedLevels / 8) : uncachedLevels;
+      const cachedNodes = useCache ? ((2 ** cachedLevels) - 1) : 0;
+      const ramBytes = cachedNodes * 32;
+      document.getElementById("m-reads").textContent =
+        diskReads === 0 ? "0 SSD I/Os" : `${diskReads} I/O${diskReads === 1 ? "" : "s"}`;
+      document.getElementById("m-reads-sub").textContent = useCache
+        ? (diskReads === 0
+            ? `All ${effDepth} levels fit in RAM (${formatBytes(ramBytes)})`
+            : `Top ${cachedLevels} lvls in RAM + ${diskReads} ${useTiles ? "tile" : "row"} read${diskReads === 1 ? "" : "s"}`)
+        : (useTiles
+            ? `${diskReads} height-8 tiles across ${effDepth} levels`
+            : `${effDepth} random KV row reads (no cache/tiles)`);
+      document.getElementById("m-ram").textContent = useCache ? formatBytes(ramBytes) : "0 B";
+      document.getElementById("m-ram-sub").textContent = useCache
+        ? `${cachedNodes.toLocaleString()} pinned upper hashes`
+        : "Upper-tree cache disabled";
+
+      // 3. Single-Key Proof Size
+      const singleProof = useBitmap ? (32 + L * 32) : (256 * 32);
+      document.getElementById("m-proof").textContent = formatBytes(singleProof);
+      document.getElementById("m-proof-sub").textContent = useBitmap
+        ? `32 B bitmask + ${L} non-empty siblings`
+        : "All 256 sibling hashes (mostly EMPTY!)";
+
+      // 4. Batch Proof Size (exact analytical expectation; always == singleProof when k = 1)
+      const naiveBatch = k * singleProof;
+      let batchBytes = naiveBatch;
+      if (useBatch && k > 1) {
+        let uniqueSibs;
+        if (optContiguous) {
+          uniqueSibs = Math.max(1, Math.round(1.5 * Math.max(1, L - Math.log2(k) + 1)));
+        } else {
+          let expSibs = 0;
+          for (let d = 0; d < L; d++) {
+            const pOneSide = 2 * (2 ** d) * (((1 - 2 ** (-(d + 1))) ** k) - ((1 - 2 ** (-d)) ** k));
+            expSibs += pOneSide;
+          }
+          uniqueSibs = Math.max(1, Math.round(expSibs));
+        }
+        if (useBitmap) {
+          const overhead = Math.min(k * 32, Math.max(32, k * 4));
+          batchBytes = Math.min(naiveBatch, overhead + uniqueSibs * 32);
+        } else {
+          batchBytes = Math.min(naiveBatch, (uniqueSibs + k * (256 - L)) * 32);
+        }
+      }
+      const savedPct = naiveBatch > 0 ? Math.max(0, Math.round((1 - batchBytes / naiveBatch) * 100)) : 0;
+      document.getElementById("m-batch").textContent = formatBytes(batchBytes);
+      document.getElementById("m-batch-sub").textContent = useBatch && k > 1
+        ? `${savedPct}% smaller than ${k} separate (${formatBytes(naiveBatch)})`
+        : `${k} independent proof${k === 1 ? "" : "s"}`;
+
+      // 5. Disk Writes per Batch of k Inserts
+      const writesPerSingle = useTiles ? Math.ceil(effDepth / 8) : effDepth;
+      const unbatchedWrites = k * writesPerSingle;
+      let batchWrites = unbatchedWrites;
+      if (useBatch && k > 1) {
+        if (useTiles) {
+          const tileLevels = Math.ceil(effDepth / 8);
+          let dirty = 0;
+          for (let t = 0; t < tileLevels; t++) {
+            const depthBits = t * 8;
+            if (optContiguous) {
+              dirty += Math.max(1, Math.ceil(k / (2 ** Math.max(0, L - depthBits))));
+            } else {
+              if (depthBits >= 50) dirty += k;
+              else {
+                const slots = 2 ** depthBits;
+                dirty += slots * (1 - (1 - 1 / slots) ** k);
+              }
+            }
+          }
+          batchWrites = Math.min(unbatchedWrites, Math.max(1, Math.round(dirty)));
+        } else {
+          let dirty = 0;
+          for (let d = 0; d < effDepth; d++) {
+            if (optContiguous) {
+              dirty += Math.max(1, Math.ceil(k / (2 ** Math.max(0, L - d))));
+            } else {
+              if (d >= 50) dirty += k;
+              else {
+                const slots = 2 ** d;
+                dirty += slots * (1 - (1 - 1 / slots) ** k);
+              }
+            }
+          }
+          batchWrites = Math.min(unbatchedWrites, Math.max(1, Math.round(dirty)));
+        }
+      }
+      document.getElementById("m-writes").textContent = `${batchWrites.toLocaleString()} I/O${batchWrites === 1 ? "" : "s"}`;
+      document.getElementById("m-writes-sub").textContent = useBatch && k > 1
+        ? `${(batchWrites / k).toFixed(2)} ${useTiles ? "tiles" : "rows"}/insert (vs ${unbatchedWrites.toLocaleString()} unbatched)`
+        : `${writesPerSingle} ${useTiles ? "tile" : "row"} write${writesPerSingle === 1 ? "" : "s"}/insert`;
+    }
+
+    ["opt-n-slider", "opt-k-slider", "opt-shortcuts", "opt-tiles", "opt-cache", "opt-bitmap", "opt-batch", "opt-prune"].forEach(id => {
+      document.getElementById(id).addEventListener("input", updateOptSim);
+      document.getElementById(id).addEventListener("change", updateOptSim);
+    });
+    document.getElementById("opt-mode-rand").addEventListener("click", () => {
+      optContiguous = false;
+      document.getElementById("opt-mode-rand").setAttribute("aria-pressed", "true");
+      document.getElementById("opt-mode-range").setAttribute("aria-pressed", "false");
+      updateOptSim();
+    });
+    document.getElementById("opt-mode-range").addEventListener("click", () => {
+      optContiguous = true;
+      document.getElementById("opt-mode-rand").setAttribute("aria-pressed", "false");
+      document.getElementById("opt-mode-range").setAttribute("aria-pressed", "true");
+      updateOptSim();
+    });
+    updateOptSim();
+
+    /* =========================================================================
+       8. Section 6: Interactive 8-Leaf Multi-Proof Deduplicator (with Live SVG!)
+    ========================================================================= */
+    const mpSelected = new Set([0, 1, 2, 3]);
+
+    function computeMultiProof8Detailed(indices) {
+      let known = new Set(indices);
+      const knownIds = new Set(indices.map(i => `0-${i}`));
+      const sibIds = new Set();
+      const needed = [];
+
+      for (let lv = 0; lv < 3; lv++) {
+        const nextKnown = new Set();
+        for (const idx of known) {
+          const sib = idx ^ 1;
+          if (!known.has(sib)) {
+            const id = `${lv}-${sib}`;
+            if (!sibIds.has(id)) {
+              sibIds.add(id);
+              needed.push(lv === 0 ? `L${sib}` : `N${lv}_${sib}`);
+            }
+          }
+          const parentIdx = idx >> 1;
+          nextKnown.add(parentIdx);
+          knownIds.add(`${lv + 1}-${parentIdx}`);
+        }
+        known = nextKnown;
+      }
+      return { needed, knownIds, sibIds };
+    }
+
+    function renderMultiProof() {
+      const row = document.getElementById("mp-leaf-chips");
+      row.innerHTML = "";
+      for (let i = 0; i < 8; i++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "leaf-chip";
+        b.textContent = `L${i}`;
+        b.setAttribute("aria-pressed", String(mpSelected.has(i)));
+        b.addEventListener("click", () => {
+          if (mpSelected.has(i)) {
+            if (mpSelected.size > 1) mpSelected.delete(i);
+          } else {
+            mpSelected.add(i);
+          }
+          renderMultiProof();
+        });
+        row.appendChild(b);
+      }
+
+      const sorted = Array.from(mpSelected).sort((a, b) => a - b);
+      const naiveHashes = sorted.length * 3;
+      const res = computeMultiProof8Detailed(sorted);
+      const saved = Math.round((1 - res.needed.length / naiveHashes) * 100);
+
+      // Draw mini 8-leaf SVG
+      const svg = document.getElementById("mp-svg");
+      svg.innerHTML = "";
+      const yByLv = [170, 118, 66, 14];
+      const wByLv = [76, 84, 92, 108];
+      const hBox = 32;
+      const pos = {};
+      for (let i = 0; i < 8; i++) pos[`0-${i}`] = { x: 18 + i * 92, y: yByLv[0], w: wByLv[0], label: `L${i}` };
+      for (let lv = 1; lv <= 3; lv++) {
+        const count = 8 >> lv;
+        for (let i = 0; i < count; i++) {
+          const c1 = pos[`${lv - 1}-${i * 2}`], c2 = pos[`${lv - 1}-${i * 2 + 1}`];
+          const cx = (c1.x + c1.w / 2 + c2.x + c2.w / 2) / 2;
+          pos[`${lv}-${i}`] = {
+            x: cx - wByLv[lv] / 2, y: yByLv[lv], w: wByLv[lv],
+            label: lv === 3 ? "ROOT" : `N${lv}_${i}`
+          };
+        }
+      }
+
+      for (let lv = 1; lv <= 3; lv++) {
+        const count = 8 >> lv;
+        for (let i = 0; i < count; i++) {
+          const pid = `${lv}-${i}`;
+          const p = pos[pid];
+          for (const ci of [i * 2, i * 2 + 1]) {
+            const cid = `${lv - 1}-${ci}`;
+            const c = pos[cid];
+            let stroke = "#252c40", sw = 1.3;
+            if (res.knownIds.has(pid) && res.knownIds.has(cid)) { stroke = "#5eead4"; sw = 2.1; }
+            else if (res.knownIds.has(pid) && res.sibIds.has(cid)) { stroke = "#fbbf24"; sw = 2.1; }
+            svg.appendChild(svgEl("line", {
+              x1: p.x + p.w / 2, y1: p.y + hBox, x2: c.x + c.w / 2, y2: c.y,
+              stroke, "stroke-width": sw
+            }));
+          }
+        }
+      }
+
+      for (const [id, nd] of Object.entries(pos)) {
+        const isKnown = res.knownIds.has(id);
+        const isSib = res.sibIds.has(id);
+        let fill = "#111520", stroke = "#293146", txt = "#64748b", role = "skip";
+        if (isSib) { fill = "#3b2d12"; stroke = "#fbbf24"; txt = "#fbbf24"; role = "SEND"; }
+        else if (isKnown) {
+          fill = id === "3-0" ? "#282046" : "#113532";
+          stroke = id === "3-0" ? "#c4b5fd" : "#5eead4";
+          txt = id === "3-0" ? "#c4b5fd" : "#5eead4";
+          role = id.startsWith("0-") ? "QUERY" : "CALC";
+        }
+        svg.appendChild(svgEl("rect", { x: nd.x, y: nd.y, width: nd.w, height: hBox, rx: 6, fill, stroke, "stroke-width": isSib || isKnown ? 1.7 : 1.1 }));
+        svg.appendChild(svgEl("text", {
+          x: nd.x + nd.w / 2, y: nd.y + 14, "text-anchor": "middle",
+          fill: txt, "font-size": 9, "font-family": "monospace", "font-weight": 700
+        }, nd.label));
+        svg.appendChild(svgEl("text", {
+          x: nd.x + nd.w / 2, y: nd.y + 26, "text-anchor": "middle",
+          fill: isSib || isKnown ? "#e2e8f0" : "#525f7a", "font-size": 8, "font-family": "monospace"
+        }, role));
+      }
+
+      document.getElementById("mp-savings-badge").textContent =
+        `Saved ${saved}% (${res.needed.length} vs ${naiveHashes} hashes)`;
+      document.getElementById("mp-result-box").innerHTML =
+        `<div>Selected leaves: <strong>${sorted.map(i => "L" + i).join(", ")}</strong></div>` +
+        `<div style="margin-top:.3rem;">Separate proofs: <strong>${naiveHashes} hashes</strong> (${naiveHashes * 32} B)</div>` +
+        `<div style="margin-top:.2rem;">Deduplicated multi-proof: <strong style="color:var(--mint);">${res.needed.length} hash${res.needed.length === 1 ? "" : "es"}</strong> (${res.needed.length * 32} B) → ${
+          res.needed.length === 0
+            ? "<span style='color:var(--mint);'>0 siblings needed! The selected leaves reconstruct the entire root by themselves.</span>"
+            : `<code>${res.needed.join(", ")}</code>`
+        }</div>`;
+    }
+
+    document.getElementById("mp-preset-range").addEventListener("click", () => {
+      mpSelected.clear(); [0, 1, 2, 3].forEach(i => mpSelected.add(i)); renderMultiProof();
+    });
+    document.getElementById("mp-preset-scatter").addEventListener("click", () => {
+      mpSelected.clear(); [0, 3, 6].forEach(i => mpSelected.add(i)); renderMultiProof();
+    });
+    document.getElementById("mp-preset-all").addEventListener("click", () => {
+      mpSelected.clear(); [0, 1, 2, 3, 4, 5, 6, 7].forEach(i => mpSelected.add(i)); renderMultiProof();
+    });
+    renderMultiProof();
+
+    /* =========================================================================
+       9. Section 7: Self-Check Quizzes (5 Questions + Score Tracker)
+    ========================================================================= */
+    const QUIZ_EXPLANATIONS = {
+      q1: {
+        ok: "Correct! Binary Merkle proofs grow with log₂(N). Going from 1,000 (~2¹⁰) to 1,000,000 (~2²⁰) only doubles the tree height from ~10 to ~20 hashes.",
+        no: "Not quite — Merkle proof size scales logarithmically (log₂ N). Multiplying records by 1,000× adds only ~10 hashes (320 B), roughly doubling the proof from ~10 to ~20 hashes."
+      },
+      q2: {
+        ok: "Spot on! A malicious server can easily sign a fresh valid tree after rewriting history. Only a consistency proof against your saved old root (STH_old) proves the old history is preserved verbatim.",
+        no: "Careful! Both inclusion proofs against STH_new and the server’s signature on STH_new will still pass after a history rewrite. Only a consistency proof linking STH_old → STH_new catches it."
+      },
+      q3: {
+        ok: "Exactly! Independent witnesses verify every consistency transition and refuse to cosign forked trees, ensuring Alice and Bob see the exact same global history.",
+        no: "Not quite — domain separation stops internal-node forgery, and tree radix affects proof size, not equivocation. Independent witness cosigning / gossip stops a rogue server from serving split histories."
+      },
+      q4: {
+        ok: "Yes! Because every key has a fixed slot and empty subtrees always collapse to the same EMPTY[h] constants, Sparse Merkle Trees are completely history-independent.",
+        no: "Actually, they are identical! Deleting a key resets its leaf to EMPTY[0], causing empty parents to re-collapse to EMPTY[h]—so the root depends solely on the current live key-value pairs."
+      },
+      q5: {
+        ok: "Correct! Packing 8 levels into 8 KB blobs cuts random SSD reads by 8×, and pinning the top 16 levels (~2.1 MB) in RAM eliminates upper-tree disk I/O altogether.",
+        no: "Not quite — tiling and RAM caching don’t change the client’s SHA-256 proof math or domain separation; they solve server-side random disk I/O (turning ~24 random SSD seeks into ~1 tile read)."
+      }
+    };
+
+    const quizAnswers = {};
+    function updateQuizScore() {
+      const answered = Object.keys(quizAnswers).length;
+      const correct = Object.values(quizAnswers).filter(Boolean).length;
+      document.getElementById("quiz-score").textContent =
+        `Answered ${answered} / 5 · Correct: ${correct}`;
+    }
+
+    document.querySelectorAll(".quiz-card").forEach(card => {
+      const qid = card.dataset.quiz;
+      const fb = card.querySelector(".quiz-feedback");
+      const opts = card.querySelectorAll(".quiz-opt");
+      opts.forEach(btn => {
+        btn.addEventListener("click", () => {
+          const isOk = btn.dataset.correct === "true";
+          quizAnswers[qid] = isOk;
+          opts.forEach(b => {
+            b.classList.remove("is-correct", "is-wrong");
+            b.setAttribute("aria-pressed", "false");
+          });
+          btn.classList.add(isOk ? "is-correct" : "is-wrong");
+          btn.setAttribute("aria-pressed", "true");
+          fb.hidden = false;
+          fb.innerHTML = `<strong style="color:${isOk ? "var(--mint)" : "var(--rose)"};">${isOk ? "✓ " : "✗ "}</strong>` +
+            QUIZ_EXPLANATIONS[qid][isOk ? "ok" : "no"];
+          updateQuizScore();
+        });
+      });
+    });
+
+    document.getElementById("quiz-reset-btn").addEventListener("click", () => {
+      Object.keys(quizAnswers).forEach(k => delete quizAnswers[k]);
+      document.querySelectorAll(".quiz-card").forEach(card => {
+        card.querySelectorAll(".quiz-opt").forEach(b => {
+          b.classList.remove("is-correct", "is-wrong");
+          b.removeAttribute("aria-pressed");
+        });
+        card.querySelector(".quiz-feedback").hidden = true;
+      });
+      updateQuizScore();
+    });
+
+    /* =========================================================================
+       10. Active Section Highlighting in Desktop Rail
+    ========================================================================= */
+    const railLinks = Array.from(document.querySelectorAll(".rail a"));
+    const sections = railLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            railLinks.forEach(a => {
+              a.setAttribute("aria-current", a.getAttribute("href") === "#" + entry.target.id ? "true" : "false");
+            });
+          }
+        });
+      }, { rootMargin: "-20% 0px -65% 0px" });
+      sections.forEach(s => io.observe(s));
+    }
+  })();
+  </script>
+</body>
+</html>
