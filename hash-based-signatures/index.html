@@ -1282,6 +1282,89 @@
       font-size: 0.9rem;
     }
 
+    /* Go Companion Code Drawers */
+    details.code-drawer {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-left: 4px solid var(--blue);
+      border-radius: var(--radius-sm);
+      margin-block: 1.05rem;
+      overflow: hidden;
+    }
+    details.code-drawer summary {
+      position: relative;
+      display: block;
+      cursor: pointer;
+      padding: 0.72rem 2.4rem 0.72rem 0.95rem;
+      font-weight: 650;
+      font-size: 0.9rem;
+      color: var(--ink);
+      list-style: none;
+    }
+    details.code-drawer summary::-webkit-details-marker { display: none; }
+    details.code-drawer summary::after {
+      content: "+";
+      position: absolute;
+      right: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      color: var(--blue);
+    }
+    details.code-drawer[open] summary::after { content: "−"; }
+    .go-badge {
+      display: inline-block;
+      font: 700 0.68rem/1.2 var(--mono);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: var(--blue-dim);
+      color: var(--blue);
+      border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent);
+      padding: 0.14rem 0.44rem;
+      border-radius: 5px;
+      margin-right: 0.48rem;
+      vertical-align: 0.05em;
+    }
+    .code-body {
+      border-top: 1px solid var(--line);
+      background: var(--bg-deep);
+    }
+    .code-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.85rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel-alt);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    pre.go-code {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      font: 0.81rem/1.6 var(--mono);
+      color: var(--text);
+      tab-size: 4;
+    }
+    pre.go-code code {
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+    .go-kw { color: var(--violet); font-weight: 600; }
+    .go-ty { color: var(--teal); }
+    .go-cm { color: var(--muted); font-style: italic; }
+    .go-st { color: var(--amber); }
+    .go-nu { color: var(--coral); }
+    .go-fn { color: var(--blue); }
+
     /* Glossary & References */
     .glossary-grid {
       display: grid;
@@ -1370,6 +1453,7 @@
         <a class="header-link" href="../ecdsa/">ECDSA</a>
         <a class="header-link" href="../merkle-tree/">Merkle Trees</a>
         <a class="header-link" href="../pay-to-taproot/">Taproot</a>
+        <button class="theme-btn" id="toggleAllGoBtn" type="button" aria-pressed="false" title="Expand or collapse all Go companion code blocks">Expand Go code</button>
         <button class="theme-btn" id="themeToggle" type="button" aria-label="Switch to light theme">Light mode</button>
       </div>
     </div>
@@ -1580,6 +1664,27 @@
           <strong>Key Terms on First Use:</strong> A hash function <code>H(x)</code> is <strong>preimage resistant</strong> (one-way) if given output <code>y = H(x)</code>, nobody can feasibly find any input that hashes to <code>y</code>. It is <strong>second-preimage resistant</strong> if given a specific input <code>x₁</code>, nobody can find a different <code>x₂ &ne; x₁</code> with <code>H(x₂) = H(x₁)</code>. Modern hash-based signatures (WOTS+, XMSS, SLH-DSA) are engineered so they don’t even require collision resistance—only second-preimage resistance!
         </div>
 
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>One-Way Hash Commitment (<code>SHA-256</code> primitive)</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Stdlib only (<code>crypto/sha256</code>, <code>crypto/subtle</code>) &middot; Every signature scheme below builds on this primitive</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">// CommitSecret hashes a 32-byte secret into a public commitment.
+// Anyone can check SHA256(secret) == commitment, yet even a quantum
+// computer cannot algebraically invert SHA-256 back to secret.
+func CommitSecret(secret [32]byte) [32]byte {
+	return sha256.Sum256(secret[:])
+}
+
+func VerifyCommitment(secret, commitment [32]byte) bool {
+	got := sha256.Sum256(secret[:])
+	return subtle.ConstantTimeCompare(got[:], commitment[:]) == 1
+}</code></pre>
+          </div>
+        </details>
+
         <div class="sandbox">
           <div class="sandbox-head">
             <div class="sandbox-title">
@@ -1687,6 +1792,78 @@
           </div>
         </details>
 
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>Lamport OTS: <code>KeyGen</code>, <code>Sign</code>, <code>Verify</code> &amp; Key-Reuse Forgery</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>256-bit Lamport OTS &middot; PK = 16,384 B, Sig = 8,192 B (strictly 1-time!)</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type LamportSecretKey [256][2][32]byte // 16,384 B (two 32 B secrets per bit)
+type LamportPublicKey [256][2][32]byte // 16,384 B (SHA-256 of each secret)
+type LamportSignature [256][32]byte    //  8,192 B (one revealed secret per bit)
+
+func LamportKeyGen() (LamportSecretKey, LamportPublicKey, error) {
+	var sk LamportSecretKey
+	var pk LamportPublicKey
+	for i := 0; i &lt; 256; i++ {
+		for bit := 0; bit &lt; 2; bit++ {
+			if _, err := rand.Read(sk[i][bit][:]); err != nil {
+				return sk, pk, err
+			}
+			pk[i][bit] = sha256.Sum256(sk[i][bit][:])
+		}
+	}
+	return sk, pk, nil
+}
+
+// LamportSign reveals one 32-byte secret per bit of SHA-256(msg).
+// WARNING: sk MUST be destroyed immediately after a single call!
+func LamportSign(sk *LamportSecretKey, msg []byte) LamportSignature {
+	digest := sha256.Sum256(msg)
+	var sig LamportSignature
+	for i := 0; i &lt; 256; i++ {
+		bit := (digest[i/8] &gt;&gt; (7 - i%8)) &amp; 1
+		sig[i] = sk[i][bit]
+	}
+	return sig
+}
+
+func LamportVerify(pk *LamportPublicKey, msg []byte, sig LamportSignature) bool {
+	digest := sha256.Sum256(msg)
+	for i := 0; i &lt; 256; i++ {
+		bit := (digest[i/8] &gt;&gt; (7 - i%8)) &amp; 1
+		got := sha256.Sum256(sig[i][:])
+		if subtle.ConstantTimeCompare(got[:], pk[i][bit][:]) != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+// LamportForgeFromReuse stitches secrets from two signatures made with the SAME key
+// to forge a valid signature for a third targetMsg Alice never signed.
+func LamportForgeFromReuse(msgA, msgB []byte, sigA, sigB LamportSignature, targetMsg []byte) (LamportSignature, bool) {
+	dA, dB, dT := sha256.Sum256(msgA), sha256.Sum256(msgB), sha256.Sum256(targetMsg)
+	var forged LamportSignature
+	for i := 0; i &lt; 256; i++ {
+		bitA := (dA[i/8] &gt;&gt; (7 - i%8)) &amp; 1
+		bitB := (dB[i/8] &gt;&gt; (7 - i%8)) &amp; 1
+		bitT := (dT[i/8] &gt;&gt; (7 - i%8)) &amp; 1
+		switch bitT {
+		case bitA:
+			forged[i] = sigA[i]
+		case bitB:
+			forged[i] = sigB[i]
+		default:
+			return forged, false // bitT was not revealed in either signature
+		}
+	}
+	return forged, true
+}</code></pre>
+          </div>
+        </details>
+
         <h3>Step 2B: WOTS+ (Winternitz Hash Chains + The Checksum Trap)</h3>
         <p>
           8,192 bytes for a single one-time signature is huge. <strong>Winternitz One-Time Signatures (WOTS+)</strong> shrink that signature by <strong>~4&times;</strong> by trading a tiny amount of hashing time for space. Instead of signing 1 bit per chain, WOTS+ groups bits into a base-<var>w</var> digit (typically <var>w</var> = 16, a 4-bit nibble from <code>0..15</code>) and builds a single <strong>hash chain</strong> of length <var>w</var> &minus; 1:
@@ -1769,6 +1946,79 @@
           </div>
         </details>
 
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>WOTS+: Hash Chains, Checksum, <code>Sign</code> &amp; Implicit <code>PKFromSig</code></summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Standard <code>w = 16, n = 32</code> &rarr; 64 message + 3 checksum = 67 chains (2,144 B)</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">const (
+	WotsW    = 16
+	WotsLen1 = 64 // 256 bits / 4 bits per base-16 nibble
+	WotsLen2 = 3  // floor(log16(64 * 15)) + 1 = 3 checksum nibbles
+	WotsLen  = WotsLen1 + WotsLen2 // 67 chains total
+)
+
+// WotsChain hashes forward `steps` times starting at step index `start`.
+func WotsChain(x [32]byte, start, steps int, pkSeed []byte, adrs ADRS) [32]byte {
+	cur := x
+	for i := start; i &lt; start+steps; i++ {
+		adrs.SetHashStep(uint32(i)) // unique tweak per chain step!
+		cur = TweakHash(pkSeed, adrs, cur[:])
+	}
+	return cur
+}
+
+// WotsDigitsWithChecksum turns a 32-byte digest into 64 nibbles + 3 checksum nibbles.
+// Increasing any message digit strictly decreases `csum`, blocking forward forgery.
+func WotsDigitsWithChecksum(digest [32]byte) [WotsLen]int {
+	var digits [WotsLen]int
+	csum := 0
+	for i := 0; i &lt; 32; i++ {
+		hi, lo := int(digest[i]&gt;&gt;4), int(digest[i]&amp;0x0f)
+		digits[2*i], digits[2*i+1] = hi, lo
+		csum += (WotsW - 1 - hi) + (WotsW - 1 - lo)
+	}
+	// Max csum is 64 * 15 = 960 (0x3c0), which fits in 3 base-16 nibbles
+	digits[WotsLen1] = (csum &gt;&gt; 8) &amp; 0x0f
+	digits[WotsLen1+1] = (csum &gt;&gt; 4) &amp; 0x0f
+	digits[WotsLen1+2] = csum &amp; 0x0f
+	return digits
+}
+
+// WotsSign hashes each chain secret start d[i] times (0..15).
+func WotsSign(sk [WotsLen][32]byte, digest [32]byte, pkSeed []byte, adrs ADRS) [WotsLen][32]byte {
+	digits := WotsDigitsWithChecksum(digest)
+	var sig [WotsLen][32]byte
+	kp := adrs.KeyPair()
+	adrs.SetType(AdrsWotsHash)
+	adrs.SetKeyPair(kp)
+	for i := 0; i &lt; WotsLen; i++ {
+		adrs.SetChain(uint32(i))
+		sig[i] = WotsChain(sk[i], 0, digits[i], pkSeed, adrs)
+	}
+	return sig
+}
+
+// WotsPKFromSig finishes the remaining (15 - d[i]) hashes on each chain to
+// implicitly recover the candidate WOTS+ public key (no WOTS+ PK sent in XMSS!).
+func WotsPKFromSig(sig [WotsLen][32]byte, digest [32]byte, pkSeed []byte, adrs ADRS) [WotsLen][32]byte {
+	digits := WotsDigitsWithChecksum(digest)
+	var recoveredPK [WotsLen][32]byte
+	kp := adrs.KeyPair()
+	adrs.SetType(AdrsWotsHash)
+	adrs.SetKeyPair(kp)
+	for i := 0; i &lt; WotsLen; i++ {
+		adrs.SetChain(uint32(i))
+		remaining := (WotsW - 1) - digits[i]
+		recoveredPK[i] = WotsChain(sig[i], digits[i], remaining, pkSeed, adrs)
+	}
+	return recoveredPK
+}</code></pre>
+          </div>
+        </details>
+
         <!-- NEW MINI-LAB: Winternitz parameter w trade-off -->
         <div class="sandbox">
           <div class="sandbox-head">
@@ -1817,6 +2067,54 @@
             <strong>Layer address (bytes 0–3):</strong> Identifies which vertical hypertree layer (<code>0..6</code> in <code>SLH-DSA-128s</code>, or <code>0</code> in single-tree XMSS) this hash belongs to—ensuring a hash from Layer 0 can never collide meaningfully with a hash from Layer 6.
           </div>
         </div>
+
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>32-Byte <code>ADRS</code> Layout &amp; Tweakable Hash <code>F(PK.seed, ADRS, x)</code></summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Matches FIPS 205 §4.2 <code>setTypeAndClear</code> byte layout (using <code>encoding/binary</code>)</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">const (
+	AdrsWotsHash  uint32 = 0 // WOTS+ hash chain step
+	AdrsWotsPK    uint32 = 1 // WOTS+ endpoint compression (L-tree / T_len)
+	AdrsTree      uint32 = 2 // Merkle tree internal node hash
+	AdrsForsTree  uint32 = 3 // FORS leaf / tree node
+	AdrsForsRoots uint32 = 4 // FORS k-roots compression -> FORS_PK
+)
+
+// ADRS is the 32-byte domain-separation address keyed into every hash call.
+type ADRS [32]byte
+
+func (a *ADRS) SetLayer(layer uint32)   { binary.BigEndian.PutUint32(a[0:4], layer) }
+func (a *ADRS) SetTree(tree uint64)     { binary.BigEndian.PutUint64(a[8:16], tree) }
+func (a *ADRS) SetKeyPair(kp uint32)    { binary.BigEndian.PutUint32(a[20:24], kp) }
+func (a *ADRS) KeyPair() uint32         { return binary.BigEndian.Uint32(a[20:24]) }
+func (a *ADRS) SetChain(chain uint32)   { binary.BigEndian.PutUint32(a[24:28], chain) }
+func (a *ADRS) SetHashStep(step uint32) { binary.BigEndian.PutUint32(a[28:32], step) }
+
+// SetType writes the 4-byte role type and zeros bytes 20..31 (FIPS 205 setTypeAndClear)
+// so leftover WOTS+ keypair/chain fields never leak into Merkle tree node hashes!
+func (a *ADRS) SetType(typ uint32) {
+	binary.BigEndian.PutUint32(a[16:20], typ)
+	clear(a[20:32])
+}
+
+// TweakHash models F(PK.seed, ADRS, x): every chain step, leaf, and tree node
+// behaves like an independent hash function, blocking multi-target attacks.
+func TweakHash(pkSeed []byte, adrs ADRS, data ...[]byte) [32]byte {
+	h := sha256.New()
+	h.Write(pkSeed)
+	h.Write(adrs[:])
+	for _, chunk := range data {
+		h.Write(chunk)
+	}
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}</code></pre>
+          </div>
+        </details>
       </section>
 
       <!-- =============================================================== -->
@@ -1972,6 +2270,99 @@
           </div>
         </details>
 
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>XMSS: Leaf Compression, Stateful <code>Sign</code> &amp; Implicit Merkle <code>Verify</code></summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Notice atomic state persistence in <code>Sign</code> &amp; implicit WOTS+ recovery in <code>XMSSRootFromSig</code></span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type XMSSKey struct {
+	Height  int        // tree height h (2^h one-time leaves)
+	NextIdx uint32     // STATEFUL counter: must advance atomically per signature!
+	SKSeed  [32]byte   // derives all WOTS+ keys deterministically
+	PKSeed  [32]byte
+	Root    [32]byte   // permanent public key root
+	Leaves  [][32]byte // compressed WOTS+ leaf hashes
+}
+
+type XMSSSignature struct {
+	Idx      uint32
+	WotsSig  [WotsLen][32]byte // 2,144 B (WOTS+ public key is NOT sent!)
+	AuthPath [][32]byte        // h sibling hashes climbing to Root
+}
+
+// CompressWotsPK folds 67 WOTS+ endpoints into one 32-byte Merkle leaf
+// (modeling RFC 8391's L-tree / FIPS 205's T_len compression).
+func CompressWotsPK(wotsPK [WotsLen][32]byte, pkSeed []byte, adrs ADRS) [32]byte {
+	kp := adrs.KeyPair()
+	adrs.SetType(AdrsWotsPK)
+	adrs.SetKeyPair(kp)
+	chunks := make([][]byte, WotsLen)
+	for i := 0; i &lt; WotsLen; i++ {
+		chunks[i] = wotsPK[i][:]
+	}
+	return TweakHash(pkSeed, adrs, chunks...)
+}
+
+// Sign consumes one leaf index and persists NextIdx BEFORE releasing the signature.
+func (k *XMSSKey) Sign(msg []byte, persistState func(nextIdx uint32) error) (XMSSSignature, error) {
+	if int(k.NextIdx) &gt;= len(k.Leaves) {
+		return XMSSSignature{}, errors.New("xmss key exhausted: all leaves spent")
+	}
+	idx := k.NextIdx
+	k.NextIdx++
+	if err := persistState(k.NextIdx); err != nil {
+		return XMSSSignature{}, err // NEVER return a signature if state commit failed!
+	}
+
+	var adrs ADRS
+	adrs.SetKeyPair(idx)
+	wsk, _ := WotsKeyGen(k.SKSeed[:], k.PKSeed[:], adrs)
+	digest := sha256.Sum256(msg)
+
+	return XMSSSignature{
+		Idx:      idx,
+		WotsSig:  WotsSign(wsk, digest, k.PKSeed[:], adrs),
+		AuthPath: buildAuthPath(k.Leaves, idx, k.PKSeed[:], 0, 0),
+	}, nil
+}
+
+// XMSSRootFromSig recovers the WOTS+ leaf implicitly and climbs h auth siblings.
+func XMSSRootFromSig(digest [32]byte, sig XMSSSignature, pkSeed []byte, layer uint32, tree uint64) [32]byte {
+	var adrs ADRS
+	adrs.SetLayer(layer)
+	adrs.SetTree(tree)
+	adrs.SetKeyPair(sig.Idx)
+
+	// 1. Finish WOTS+ chains -> compress 67 endpoints into candidate leaf L_idx
+	recoveredWPK := WotsPKFromSig(sig.WotsSig, digest, pkSeed, adrs)
+	node := CompressWotsPK(recoveredWPK, pkSeed, adrs)
+
+	// 2. Climb h Merkle levels using binary bits of sig.Idx for left/right order
+	adrs.SetType(AdrsTree)
+	idx := sig.Idx
+	for lvl, sibling := range sig.AuthPath {
+		adrs.SetTreeHeight(uint32(lvl + 1))
+		adrs.SetTreeIndex(idx &gt;&gt; 1)
+		if idx&amp;1 == 0 {
+			node = TweakHash(pkSeed, adrs, node[:], sibling[:]) // current is left child
+		} else {
+			node = TweakHash(pkSeed, adrs, sibling[:], node[:]) // current is right child
+		}
+		idx &gt;&gt;= 1
+	}
+	return node
+}
+
+func XMSSVerify(pkRoot, pkSeed [32]byte, msg []byte, sig XMSSSignature) bool {
+	digest := sha256.Sum256(msg)
+	candidateRoot := XMSSRootFromSig(digest, sig, pkSeed[:], 0, 0)
+	return subtle.ConstantTimeCompare(candidateRoot[:], pkRoot[:]) == 1
+}</code></pre>
+          </div>
+        </details>
+
         <div class="callout warn">
           <strong>The Stateful Footgun (Why XMSS Breaks Seed-Phrase Wallets):</strong> With <a href="../ecdsa/">ECDSA</a> or <a href="../ed25519/">Ed25519</a>, you can restore a 12-word seed phrase onto a second laptop and keep signing safely forever. In XMSS, the secret key <strong>must mutate atomically</strong> after every signature (<code>idx++</code>). If a cloud backup restores an older wallet file, a VM snapshot rolls back, or two hardware wallets share one seed without lockstep sync, reusing a single leaf index lets an attacker combine the two WOTS+ signatures and forge new transactions!
         </div>
@@ -2063,6 +2454,59 @@
           </p>
         </div>
 
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>FIPS 205 <code>H<sub>msg</sub></code> Hedged Randomizer &amp; Bit-Slicing (<code>SLH-DSA-128s</code>)</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Exact 30-byte digest split: 21 B FORS indices + 7 B <code>idx_tree</code> + 2 B <code>idx_leaf</code></span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type SLHCoords struct {
+	R           [16]byte   // 16 B randomizer included in signature
+	ForsIndices [14]uint16 // 14 × 12-bit FORS leaf indices (0..4095)
+	IdxTree     uint64     // 54-bit bottom XMSS tree index (0 .. 2^54 - 1)
+	IdxLeaf     uint32     //  9-bit leaf index inside that bottom tree (0..511)
+}
+
+func DeriveSLHCoords128s(skPRF, pkSeed, pkRoot, optRand, msg []byte) SLHCoords {
+	// 1. Hedged randomizer R = PRF_msg(SK.prf, optRand, msg)
+	//    Pass pkSeed as optRand for deterministic (non-hedged) signing.
+	prf := sha256.New()
+	prf.Write(skPRF)
+	prf.Write(optRand)
+	prf.Write(msg)
+	var r [16]byte
+	copy(r[:], prf.Sum(nil)[:16])
+
+	// 2. Compute H_msg(R, PK.seed, PK.root, msg) -> 30-byte digest (21 + 7 + 2)
+	h := sha256.New()
+	h.Write(r[:])
+	h.Write(pkSeed)
+	h.Write(pkRoot)
+	h.Write(msg)
+	digest := h.Sum(nil)
+
+	var out SLHCoords
+	out.R = r
+
+	// Slice 21 bytes (168 bits) into 14 × 12-bit FORS indices
+	md := digest[0:21]
+	for i := 0; i &lt; 14; i += 2 {
+		b0, b1, b2 := md[(i/2)*3], md[(i/2)*3+1], md[(i/2)*3+2]
+		out.ForsIndices[i] = (uint16(b0) &lt;&lt; 4) | uint16(b1&gt;&gt;4)
+		out.ForsIndices[i+1] = (uint16(b1&amp;0x0f) &lt;&lt; 8) | uint16(b2)
+	}
+
+	// Slice 7 bytes -> 54-bit idx_tree; slice 2 bytes -> 9-bit idx_leaf
+	var treeBuf [8]byte
+	copy(treeBuf[1:], digest[21:28])
+	out.IdxTree = binary.BigEndian.Uint64(treeBuf[:]) &amp; ((1 &lt;&lt; 54) - 1)
+	out.IdxLeaf = uint32(binary.BigEndian.Uint16(digest[28:30])) &amp; 0x1ff
+	return out
+}</code></pre>
+          </div>
+        </details>
+
         <h3>Step 4B: Inside FORS (Forest of Random Subsets)</h3>
         <p>
           A FORS key consists of <var>k</var> miniature Merkle trees, each of height <var>a</var> (so <var>t</var> = 2<sup><var>a</var></sup> secret leaves per tree). To sign the message digest <code>md</code>, Alice splits <code>md</code> into <var>k</var> indices and reveals <strong>one secret leaf + its authentication path from each of the <var>k</var> trees</strong>. All <var>k</var> tree roots hash together into a single <strong>FORS Public Key</strong>—and <em>that</em> FORS Public Key is what the bottom XMSS tree’s WOTS+ leaf signs!
@@ -2108,6 +2552,97 @@
             </div>
           </div>
         </div>
+
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>FORS Few-Time Signature: <code>FORSSign</code> &amp; <code>FORSPKFromSig</code></summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Reveals 1 secret leaf + auth path per tree, then folds all <code>k</code> roots into <code>FORS_PK</code></span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type FORSTreeSig struct {
+	SecretLeaf [32]byte   // revealed preimage leaf for this tree's index
+	AuthPath   [][32]byte // height-a sibling hashes up to this tree's root
+}
+
+// FORSSign reveals 1 secret leaf + auth path from each of k FORS trees,
+// returning both the FORS signature and the combined FORS_PK (signed by Layer 0).
+func FORSSign(indices []uint32, k, a int, skSeed, pkSeed []byte, baseAdrs ADRS) ([]FORSTreeSig, [32]byte) {
+	t := 1 &lt;&lt; a // 2^a leaves per FORS tree
+	sigs := make([]FORSTreeSig, k)
+	roots := make([][]byte, k)
+	kp := baseAdrs.KeyPair()
+
+	for tree := 0; tree &lt; k; tree++ {
+		leaves := make([][32]byte, t)
+		var chosen [32]byte
+		adrs := baseAdrs
+		adrs.SetType(AdrsForsTree)
+		adrs.SetKeyPair(kp)
+
+		for leaf := 0; leaf &lt; t; leaf++ {
+			adrs.SetTreeHeight(0)
+			adrs.SetTreeIndex(uint32(tree*t + leaf))
+			skLeaf := TweakHash(skSeed, adrs, []byte("fors-sk"))
+			if uint32(leaf) == indices[tree] {
+				chosen = skLeaf
+			}
+			leaves[leaf] = TweakHash(pkSeed, adrs, skLeaf[:])
+		}
+		sigs[tree] = FORSTreeSig{
+			SecretLeaf: chosen,
+			AuthPath:   buildAuthPath(leaves, indices[tree], pkSeed, 0, uint64(tree)),
+		}
+		r := computeMerkleRoot(leaves, pkSeed, 0, uint64(tree))
+		roots[tree] = r[:]
+	}
+
+	pkAdrs := baseAdrs
+	pkAdrs.SetType(AdrsForsRoots)
+	pkAdrs.SetKeyPair(kp)
+	return sigs, TweakHash(pkSeed, pkAdrs, roots...)
+}
+
+// FORSPKFromSig recomputes all k FORS tree roots from revealed leaves &amp; paths,
+// then hashes those k roots together into the candidate FORS_PK.
+func FORSPKFromSig(indices []uint32, sigs []FORSTreeSig, a int, pkSeed []byte, baseAdrs ADRS) [32]byte {
+	t := 1 &lt;&lt; a
+	roots := make([][]byte, len(sigs))
+	kp := baseAdrs.KeyPair()
+
+	for tree, ts := range sigs {
+		adrs := baseAdrs
+		adrs.SetType(AdrsForsTree)
+		adrs.SetKeyPair(kp)
+		adrs.SetTreeHeight(0)
+		adrs.SetTreeIndex(uint32(tree*t) + indices[tree])
+		node := TweakHash(pkSeed, adrs, ts.SecretLeaf[:])
+
+		idx := indices[tree]
+		var treeAdrs ADRS
+		treeAdrs.SetTree(uint64(tree))
+		treeAdrs.SetType(AdrsTree)
+		for lvl, sib := range ts.AuthPath {
+			treeAdrs.SetTreeHeight(uint32(lvl + 1))
+			treeAdrs.SetTreeIndex(idx &gt;&gt; 1)
+			if idx&amp;1 == 0 {
+				node = TweakHash(pkSeed, treeAdrs, node[:], sib[:])
+			} else {
+				node = TweakHash(pkSeed, treeAdrs, sib[:], node[:])
+			}
+			idx &gt;&gt;= 1
+		}
+		r := node
+		roots[tree] = r[:]
+	}
+
+	pkAdrs := baseAdrs
+	pkAdrs.SetType(AdrsForsRoots)
+	pkAdrs.SetKeyPair(kp)
+	return TweakHash(pkSeed, pkAdrs, roots...)
+}</code></pre>
+          </div>
+        </details>
 
         <h3>Step 4C: The Full Hypertree &amp; Signature Anatomy (<code>128s</code> vs. <code>128f</code>)</h3>
         <p>
@@ -2157,6 +2692,90 @@
               <li><strong>SLH-DSA-128s</strong> (<code>n=16, h=63, d=7, a=12, k=14, &ell;=35</code>): <code>16 &times; (1 + 14&times;13 + 63 + 7&times;35) = 16 &times; (1 + 182 + 63 + 245) = 16 &times; 491 = <strong>7,856 bytes</strong></code>.</li>
               <li><strong>SLH-DSA-128f</strong> (<code>n=16, h=66, d=22, a=6, k=33, &ell;=35</code>): <code>16 &times; (1 + 33&times;7 + 66 + 22&times;35) = 16 &times; (1 + 231 + 66 + 770) = 16 &times; 1,068 = <strong>17,088 bytes</strong></code>.</li>
             </ul>
+          </div>
+        </details>
+
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>Full Stateless Hypertree: <code>SLHSign</code> &amp; <code>SLHVerify</code> End-to-End</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Ties <code>H_msg</code> + <code>FORS</code> + <code>d</code> stacked <code>XMSS</code> subtrees together in ~45 lines</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type SLHParams struct {
+	D, SubH int // d hypertree layers × subH height/layer (128s: 7×9; 128f: 22×3)
+	K, A    int // FORS forest: k trees of height a      (128s: 14×12; 128f: 33×6)
+}
+
+type SLHSignature struct {
+	R         [16]byte        // randomizer used to derive routing coordinates
+	ForsSig   []FORSTreeSig   // signs message digest md
+	LayerSigs []XMSSSignature // d stacked XMSS signatures climbing bottom -> top
+}
+
+// SLHSign signs msg completely statelessly: FORS signs md, then each virtual
+// XMSS subtree signs the root of the layer directly beneath it.
+func SLHSign(p SLHParams, skSeed, skPRF, pkSeed, pkRoot, optRand, msg []byte) SLHSignature {
+	// 1. Route message to (R, forsIdx, idxTree, idxLeaf) — zero state stored!
+	coords := DeriveSLHCoords128s(skPRF, pkSeed, pkRoot, optRand, msg)
+	forsIdx, idxTree, idxLeaf := sliceCoordsForParams(p, coords)
+
+	// 2. Sign message digest with FORS -> produces FORS_PK as initial currRoot
+	var forsAdrs ADRS
+	forsAdrs.SetTree(idxTree)
+	forsAdrs.SetKeyPair(idxLeaf)
+	forsSig, currRoot := FORSSign(forsIdx, p.K, p.A, skSeed, pkSeed, forsAdrs)
+
+	// 3. Climb all d hypertree layers bottom-up (building ONLY 1 subtree per layer)
+	layerSigs := make([]XMSSSignature, p.D)
+	subMask := uint64((1 &lt;&lt; p.SubH) - 1)
+	for layer := 0; layer &lt; p.D; layer++ {
+		leaves := buildSubtreeLeaves(skSeed, pkSeed, uint32(layer), idxTree, p.SubH)
+		var adrs ADRS
+		adrs.SetLayer(uint32(layer))
+		adrs.SetTree(idxTree)
+		adrs.SetKeyPair(idxLeaf)
+		wsk, _ := WotsKeyGen(skSeed, pkSeed, adrs)
+
+		layerSigs[layer] = XMSSSignature{
+			Idx:      idxLeaf,
+			WotsSig:  WotsSign(wsk, currRoot, pkSeed, adrs),
+			AuthPath: buildAuthPath(leaves, idxLeaf, pkSeed, uint32(layer), idxTree),
+		}
+		currRoot = computeMerkleRoot(leaves, pkSeed, uint32(layer), idxTree)
+
+		// Advance coordinates to parent tree one layer higher
+		idxLeaf = uint32(idxTree &amp; subMask)
+		idxTree &gt;&gt;= uint(p.SubH)
+	}
+	return SLHSignature{R: coords.R, ForsSig: forsSig, LayerSigs: layerSigs}
+}
+
+// SLHVerify verifies bottom-up: Message -> FORS_PK -> Layer 0..d-1 -> PK.root!
+func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
+	// 1. Re-derive (forsIdx, idxTree, idxLeaf) from sig.R + msg
+	forsIdx, idxTree, idxLeaf := recomputeRouting(p, sig.R, pkSeed, pkRoot, msg)
+
+	// 2. Recover candidate FORS_PK from the message's FORS leaves &amp; paths
+	var forsAdrs ADRS
+	forsAdrs.SetTree(idxTree)
+	forsAdrs.SetKeyPair(idxLeaf)
+	currRoot := FORSPKFromSig(forsIdx, sig.ForsSig, p.A, pkSeed, forsAdrs)
+
+	// 3. Climb all d XMSS layers bottom-up (implicit WOTS+ recovery at each layer)
+	subMask := uint64((1 &lt;&lt; p.SubH) - 1)
+	for layer := 0; layer &lt; p.D; layer++ {
+		if sig.LayerSigs[layer].Idx != idxLeaf {
+			return false
+		}
+		currRoot = XMSSRootFromSig(currRoot, sig.LayerSigs[layer], pkSeed, uint32(layer), idxTree)
+		idxLeaf = uint32(idxTree &amp; subMask)
+		idxTree &gt;&gt;= uint(p.SubH)
+	}
+
+	// 4. Final recomputed top root must match Alice's published 32-byte PK!
+	return subtle.ConstantTimeCompare(currRoot[:], pkRoot) == 1
+}</code></pre>
           </div>
         </details>
 
@@ -2340,6 +2959,7 @@
                   <tr><td><strong>Deterministic vs. Hedged signing</strong></td><td>Demonstrated in the <code>H<sub>msg</sub></code> router</td><td>FIPS 205 defaults to <strong>hedged randomized signing</strong> (mixing <code>opt_rand</code> with <code>SK.prf</code> and message), defending against fault-injection attacks—just like BIP-340 Schnorr!</td></tr>
                   <tr><td><strong>FORS &amp; Hypertree scale</strong></td><td>4 trees &times; 8 leaves</td><td><code>SLH-DSA-128s</code> uses <strong>14 FORS trees &times; 4,096 leaves</strong> under a <strong>7-layer hypertree of height 63</strong> (2<sup>63</sup> bottom leaves).</td></tr>
                   <tr><td><strong>XMSS state safety</strong></td><td>In-memory integer <code>idx</code></td><td>Audited HSMs use atomic write-ahead flash counters, pre-reserve index blocks before signing, and refuse to sign if durable commit fails.</td></tr>
+                  <tr><td><strong>Companion Go snippets</strong></td><td>Pure Go stdlib (<code>crypto/sha256</code>) mirroring exact algorithm flow</td><td>Use audited, constant-time FIPS 205 / RFC 8391 libraries (e.g. Cloudflare <code>circl/sign/slhdsa</code> or OpenSSL/OQS bindings) in production—never roll custom crypto primitives.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -3766,6 +4386,74 @@
         card.querySelector(".quiz-feedback").hidden = true;
       });
       updateScore();
+    });
+
+    // =========================================================================
+    // Go Companion Code: Single-Pass Syntax Highlighting, Copy & Expand-All
+    // =========================================================================
+    const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const GO_KW = new Set(["package","import","type","struct","func","return","for","range","if","else","switch","case","default","var","const","make","len","copy","append","clear"]);
+    const GO_TY = new Set(["byte","int","uint","uint16","uint32","uint64","bool","error","string"]);
+    const goTokenRe = /(\/\/[^\n]*)|("(?:\\.|[^"\\])*")|\b(0x[0-9a-fA-F]+|\d+)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b/g;
+
+    function highlightGo(src) {
+      let out = "";
+      let last = 0;
+      let m;
+      goTokenRe.lastIndex = 0;
+      while ((m = goTokenRe.exec(src)) !== null) {
+        if (m.index > last) out += escHtml(src.slice(last, m.index));
+        if (m[1]) out += `<span class="go-cm">${escHtml(m[1])}</span>`;
+        else if (m[2]) out += `<span class="go-st">${escHtml(m[2])}</span>`;
+        else if (m[3]) out += `<span class="go-nu">${escHtml(m[3])}</span>`;
+        else if (m[4]) {
+          const w = m[4];
+          if (GO_KW.has(w)) out += `<span class="go-kw">${w}</span>`;
+          else if (GO_TY.has(w)) out += `<span class="go-ty">${w}</span>`;
+          else if (src[goTokenRe.lastIndex] === "(") out += `<span class="go-fn">${w}</span>`;
+          else out += w;
+        }
+        last = goTokenRe.lastIndex;
+      }
+      if (last < src.length) out += escHtml(src.slice(last));
+      return out;
+    }
+
+    document.querySelectorAll("pre.go-code code.lang-go").forEach(codeEl => {
+      const raw = codeEl.textContent;
+      codeEl.dataset.raw = raw;
+      codeEl.innerHTML = highlightGo(raw);
+    });
+
+    document.querySelectorAll(".copy-go-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const drawer = btn.closest("details.code-drawer");
+        const codeEl = drawer && drawer.querySelector("code.lang-go");
+        const text = codeEl ? (codeEl.dataset.raw || codeEl.textContent) : "";
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.textContent = "Copied ✓";
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          btn.textContent = "Copied ✓";
+        }
+        setTimeout(() => { btn.textContent = "Copy Go"; }, 1600);
+      });
+    });
+
+    const toggleAllGoBtn = document.getElementById("toggleAllGoBtn");
+    const goDrawers = Array.from(document.querySelectorAll("details.code-drawer"));
+    let allGoOpen = false;
+    toggleAllGoBtn.addEventListener("click", () => {
+      allGoOpen = !allGoOpen;
+      goDrawers.forEach(d => { d.open = allGoOpen; });
+      toggleAllGoBtn.textContent = allGoOpen ? "Collapse Go code" : "Expand Go code";
+      toggleAllGoBtn.setAttribute("aria-pressed", String(allGoOpen));
     });
   })();
   </script>
