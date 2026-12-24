@@ -1365,6 +1365,77 @@
     .go-nu { color: var(--coral); }
     .go-fn { color: var(--blue); }
 
+    /* Proposal Explorer & Wallet Readiness Checklist */
+    .prop-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+      gap: 0.7rem;
+      margin-top: 0.75rem;
+    }
+    .prop-meta-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 0.6rem 0.78rem;
+      font-size: 0.84rem;
+    }
+    .prop-meta-box dt {
+      font: 700 0.69rem/1.3 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.18rem;
+    }
+    .prop-meta-box dd { margin: 0; color: var(--ink); }
+
+    .checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 0.52rem;
+      margin-top: 0.8rem;
+    }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.68rem;
+      background: var(--bg-deep);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 0.68rem 0.88rem;
+      cursor: pointer;
+      font-size: 0.88rem;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .check-item:hover { border-color: var(--violet); }
+    .check-item.checked {
+      border-color: var(--green);
+      background: color-mix(in srgb, var(--green) 8%, var(--bg-deep));
+    }
+    .check-item input[type="checkbox"] {
+      margin-top: 0.24rem;
+      accent-color: var(--teal);
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .check-item-body { flex: 1; }
+    .check-item-title {
+      display: block;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .check-item-title .tag {
+      margin-left: 0.38rem;
+      vertical-align: 0.06em;
+    }
+    .check-item-desc {
+      display: block;
+      margin-top: 0.2rem;
+      color: var(--muted);
+      font-size: 0.83rem;
+    }
+
     /* Glossary & References */
     .glossary-grid {
       display: grid;
@@ -1524,7 +1595,7 @@
         </div>
         <div>
           <dt>Hands-On Labs</dt>
-          <dd>8 interactive labs &amp; visualizers using real SHA-256: forge a reused Lamport key, test the WOTS+ checksum trap, inspect 32-byte <code>ADRS</code> tweaks, roll back an XMSS backup, stress-test FORS collisions, and compare FIPS 205 profiles.</dd>
+          <dd>11 interactive labs &amp; visualizers using real SHA-256: Lamport reuse forgery, WOTS+ checksums, 32-byte <code>ADRS</code> tweaks, XMSS rollback, FORS collisions, FIPS 205 hypertree, BTC/ETH PQ proposal explorer, and a self-custody wallet transport &amp; readiness audit.</dd>
         </div>
       </dl>
     </div>
@@ -1539,28 +1610,31 @@
         <a href="#sec-xmss"><span>03</span> XMSS (Stateful)</a>
         <a href="#sec-sphincs"><span>04</span> SPHINCS+ / SLH-DSA</a>
         <a href="#sec-tradeoffs"><span>05</span> Size vs. Speed</a>
-        <a href="#sec-realworld"><span>06</span> ETH, BTC &amp; Standards</a>
-        <a href="#sec-checks"><span>07</span> Checks &amp; Glossary</a>
+        <a href="#sec-realworld"><span>06</span> BTC, ETH &amp; Standards</a>
+        <a href="#sec-wallet"><span>07</span> Self-Custody Playbook</a>
+        <a href="#sec-checks"><span>08</span> Checks &amp; Glossary</a>
       </nav>
       <div class="rail-foot">
         <div>Related lessons:</div>
         <a href="../ecdsa/">ECDSA (secp256k1) →</a><br>
         <a href="../merkle-tree/">Merkle Trees →</a><br>
-        <a href="../pay-to-taproot/">Bitcoin Taproot →</a>
+        <a href="../pay-to-taproot/">Bitcoin Taproot →</a><br>
+        <a href="../ethereum/eip-7702/">Ethereum EIP-7702 →</a>
       </div>
     </aside>
 
     <main id="main" class="lesson" tabindex="-1">
       <details class="mobile-toc">
-        <summary>Jump to a chapter (7 sections)</summary>
+        <summary>Jump to a chapter (8 sections)</summary>
         <nav aria-label="Mobile chapter navigation">
           <a href="#sec-why">01 · Why Pure Hashes?</a>
           <a href="#sec-ots">02 · Lamport &amp; WOTS+</a>
           <a href="#sec-xmss">03 · XMSS (Stateful)</a>
           <a href="#sec-sphincs">04 · SPHINCS+ / SLH-DSA</a>
           <a href="#sec-tradeoffs">05 · Size vs. Speed</a>
-          <a href="#sec-realworld">06 · ETH, BTC &amp; Standards</a>
-          <a href="#sec-checks">07 · Checks &amp; Glossary</a>
+          <a href="#sec-realworld">06 · BTC, ETH &amp; Standards</a>
+          <a href="#sec-wallet">07 · Self-Custody Playbook</a>
+          <a href="#sec-checks">08 · Checks &amp; Glossary</a>
         </nav>
       </details>
 
@@ -2847,12 +2921,15 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
               <select id="schemeSelect">
                 <option value="secp256k1">secp256k1 (ECDSA / Schnorr — Classical)</option>
                 <option value="ed25519">Ed25519 (EdDSA — Classical)</option>
-                <option value="mldsa44">ML-DSA-44 (FIPS 204 — Lattice Cat 2)</option>
-                <option value="mldsa65">ML-DSA-65 (FIPS 204 — Lattice Cat 3)</option>
+                <option value="shrincs_fast">SHRINCS Stateful Fast-Path (BIP-363 Draft — Hash)</option>
+                <option value="fndsa512">FN-DSA-512 / Falcon (FIPS 206 Draft — NTRU Lattice)</option>
+                <option value="mldsa44">ML-DSA-44 (FIPS 204 — Module Lattice Cat 2)</option>
+                <option value="mldsa65">ML-DSA-65 (FIPS 204 — Module Lattice Cat 3)</option>
                 <option value="xmss10">XMSS-SHA2_10_256 (RFC 8391 — Stateful)</option>
                 <option value="xmss20">XMSS-SHA2_20_256 (RFC 8391 — Stateful)</option>
                 <option value="xmssmt40">XMSS-MT_40/2_256 (RFC 8391 — Stateful)</option>
                 <option value="slh128_24">SLH-DSA-128-24 (SP 800-230 Draft — 2²⁴ cap)</option>
+                <option value="shrincs_fb">SHRINCS Stateless Fallback (BIP-363 Draft — Hash)</option>
                 <option value="slh128s" selected>SLH-DSA-SHA2-128s (FIPS 205 — Small)</option>
                 <option value="slh128f">SLH-DSA-SHA2-128f (FIPS 205 — Fast)</option>
                 <option value="slh192s">SLH-DSA-SHA2-192s (FIPS 205 — Cat 3 Small)</option>
@@ -2879,13 +2956,15 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
             </thead>
             <tbody>
               <tr><td><strong>secp256k1 / Ed25519</strong></td><td>Yes</td><td>ECDLP (broken by Shor)</td><td class="mono">32–33 B</td><td class="mono">64–65 B</td><td>Today’s BTC / ETH / SSH / TLS</td></tr>
-              <tr><td><strong>XMSS-SHA2_20_256</strong></td><td>No (2<sup>20</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">2,820 B</td><td>Root CAs, HSM firmware, ETH validators</td></tr>
+              <tr><td><strong>SHRINCS</strong> <em>(BIP-363 draft)</em></td><td>Hybrid (stateful + fallback)</td><td>Hashes only (SHA-256)</td><td class="mono">32 B</td><td class="mono">324–548 B / ~5.8 KB</td><td>Proposed BTC UTXO fast-path + backup-safe fallback</td></tr>
+              <tr><td><strong>FN-DSA-512</strong> <em>(Falcon / FIPS 206 draft)</em></td><td>Yes</td><td>NTRU Lattices</td><td class="mono">897 B</td><td class="mono">~666 B</td><td>Bandwidth-tight PQ sigs (EIP-8052); tricky FPU signing</td></tr>
+              <tr><td><strong>ML-DSA-44 / 65</strong> <em>(FIPS 204)</em></td><td>Yes</td><td>Module Lattices</td><td class="mono">1,312 / 1,952 B</td><td class="mono">2,420 / 3,309 B</td><td>General-purpose PQ workhorse (TLS, EIP-8051)</td></tr>
+              <tr><td><strong>XMSS-SHA2_20_256</strong></td><td>No (2<sup>20</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">2,820 B</td><td>Root CAs, HSM firmware, ETH validators (<code>leanXMSS</code>)</td></tr>
               <tr><td><strong>SLH-DSA-128-24</strong> <em>(SP 800-230 draft)</em></td><td>Yes (2<sup>24</sup> cap)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">3,856 B</td><td>Firmware, PKI certs, low-volume signing</td></tr>
-              <tr><td><strong>SLH-DSA-128s</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">7,856 B</td><td>Conservative PQ fallback, BTC / ETH EOAs</td></tr>
+              <tr><td><strong>SLH-DSA-128s</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">7,856 B</td><td>Conservative PQ fallback, BTC / ETH wallets</td></tr>
               <tr><td><strong>SLH-DSA-128f</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">17,088 B</td><td>Latency-sensitive stateless signing</td></tr>
               <tr><td><strong>SLH-DSA-192s / 192f</strong></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">48 B</td><td class="mono">16,224 / 35,664 B</td><td>NIST Category 3 (AES-192 equiv.)</td></tr>
               <tr><td><strong>SLH-DSA-256s / 256f</strong></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">29,792 / 49,856 B</td><td>NIST Category 5 (max hash margin)</td></tr>
-              <tr><td><strong>ML-DSA-65</strong> <em>(FIPS 204)</em></td><td>Yes</td><td>Module Lattices</td><td class="mono">1,952 B</td><td class="mono">3,309 B</td><td>General-purpose PQ workhorse</td></tr>
             </tbody>
           </table>
         </div>
@@ -2919,32 +2998,222 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
       <!-- CHAPTER 6 -->
       <!-- =============================================================== -->
       <section class="chapter" id="sec-realworld" aria-labelledby="h-realworld">
-        <p class="chapter-num">Chapter 06 · Production Reality</p>
-        <h2 id="h-realworld">Real-World Adoption: Ethereum, Bitcoin &amp; NIST Standards</h2>
+        <p class="chapter-num">Chapter 06 · Standards &amp; Blockchain Roadmaps</p>
+        <h2 id="h-realworld">Bitcoin, Ethereum &amp; NIST Post-Quantum Signature Proposals</h2>
         <p>
-          Hash-based signatures sit at the center of both government security standards and the Ethereum and Bitcoin post-quantum roadmaps—specifically because their security reduces to one thing cryptographers have trusted for decades: cryptographic hash functions.
+          Moving global blockchains off <code>secp256k1</code> (and Ethereum’s <code>BLS12-381</code> validator signatures) is not a simple drop-in library swap. Signatures grow 10&times; to 120&times; larger, public keys change shape, and billions of dollars sit in legacy outputs or used Externally Owned Accounts (EOAs). Both Bitcoin and Ethereum have converged on <strong>multi-stage, crypto-agile roadmaps</strong>—balancing pure hash-based conservatism against more compact lattice standards.
+        </p>
+
+        <div class="callout bridge">
+          <strong>Status Check (Don’t Confuse Final Standards With Draft Proposals):</strong> NIST’s <strong>FIPS 204</strong> (<code>ML-DSA</code>), <strong>FIPS 205</strong> (<code>SLH-DSA</code>), and <strong>SP 800-208</strong> (<code>XMSS/LMS</code>) are <em>finalized standards</em> today, while <strong>FIPS 206</strong> (<code>FN-DSA</code>/Falcon) and <strong>SP 800-230</strong> are NIST drafts. On-chain, Ethereum’s <strong>EIP-7702</strong> is <em>live</em>, whereas Bitcoin’s <strong>BIP-360 / 361 / 363</strong> and Ethereum’s <strong>EIP-8141 / 7851 / 7932 / 8051 / 8052</strong> are <strong>active draft proposals</strong> under community review with no fixed mainnet activation dates yet.
+        </div>
+
+        <h3>6A. The NIST Post-Quantum Signature Standards</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Standard</th><th>Algorithm &amp; Math</th><th>Status</th><th>PK / Sig Bytes (Cat 1–2)</th><th>Wallet &amp; Hardware Trade-off</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>FIPS 204</strong></td><td><code>ML-DSA</code> (Dilithium · Module Lattice)</td><td><span class="tag tag-green">Final</span></td><td class="mono">1,312 B / 2,420 B</td><td>Fast sign &amp; verify (&lt;0.5 ms), integer-only math; large PK; re-randomizable variants (<code>DilithiumRK</code>) studied for HD watch-only wallets.</td></tr>
+              <tr><td><strong>FIPS 205</strong></td><td><code>SLH-DSA</code> (SPHINCS+ · Hash-Only)</td><td><span class="tag tag-green">Final</span></td><td class="mono">32 B / 7,856 B (128s)</td><td>Strongest conservative fallback (hashes only), tiny 32 B PK, tiny RAM streaming on hardware signers; big signatures &amp; slower signing.</td></tr>
+              <tr><td><strong>FIPS 206</strong></td><td><code>FN-DSA</code> (Falcon · NTRU Lattice)</td><td><span class="tag tag-amber">Draft</span></td><td class="mono">897 B / ~666 B</td><td>Smallest stateless PQ signature—great for block space; signing needs exact IEEE-754 floating-point / FFT sampling, a notorious side-channel trap on embedded chips.</td></tr>
+              <tr><td><strong>SP 800-208</strong></td><td><code>XMSS / LMS</code> (Stateful Hash)</td><td><span class="tag tag-green">Final</span></td><td class="mono">64 B / 2,500–2,820 B</td><td>Approved in NSA CNSA 2.0 for HSMs &amp; firmware; <strong>unsafe</strong> for seed-restorable consumer wallets due to state-reuse catastrophe.</td></tr>
+              <tr><td><strong>SP 800-230</strong></td><td><code>SLH-DSA-*-24</code> (Limited Hash)</td><td><span class="tag tag-amber">Draft</span></td><td class="mono">32 B / 3,856 B</td><td>Caps a stateless key at 2<sup>24</sup> (~16.7M) signatures—more than enough for any user wallet—slashing 128-bit signatures by &gt;50%!</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>6B. Bitcoin’s Layered Post-Quantum Stack (BIP-360, BIP-363 SHRINCS &amp; BIP-361)</h3>
+        <p>
+          Bitcoin separates the quantum threat into <strong>long-exposure attacks</strong> (a public key sits visible on-chain for years, letting a future quantum computer crack it offline at leisure) and <strong>short-exposure attacks</strong> (a public key is hidden behind a hash until broadcast, giving an attacker only the ~10-minute mempool window to crack it and RBF-front-run the spend).
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Bitcoin Output Type</th><th>Address Prefix</th><th>On-Chain Commitment</th><th>Long-Exposure Risk?</th><th>Short-Exposure (Mempool) Risk?</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Legacy <code>P2PK</code></strong> <em>(early coinbase)</em></td><td class="mono">raw pubkey</td><td class="mono">&lt;pubkey Q&gt; OP_CHECKSIG</td><td><strong style="color:var(--coral);">EXPOSED NOW</strong></td><td><strong style="color:var(--coral);">Yes</strong></td></tr>
+              <tr><td><strong>Reused <code>P2PKH / P2WPKH</code></strong></td><td class="mono">1… / bc1q…</td><td>Pubkey already leaked in prior spend</td><td><strong style="color:var(--coral);">EXPOSED NOW</strong></td><td><strong style="color:var(--coral);">Yes</strong></td></tr>
+              <tr><td><strong>Taproot <code>P2TR</code></strong> (<a href="../pay-to-taproot/">BIP-341</a>)</td><td class="mono">bc1p…</td><td class="mono">OP_1 &lt;tweaked curve point Q&gt;</td><td><strong style="color:var(--coral);">EXPOSED NOW</strong> <em>(key-path Q is on-chain!)</em></td><td><strong style="color:var(--coral);">Yes</strong></td></tr>
+              <tr><td><strong>Fresh, unspent <code>P2WPKH / P2WSH</code></strong></td><td class="mono">bc1q…</td><td class="mono">OP_0 &lt;HASH160(P) / SHA256(script)&gt;</td><td><strong style="color:var(--green);">Protected</strong> <em>(until first spend)</em></td><td><strong style="color:var(--amber);">Yes</strong> (when spending)</td></tr>
+              <tr><td><strong><code>P2MR</code> (BIP-360 Draft)</strong></td><td class="mono">bc1z…</td><td class="mono">OP_2 &lt;32-byte script Merkle root&gt;</td><td><strong style="color:var(--green);">Protected</strong> <em>(no key-path exists!)</em></td><td><strong style="color:var(--amber);">Until PQ opcode added</strong>; then <strong style="color:var(--green);">None</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure style="margin: 1.15rem 0;">
+          <div class="tree-stage" style="margin-top:0;">
+            <svg class="tree-svg" viewBox="0 0 740 226" width="740" height="226" role="img" aria-label="Comparison of Bitcoin Taproot P2TR exposing a tweaked elliptic curve key versus BIP-360 Pay-to-Merkle-Root P2MR committing directly to a script tree root, and BIP-363 SHRINCS combining a compact stateful hash path with a stateless SPHINCS+ fallback under one 32-byte public key">
+              <defs>
+                <marker id="btcArrTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--teal)" />
+                </marker>
+                <marker id="btcArrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--amber)" />
+                </marker>
+              </defs>
+
+              <!-- Top Left: P2TR -->
+              <rect x="12" y="12" width="346" height="92" rx="9" fill="var(--surface)" stroke="var(--coral)" stroke-width="1.5" />
+              <text x="26" y="32" fill="var(--coral)" font-family="monospace" font-size="10" font-weight="700">TODAY: P2TR (BIP-341 · bc1p…)</text>
+              <rect x="26" y="42" width="318" height="24" rx="5" fill="var(--coral-dim)" stroke="var(--coral)" />
+              <text x="185" y="58" text-anchor="middle" fill="var(--ink)" font-family="monospace" font-size="9.5" font-weight="700">OP_1 &lt;Q = P + H(P‖root)·G&gt;  (curve point!)</text>
+              <text x="26" y="81" fill="var(--muted)" font-family="sans-serif" font-size="10.5">Even if you only use script-path, Q sits on-chain forever</text>
+              <text x="26" y="96" fill="var(--coral)" font-family="monospace" font-size="9">&rarr; Shor recovers secret tweak &rarr; key-path theft!</text>
+
+              <!-- Top Right: P2MR -->
+              <rect x="382" y="12" width="346" height="92" rx="9" fill="var(--surface)" stroke="var(--teal)" stroke-width="1.6" />
+              <text x="396" y="32" fill="var(--teal)" font-family="monospace" font-size="10" font-weight="700">PROPOSED: P2MR (BIP-360 · bc1z…)</text>
+              <rect x="396" y="42" width="318" height="24" rx="5" fill="var(--teal-dim)" stroke="var(--teal)" />
+              <text x="555" y="58" text-anchor="middle" fill="var(--ink)" font-family="monospace" font-size="9.5" font-weight="700">OP_2 &lt;32-byte SHA-256 Merkle Root&gt;</text>
+              <text x="396" y="81" fill="var(--muted)" font-family="sans-serif" font-size="10.5">Key-path deleted! Control block shrinks 33+32m &rarr; 1+32m B</text>
+              <text x="396" y="96" fill="var(--teal)" font-family="monospace" font-size="9">&rarr; Zero curve point on-chain; clean slot for PQ opcodes</text>
+
+              <!-- Bottom Box: SHRINCS BIP-363 Dual-Tree Architecture -->
+              <rect x="12" y="118" width="716" height="96" rx="9" fill="var(--surface)" stroke="var(--violet)" stroke-width="1.6" />
+              <text x="26" y="138" fill="var(--violet)" font-family="monospace" font-size="10" font-weight="700">PROPOSED PQ SIGNATURE INSIDE P2MR LEAF: SHRINCS (BIP-363 · HYBRID HASH-ONLY)</text>
+
+              <rect x="26" y="150" width="166" height="50" rx="7" fill="var(--violet-dim)" stroke="var(--violet)" />
+              <text x="109" y="170" text-anchor="middle" fill="var(--ink)" font-family="monospace" font-size="9.5" font-weight="700">Single 32 B PubKey</text>
+              <text x="109" y="185" text-anchor="middle" fill="var(--muted)" font-family="monospace" font-size="8.5">H(stateful ‖ stateless)</text>
+
+              <!-- Upper branch: Stateful Fast Path -->
+              <line x1="192" y1="164" x2="232" y2="158" stroke="var(--teal)" stroke-width="1.8" marker-end="url(#btcArrTeal)" />
+              <rect x="238" y="144" width="476" height="28" rx="6" fill="var(--teal-dim)" stroke="var(--teal)" />
+              <text x="250" y="162" fill="var(--ink)" font-family="monospace" font-size="9.2" font-weight="700">Normal Spend (state known): Unbalanced XMSS leaf &rarr; ~324–548 B sig!</text>
+
+              <!-- Lower branch: Stateless Fallback -->
+              <line x1="192" y1="186" x2="232" y2="192" stroke="var(--amber)" stroke-width="1.8" marker-end="url(#btcArrAmber)" />
+              <rect x="238" y="178" width="476" height="28" rx="6" fill="var(--amber-dim)" stroke="var(--amber)" />
+              <text x="250" y="196" fill="var(--ink)" font-family="monospace" font-size="9.2" font-weight="700">Backup Restore (state lost!): Stateless SPHINCS+ fallback &rarr; ~5.8 KB sig (safe!)</text>
+            </svg>
+          </div>
+          <figcaption class="muted" style="font-size:0.82rem; margin-top:0.45rem;">Why <code>BIP-360</code> and <code>BIP-363 (SHRINCS)</code> fit together so cleanly: P2MR hides keys behind a SHA-256 Merkle root immediately, while SHRINCS directly solves the Chapter 3 vs. Chapter 4 dilemma—giving Bitcoin compact ~324–548 B routine spends without sacrificing seed-phrase backup safety.</figcaption>
+        </figure>
+
+        <div class="grid-2">
+          <div class="card accent-amber">
+            <h3>1. Structure &amp; Signature Drafts</h3>
+            <p><strong>BIP-360 (P2MR — SegWit v2, <code>bc1z…</code>):</strong> Keeps Tapscript’s Merkle tree but deletes the exposed key-path spend, creating a clean quantum-resistant output container ready for future PQ opcodes without rushing algorithm selection.</p>
+            <p><strong>BIP-363 (SHRINCS — Blockstream Research):</strong> Commits to both an unbalanced stateful hash tree (tiny ~324–548 B signatures for routine single/few-spend UTXOs) and a stateless SPHINCS+ fallback (~5.8 KB) under one 32-byte public key. Other candidates under discussion include pure <code>SLH-DSA-SHA2-128s</code>, lattice <code>ML-DSA</code> (or <code>DilithiumRK</code>), and <code>FN-DSA</code> (Falcon).</p>
+          </div>
+          <div class="card accent-coral">
+            <h3>2. Migration &amp; Sunset Drafts</h3>
+            <p><strong>BIP-361 (Post-Quantum Migration &amp; Legacy Sunset):</strong> Proposes a two-phase soft fork once PQ outputs exist—<em>Phase A</em> disallows sending fresh funds to quantum-vulnerable scripts; <em>Phase B</em> activates years later to restrict or require a quantum-safe rescue proof for legacy ECDSA/Schnorr spends so dormant coins (like early P2PK outputs) don’t become a massive “quantum bounty.”</p>
+            <p><strong>“Hourglass” Rate-Limiting Proposals:</strong> Throttle per-block legacy spend volume during migration to prevent fee spikes or sudden market dumps if a quantum attacker breaks old keys.</p>
+          </div>
+        </div>
+
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>Bitcoin <code>BIP-360</code> (<code>P2MR</code> ScriptPubKey) &amp; <code>BIP-363</code> (<code>SHRINCS</code> Dual-Root Commitment)</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Pure Go stdlib &middot; Compare <code>OP_2 &lt;merkle_root&gt;</code> against Taproot’s <code>OP_1 &lt;tweaked_Q&gt;</code></span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">// EncodeP2MRScriptPubKey builds a BIP-360 SegWit v2 scriptPubKey:
+//   OP_2 (0x52) | OP_PUSHBYTES_32 (0x20) | &lt;32-byte script-tree merkle root&gt;
+// Unlike Taproot (P2TR, OP_1 &lt;tweaked_Q&gt;), no elliptic-curve public key appears
+// on-chain in the UTXO output, eliminating long-exposure quantum attacks.
+func EncodeP2MRScriptPubKey(merkleRoot [32]byte) [34]byte {
+	var script [34]byte
+	script[0] = 0x52 // OP_2 (SegWit witness version 2 -&gt; bech32m "bc1z...")
+	script[1] = 0x20 // push 32 bytes
+	copy(script[2:], merkleRoot[:])
+	return script
+}
+
+// SHRINCSPublicKey commits both a compact stateful branch (for normal spends)
+// and a stateless SPHINCS+ fallback branch (for seed-backup recovery) under
+// a single 32-byte hash public key (illustrating the BIP-363 dual-tree pattern).
+func SHRINCSPublicKey(statefulRoot, statelessRoot [32]byte) [32]byte {
+	h := sha256.New()
+	h.Write([]byte("SHRINCS/pk-v1"))
+	h.Write(statefulRoot[:])
+	h.Write(statelessRoot[:])
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}</code></pre>
+          </div>
+        </details>
+
+        <h3>6C. Ethereum’s Post-Quantum Roadmap (Execution, Consensus &amp; Emergency Fork)</h3>
+        <p>
+          Unlike Bitcoin’s UTXO model (where fresh addresses hide keys until spent), most Ethereum value sits in <strong>long-lived EOAs that have already sent at least one transaction</strong>—exposing their <code>secp256k1</code> public keys permanently on-chain. Ethereum’s roadmap (targeting full L1 post-quantum readiness across execution and consensus by the late 2020s) attacks the problem on three fronts:
         </p>
 
         <div class="grid-3">
           <div class="card accent-violet">
-            <h3>Ethereum (Lean Ethereum)</h3>
-            <p><strong>Consensus Validators (<code>leanXMSS</code> + <code>leanVM</code>):</strong> Validators run stateful online clients signing once per slot—making compact stateful XMSS a natural match. Because raw kilobyte signatures from tens of thousands of validators would overwhelm P2P bandwidth, Ethereum’s Lean roadmap recursively aggregates <code>leanXMSS</code> signatures inside a minimal hash-based zkVM (<code>leanVM</code>) into a single succinct STARK proof.</p>
-            <p><strong>User Wallets (<code>leanSPHINCS</code>):</strong> Everyday users copy seed phrases and restore backups, so execution-layer smart accounts pair Account Abstraction (including proposals like <code>EIP-8141</code>) with stateless hash-based signatures derived from SLH-DSA.</p>
-          </div>
-          <div class="card accent-amber">
-            <h3>Bitcoin (BIP-360 &amp; Future PQ Opcodes)</h3>
-            <p><strong>Step 1 — BIP-360 (P2MR):</strong> Pay-to-Merkle-Root (SegWit v2, <code>bc1z…</code>) removes <a href="../pay-to-taproot/">Taproot</a>’s exposed classical key-path spend, committing directly to a script-tree root so idle UTXOs never expose a curve public key on-chain (blocking <em>long-exposure</em> attacks).</p>
-            <p><strong>Step 2 — Adding PQ Signatures:</strong> BIP-360 itself does not replace ECDSA/Schnorr yet; it creates a clean soft-fork landing zone for a follow-up PQ signature opcode. Bitcoin’s conservative culture strongly favors hash-only schemes like <code>SLH-DSA-SHA2-128s</code> (or smaller limited-signature variants) that reuse SHA-256—trading block capacity for minimal assumptions.</p>
+            <h3>1. Account Migration &amp; Native AA</h3>
+            <p><strong><a href="../ethereum/eip-7702/">EIP-7702</a> (Live) + EIP-7851 (Draft):</strong> <code>EIP-7702</code> lets any existing EOA delegate to smart-account code at the same address—<em>crucial catch:</em> the original ECDSA key remains active! <strong><code>EIP-7851</code> (Code-Controlled EOA Delegation)</strong> lets a migrated EOA <em>permanently retire</em> its vulnerable ECDSA key.</p>
+            <p><strong>EIP-8141 (Frame Transactions, Type <code>0x06</code>):</strong> Splits a transaction into programmable validation, gas-payer, and execution frames—decoupling native L1 validation from hard-coded <code>secp256k1</code>.</p>
           </div>
           <div class="card accent-teal">
-            <h3>PKI, Firmware &amp; NIST Standards</h3>
-            <p><strong>Stateful XMSS / LMS (NIST SP 800-208):</strong> Approved in NSA’s CNSA 2.0 suite for software and firmware signing inside audited Hardware Security Modules (HSMs) with monotonic non-volatile counters.</p>
-            <p><strong>Stateless SLH-DSA (FIPS 205, Aug 2024):</strong> NIST’s hash-only counterpart to lattice-based ML-DSA (FIPS 204).</p>
-            <p><strong>Limited-Signature Extension (SP 800-230 Draft, Apr 2026):</strong> Caps keys at 2<sup>24</sup> (~16.7M) signatures to slash 128-bit stateless signatures by more than half—from 7,856 B down to <strong>3,856 B</strong>!</p>
+            <h3>2. On-Chain PQ Algorithms</h3>
+            <p><strong>EIP-7932 (Secondary Signature Algorithms):</strong> A protocol-level algorithm registry &amp; precompile interface for true crypto-agility across multiple signature schemes.</p>
+            <p><strong>Lattice Precompiles:</strong> <strong><code>EIP-8051</code></strong> adds <code>ML-DSA</code> (plus EVM-friendly Keccak <code>ML-DSA-ETH</code>) and <strong><code>EIP-8052</code></strong> adds compact <code>Falcon-512</code> verification.</p>
+            <p><strong>Hash-Based Wallets (<code>leanSPHINCS</code>):</strong> Compact stateless SLH-DSA variant (~5.6 KB) tuned for Ethereum user accounts and recursive STARK aggregation.</p>
+          </div>
+          <div class="card accent-amber">
+            <h3>3. Consensus &amp; Emergency Fork</h3>
+            <p><strong>Validators (<code>leanXMSS</code> + <code>leanVM</code>):</strong> Replaces quantum-vulnerable <code>BLS12-381</code> attestations with stateful hash-based <code>leanXMSS</code> (slot number = state!), recursively folded inside a minimal hash-based zkVM (<code>leanVM</code> / <code>EIP-8288</code>), alongside <code>EIP-8365</code> retiring BLS withdrawal credentials.</p>
+            <p><strong>Emergency Hard Fork (Vitalik’s STARK Recovery):</strong> If a CRQC arrives suddenly, revert post-theft blocks, freeze legacy ECDSA EOAs, and let users reclaim accounts via a <strong>STARK proof of their BIP-32/KDF seed preimage</strong>—migrating straight into a PQ smart account without revealing the private key!</p>
           </div>
         </div>
 
-        <details class="drawer" open>
+        <div class="sandbox" id="proposal-lab">
+          <div class="sandbox-head">
+            <div class="sandbox-title">
+              <span class="tag tag-violet">Interactive Explorer</span>
+              <span>BTC, ETH &amp; NIST Post-Quantum Proposals: What Changes for Wallets?</span>
+            </div>
+            <div class="controls" id="propFilterBtns">
+              <button type="button" class="btn btn-sm active-toggle" data-pf="all" aria-pressed="true">All</button>
+              <button type="button" class="btn btn-sm" data-pf="btc" aria-pressed="false">Bitcoin (BIPs)</button>
+              <button type="button" class="btn btn-sm" data-pf="eth" aria-pressed="false">Ethereum (EIPs)</button>
+              <button type="button" class="btn btn-sm" data-pf="nist" aria-pressed="false">NIST Standards</button>
+            </div>
+          </div>
+          <div class="scenario-btns" id="propItemBtns"></div>
+          <div class="decision-box" id="propDetailBox" aria-live="polite">
+            <p style="margin-bottom:0.45rem;"><strong>BIP-360 — Pay-to-Merkle-Root (P2MR)</strong> &nbsp;<span class="tag tag-amber">Draft BIP</span> &nbsp;<span class="tag tag-teal">Bitcoin</span></p>
+            <p style="margin-bottom:0.45rem;">Introduces SegWit v2 outputs (<code>OP_2 &lt;32-byte merkle_root&gt;</code>, Bech32m <code>bc1z…</code>) with Taproot’s exposed key-path spend completely removed.</p>
+            <dl class="prop-detail-grid">
+              <div class="prop-meta-box"><dt>Problem Solved</dt><dd>Eliminates <em>long-exposure</em> quantum theft on idle UTXOs and opens a clean script-tree container for future PQ opcodes.</dd></div>
+              <div class="prop-meta-box"><dt>Byte / UX Impact</dt><dd>Control block shrinks 32 B (<code>1 + 32m</code> B vs. Taproot’s <code>33 + 32m</code> B); every spend uses script-path.</dd></div>
+              <div class="prop-meta-box"><dt>Wallet Author Action</dt><dd>Support Bech32m witness v2 (<code>bc1z</code>) parsing/descriptors and separate output encoding from hard-coded key-path tweaks.</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <details class="drawer">
+          <summary>Complete BTC &amp; ETH PQ Proposal Cheat Sheet (static table — works without JS)</summary>
+          <div class="drawer-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Proposal / Standard</th><th>Ecosystem</th><th>Status</th><th>Core Mechanism</th><th>Wallet Impact</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>BIP-360 (P2MR)</strong></td><td>Bitcoin</td><td>Draft</td><td>SegWit v2 (<code>bc1z</code>) Merkle-root-only output; removes Taproot key-path</td><td>New Bech32m v2 address encoder, script-path-only PSBT signing</td></tr>
+                  <tr><td><strong>BIP-363 (SHRINCS)</strong></td><td>Bitcoin</td><td>Draft</td><td>Hybrid SHA-256 sig: ~324–548 B stateful + ~5.8 KB stateless fallback</td><td>Track local state safely; auto-fallback to SPHINCS+ after seed restore</td></tr>
+                  <tr><td><strong>BIP-361 &amp; Hourglass</strong></td><td>Bitcoin</td><td>Draft</td><td>Phased sunset of legacy ECDSA/Schnorr + migration rate-limiting</td><td>Build guided UTXO sweep flows before Phase A/B cutoffs</td></tr>
+                  <tr><td><strong>EIP-7702 + EIP-7851</strong></td><td>Ethereum</td><td>Live / Draft</td><td>EOA delegation + permanent legacy ECDSA key deactivation</td><td>Migrate existing EOAs in-place, then revoke ECDSA key once 7851 lands</td></tr>
+                  <tr><td><strong>EIP-8141 (Frames)</strong></td><td>Ethereum</td><td>Draft</td><td>Type <code>0x06</code> programmable validation/execution/gas frames (Native AA)</td><td>Replace hard-coded ECDSA tx envelopes with modular frame builders</td></tr>
+                  <tr><td><strong>EIP-7932 / 8051 / 8052</strong></td><td>Ethereum</td><td>Draft</td><td>Secondary sig registry + ML-DSA &amp; Falcon-512 precompiles</td><td>Add crypto-agile <code>AlgID</code> dispatch, variable-length gas estimation</td></tr>
+                  <tr><td><strong><code>leanXMSS</code> + <code>leanVM</code></strong></td><td>Ethereum</td><td>Research / Draft</td><td>Stateful validator XMSS sigs recursively aggregated in hash zkVM</td><td>Staking clients &amp; slashing DBs must persist XMSS leaf counters atomically</td></tr>
+                  <tr><td><strong>Emergency STARK Fork</strong></td><td>Ethereum</td><td>Contingency</td><td>Freeze ECDSA; prove BIP-32/KDF seed preimage via STARK to recover</td><td>Preserve standard BIP-32/BIP-39 derivation paths (don’t invent raw unbacked keys!)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+
+        <details class="drawer">
           <summary>Toy vs. Production Bridge: Where Our Interactive Labs Diverge From RFC 8391 &amp; FIPS 205</summary>
           <div class="drawer-body">
             <div class="table-wrap">
@@ -2970,13 +3239,289 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
       <!-- =============================================================== -->
       <!-- CHAPTER 7 -->
       <!-- =============================================================== -->
+      <section class="chapter" id="sec-wallet" aria-labelledby="h-wallet">
+        <p class="chapter-num">Chapter 07 · Engineering Playbook</p>
+        <h2 id="h-wallet">Self-Custody Wallet Author’s Post-Quantum Playbook</h2>
+        <p>
+          If you build a mobile, desktop, browser-extension, multisig, or hardware-connected self-custody wallet, you do <strong>not</strong> need to wait for a Bitcoin soft fork or Ethereum hard fork to start preparing. Most post-quantum migration failures won’t come from broken cryptography—they will come from <strong>hard-coded 64-byte assumptions, broken <code>xpub</code> derivation models, hardware transport overflows, and unsafe state backups</strong> baked into today’s wallet architectures.
+        </p>
+
+        <h3>7A. Five Architectural Assumptions That Break (And How to Redesign Them)</h3>
+        <div class="grid-2">
+          <div class="card accent-coral">
+            <h3>1. <code>BIP-39</code> Survives — <code>BIP-32 xpub</code> Breaks!</h3>
+            <p><strong>What survives:</strong> Your 12- or 24-word <code>BIP-39</code> mnemonic is just raw entropy—completely algorithm-agnostic! Default new PQ vaults to <strong>24 words (256-bit)</strong> for maximum margin under Grover’s algorithm (12 words / 128-bit already roughly matches AES-128, but 24 words eliminates doubt at zero user-UX cost).</p>
+            <p><strong>What breaks:</strong> <code>BIP-32</code> non-hardened derivation (<code>xpub &rarr; child pubkey</code>) relies on elliptic-curve point addition: <code>Q<sub>child</sub> = Q<sub>parent</sub> + tweak&middot;G</code>. Neither hash trees (<code>SLH-DSA</code>, <code>XMSS</code>) nor standard <code>ML-DSA</code> / <code>FN-DSA</code> have additive public-key tweaking! You <strong>must</strong> use <strong>hardened-only KDF derivation</strong> from the master seed—and redesign watch-only wallets around syncing <strong>pre-derived public-key pools / output descriptors</strong> (unless a chain adopts re-randomizable lattices like <code>DilithiumRK</code>).</p>
+          </div>
+          <div class="card accent-amber">
+            <h3>2. Stateless Backups &amp; Hedged Signing</h3>
+            <p><strong>Seed-restorable rule:</strong> Never ship pure stateful <code>XMSS</code> or <code>LMS</code> behind an ordinary 12/24-word seed phrase. One cloud backup restore, phone swap, or simultaneous desktop + mobile login silently reuses a leaf index and drains funds.</p>
+            <p><strong>Safe patterns:</strong> Use <strong>stateless</strong> schemes (<code>SLH-DSA</code>, <code>ML-DSA</code>, <code>FN-DSA</code>) or a hybrid fallback like <code>SHRINCS</code> (BIP-363), where any unknown/restored state automatically switches to the stateless SPHINCS+ branch. Always enable <strong>hedged signing</strong> (mixing fresh RNG + secret PRF + message) so voltage/laser fault injection can’t extract keys.</p>
+          </div>
+          <div class="card accent-teal">
+            <h3>3. Hardware Signer RAM, FPU &amp; Wire Framing</h3>
+            <p><strong>Memory &amp; math traps:</strong> Embedded secure elements often have only 32–256 KB of RAM and <strong>no hardware IEEE-754 FPU</strong>. <code>SLH-DSA</code> streams comfortably in tiny RAM using SHA-256 hardware acceleration; <code>ML-DSA</code> requires ~10–60 KB streaming stack; <code>FN-DSA</code> (Falcon) signing demands exact double-precision FFT sampling—notoriously hard to make constant-time on small microcontrollers.</p>
+            <p><strong>Transport framing:</strong> A 7.8 KB signature (or 23.6 KB for 3-input multisig!) blows past single 255-byte APDUs, 244-byte BLE MTUs, and static QR codes. Build chunked streaming framing now: <strong>extended APDUs</strong>, <strong>BLE chunking</strong>, <strong>animated QR (<code>BC-UR</code> / <code>BBQr</code>)</strong>, and <strong>PSBT v2 (<code>BIP-370</code>)</strong>.</p>
+          </div>
+          <div class="card accent-violet">
+            <h3>4. Crypto-Agility, Smart Accounts &amp; Address Hygiene</h3>
+            <p><strong>Kill hard-coded lengths:</strong> Audit every database column, Protobuf/JSON schema, PSBT field, and fee estimator assuming <code>len(pk) == 33</code> or <code>len(sig) == 65</code>. Wrap keys in a versioned <strong><code>AlgID</code>-tagged envelope</strong> and sign via an abstract <code>Signer</code> interface.</p>
+            <p><strong>Hygiene you can enforce today:</strong> On Bitcoin, enforce strict <strong>zero address reuse</strong> and let cold-storage users compare <code>P2WPKH/P2WSH</code> (hidden pubkey) vs. <code>P2TR</code> (exposed key-path). On Ethereum, support <strong><code>EIP-1271</code></strong> (never assume <code>ecrecover</code>!), prepare for <code>EIP-7702</code> + <code>EIP-7851</code> key retirement and <code>EIP-8141</code> Frame Txs, and <strong>preserve standard BIP-32/BIP-39 derivation paths</strong> so users remain eligible for Vitalik’s STARK emergency recovery if ever needed!</p>
+          </div>
+        </div>
+
+        <div class="sandbox" id="wallet-budget-lab">
+          <div class="sandbox-head">
+            <div class="sandbox-title">
+              <span class="tag tag-teal">Interactive Wallet Simulator</span>
+              <span>Payload, Fee &amp; Air-Gapped Transport Budget (65 B &rarr; Multi-KB)</span>
+            </div>
+            <div class="controls">
+              <label for="wbScheme" class="muted" style="font-size:0.82rem;">Scheme:</label>
+              <select id="wbScheme">
+                <option value="secp256k1">secp256k1 (Baseline — 65 B)</option>
+                <option value="shrincs_fast">SHRINCS Stateful Fast-Path (~324 B)</option>
+                <option value="fndsa512">FN-DSA-512 / Falcon (~666 B)</option>
+                <option value="mldsa44">ML-DSA-44 (FIPS 204 — 2,420 B)</option>
+                <option value="slh128_24">SLH-DSA-128-24 (SP 800-230 — 3,856 B)</option>
+                <option value="shrincs_fb">SHRINCS Stateless Fallback (~5,777 B)</option>
+                <option value="slh128s" selected>SLH-DSA-128s (FIPS 205 — 7,856 B)</option>
+                <option value="slh128f">SLH-DSA-128f (FIPS 205 — 17,088 B)</option>
+              </select>
+              <label for="wbTransport" class="muted" style="font-size:0.82rem;">Transport:</label>
+              <select id="wbTransport">
+                <option value="qr" selected>Animated QR (BC-UR · 400 B/frame @ 5 fps)</option>
+                <option value="ble">BLE 5.0 (240 B payload / packet)</option>
+                <option value="apdu">USB-HID / Classic APDU (240 B chunk)</option>
+                <option value="nfc">NFC ISO-7816 (240 B chunk · ~15 KB/s)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem 1rem; margin-bottom:0.75rem;">
+            <label for="wbSigCount" class="mono" style="font-size:0.84rem; color:var(--ink);">
+              Signatures in Tx (inputs &times; multisig m): <strong id="wbSigCountLabel" style="color:var(--teal);">2</strong>
+            </label>
+            <input type="range" id="wbSigCount" min="1" max="5" value="2" style="flex:1; min-width:140px;">
+            <span class="muted" style="font-size:0.78rem;">e.g., 1 = single spend, 2 = 2-of-3 multisig or 2-input sweep</span>
+          </div>
+
+          <div class="grid-4" id="wbCards"></div>
+          <div class="status-log" id="wbNotes" aria-live="polite"></div>
+        </div>
+
+        <details class="code-drawer">
+          <summary><span class="go-badge">Go</span>Crypto-Agile Wallet Pattern: Hardened-Only PQ KDF, <code>Signer</code> Interface &amp; Versioned Wire Envelope</summary>
+          <div class="code-body">
+            <div class="code-toolbar">
+              <span>Stdlib only (<code>crypto/hmac</code>, <code>crypto/sha256</code>) &middot; Drop-in architecture ready for FIPS 204 / 205</span>
+              <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
+            </div>
+            <pre class="go-code"><code class="lang-go">type AlgID uint8
+
+const (
+	AlgSecp256k1 AlgID = 0x01 // Classical ECDSA/Schnorr (64-65 B sig)
+	AlgMLDSA44   AlgID = 0x10 // NIST FIPS 204 ML-DSA-44 (1,312 B PK, 2,420 B sig)
+	AlgFNDSA512  AlgID = 0x11 // NIST FIPS 206 Falcon-512 (897 B PK, ~666 B sig)
+	AlgSLH128s   AlgID = 0x20 // NIST FIPS 205 SLH-DSA-128s (32 B PK, 7,856 B sig)
+	AlgSLH128_24 AlgID = 0x21 // NIST SP 800-230 SLH-DSA-128-24 (32 B PK, 3,856 B sig)
+)
+
+type PQKeySeeds struct {
+	SKSeed [32]byte
+	SKPRF  [32]byte
+	PKSeed [32]byte
+}
+
+func (s *PQKeySeeds) Zero() {
+	clear(s.SKSeed[:])
+	clear(s.SKPRF[:])
+}
+
+// DerivePQKeySeeds performs hardened-only domain-separated derivation from a
+// 24-word BIP-39 master seed. Because hash/lattice keys lack elliptic-curve
+// additive tweaking (Q + tweak*G), watch-only wallets must sync pre-derived
+// public-key pools instead of deriving child keys from an xpub.
+func DerivePQKeySeeds(masterSeed []byte, chainID string, alg AlgID, account, index uint32) PQKeySeeds {
+	derive := func(role string) [32]byte {
+		mac := hmac.New(sha256.New, masterSeed)
+		mac.Write([]byte("pq-wallet-kdf-v1|"))
+		mac.Write([]byte(chainID))
+		mac.Write([]byte{0x00, byte(alg)})
+		var path [8]byte
+		binary.BigEndian.PutUint32(path[0:4], account|0x80000000) // hardened
+		binary.BigEndian.PutUint32(path[4:8], index|0x80000000)   // hardened
+		mac.Write(path[:])
+		mac.Write([]byte(role))
+		var out [32]byte
+		copy(out[:], mac.Sum(nil))
+		return out
+	}
+	return PQKeySeeds{
+		SKSeed: derive("sk-seed"),
+		SKPRF:  derive("sk-prf"),
+		PKSeed: derive("pk-seed"),
+	}
+}
+
+// Signer decouples transaction builders from 33-byte pubkeys &amp; 65-byte sigs.
+type Signer interface {
+	Algorithm() AlgID
+	PublicKey() []byte
+	MaxSignatureBytes() int
+	Sign(digest []byte) ([]byte, error)
+}
+
+// SignedEnvelope is a versioned, algorithm-tagged container safe for PSBTs,
+// hardware transports, and smart-account validation payloads.
+type SignedEnvelope struct {
+	Version uint8
+	Alg     AlgID
+	PubKey  []byte
+	Sig     []byte
+}
+
+func EncodeSignedEnvelope(env SignedEnvelope) ([]byte, error) {
+	if len(env.PubKey) &gt; 65535 {
+		return nil, errors.New("public key exceeds uint16 length limit")
+	}
+	buf := make([]byte, 8+len(env.PubKey)+len(env.Sig))
+	buf[0] = env.Version
+	buf[1] = byte(env.Alg)
+	binary.BigEndian.PutUint16(buf[2:4], uint16(len(env.PubKey)))
+	copy(buf[4:4+len(env.PubKey)], env.PubKey)
+	off := 4 + len(env.PubKey)
+	binary.BigEndian.PutUint32(buf[off:off+4], uint32(len(env.Sig)))
+	copy(buf[off+4:], env.Sig)
+	return buf, nil
+}
+
+func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
+	if len(raw) &lt; 8 {
+		return SignedEnvelope{}, errors.New("envelope too short")
+	}
+	env := SignedEnvelope{Version: raw[0], Alg: AlgID(raw[1])}
+	if env.Version != 1 {
+		return SignedEnvelope{}, fmt.Errorf("unsupported envelope version %d", env.Version)
+	}
+	pkLen := int(binary.BigEndian.Uint16(raw[2:4]))
+	if len(raw) &lt; 8+pkLen {
+		return SignedEnvelope{}, errors.New("truncated public key")
+	}
+	sigLen := int(binary.BigEndian.Uint32(raw[4+pkLen : 8+pkLen]))
+	if sigLen &gt; 65536 || len(raw) != 8+pkLen+sigLen {
+		return SignedEnvelope{}, errors.New("invalid or oversized signature length")
+	}
+	env.PubKey = append([]byte(nil), raw[4:4+pkLen]...)
+	env.Sig = append([]byte(nil), raw[8+pkLen:]...)
+	return env, nil
+}</code></pre>
+          </div>
+        </details>
+
+        <h3>7B. Self-Custody Wallet Readiness Audit &amp; Learning Roadmap</h3>
+        <p>
+          Use this interactive audit to benchmark your wallet codebase today—and see exactly what you should ship now versus prototype on testnets as BIPs and EIPs finalize.
+        </p>
+
+        <div class="sandbox" id="wallet-checklist-lab">
+          <div class="sandbox-head">
+            <div class="sandbox-title">
+              <span class="tag tag-green">Self-Audit Checklist</span>
+              <span>Is Your Self-Custody Wallet Ready for Post-Quantum Migration?</span>
+            </div>
+            <div class="controls">
+              <strong id="checkScore" class="mono" style="font-size:0.84rem; color:var(--teal);" aria-live="polite">0 / 8 ready</strong>
+              <button type="button" class="btn btn-sm" id="checkResetBtn">Reset</button>
+            </div>
+          </div>
+
+          <div class="checklist" id="walletChecklist">
+            <label class="check-item">
+              <input type="checkbox" data-chk="0">
+              <span class="check-item-body">
+                <span class="check-item-title">Enforce zero BTC address reuse &amp; flag exposed-key UTXOs <span class="tag tag-green">Ship Today</span></span>
+                <span class="check-item-desc">Always generate fresh receive/change addresses; surface an exposure badge for legacy <code>P2PK</code>, reused addresses, and <code>P2TR</code> outputs vs. fresh <code>P2WPKH/P2WSH</code>.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="1">
+              <span class="check-item-body">
+                <span class="check-item-title">Default new vaults to 24-word (256-bit) BIP-39 seeds &amp; standard derivation <span class="tag tag-green">Ship Today</span></span>
+                <span class="check-item-desc">Maximizes Grover resistance and preserves standard BIP-32/BIP-39 derivation paths required for emergency STARK recovery proofs on Ethereum.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="2">
+              <span class="check-item-body">
+                <span class="check-item-title">Remove hard-coded 33 B pubkey &amp; 65 B signature assumptions <span class="tag tag-green">Ship Today</span></span>
+                <span class="check-item-desc">Refactor DB schemas, RPC/JSON types, fee/gas estimators, and PSBT parsers around a variable-length <code>Signer</code> interface + versioned <code>AlgID</code> envelope.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="3">
+              <span class="check-item-body">
+                <span class="check-item-title">Support Ethereum Smart Accounts &amp; <code>EIP-1271</code> (never hardcode <code>ecrecover</code>) <span class="tag tag-green">Ship Today</span></span>
+                <span class="check-item-desc">Ensure dApp signing, message verification, and gas estimation work seamlessly with <code>ERC-4337</code> / <code>EIP-7702</code> delegated accounts so future PQ validators plug right in.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="4">
+              <span class="check-item-body">
+                <span class="check-item-title">Upgrade air-gapped &amp; hardware transports to multi-KB streaming <span class="tag tag-amber">Next 3–12 mo</span></span>
+                <span class="check-item-desc">Support animated QR (<code>BC-UR</code> / <code>BBQr</code>), BLE packetization, extended APDUs, and PSBT v2 (<code>BIP-370</code>) tested with 16–32 KB mock witnesses.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="5">
+              <span class="check-item-body">
+                <span class="check-item-title">Design hardened-only PQ KDF &amp; watch-only pubkey-pool sync <span class="tag tag-amber">Next 3–12 mo</span></span>
+                <span class="check-item-desc">Replace <code>xpub</code> non-hardened derivation with domain-separated KDF sub-seeds + exported public-key descriptor pools for watch-only companions.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="6">
+              <span class="check-item-body">
+                <span class="check-item-title">Integrate audited FIPS 204/205 libraries &amp; NIST ACVP test vectors <span class="tag tag-amber">Next 3–12 mo</span></span>
+                <span class="check-item-desc">Never roll custom PQ crypto: prototype with Cloudflare <code>circl</code> (Go), RustCrypto <code>slh-dsa</code>/<code>ml-dsa</code>, or <code>liboqs</code>, enabling hedged signing by default.</span>
+              </span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-chk="7">
+              <span class="check-item-body">
+                <span class="check-item-title">Track <code>BIP-360/363</code>, <code>EIP-7851/8141/8051</code> &amp; build one-click sweep UX <span class="tag tag-violet">Testnets</span></span>
+                <span class="check-item-desc">Prepare guided PSBT sweep flows (BTC) and <code>EIP-7702</code> + key-retirement / Frame Tx migration flows (ETH)—and warn users never to rush funds into unstandardized schemes.</span>
+              </span>
+            </label>
+          </div>
+          <div class="status-log" id="checkStatus" aria-live="polite">
+            Check off items your wallet already supports! Start with the four <strong>Ship Today</strong> items—they require zero consensus changes and pay off immediately in cleaner security and architecture.
+          </div>
+        </div>
+
+        <details class="drawer">
+          <summary>Concrete Learning Path for Self-Custody Wallet Engineers (What to Read &amp; Build Next)</summary>
+          <div class="drawer-body">
+            <ol style="margin:0.3rem 0 0.4rem; padding-left:1.3rem;">
+              <li><strong>Master the 3 NIST specs:</strong> Read <strong>FIPS 205</strong> (<code>SLH-DSA</code>, hash-only), <strong>FIPS 204</strong> (<code>ML-DSA</code>, module lattice), and <strong>NIST SP 800-230</strong> (limited-signature <code>SLH-DSA</code>) alongside their official <strong>ACVP Known-Answer Test (KAT)</strong> vectors.</li>
+              <li><strong>Run real PQ code in your stack:</strong> Benchmark signing, verifying, and keygen RAM/latency on your actual target devices (iOS/Android/browser WASM/embedded MCU) using audited libraries—Go: <code>github.com/cloudflare/circl/sign/slhdsa</code> &amp; <code>mldsa</code>; Rust: <code>slh-dsa</code> / <code>ml-dsa</code>; C: <code>liboqs</code>.</li>
+              <li><strong>Study Bitcoin &amp; Ethereum wire specs:</strong> Implement Bech32m witness v2 (<code>bc1z</code>) parsing for <code>BIP-360</code>, read Blockstream’s <code>SHRINCS</code> (<code>BIP-363</code>) stateful-plus-stateless design, and follow <code>EIP-7702</code>, <code>EIP-7851</code>, <code>EIP-8141</code> (Frame Txs), and <code>PQbeat</code> ecosystem readiness tracking.</li>
+              <li><strong>Stress-test UX before mainnet:</strong> Simulate a 2-of-3 multisig transaction with 16 KB of witness data over your QR camera scanner, BLE stack, PSBT serializer, and fee estimator—fixing buffer limits and timeouts years before quantum urgency hits.</li>
+            </ol>
+          </div>
+        </details>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- CHAPTER 8 -->
+      <!-- =============================================================== -->
       <section class="chapter" id="sec-checks" aria-labelledby="h-checks">
-        <p class="chapter-num">Chapter 07 · Verify Your Intuition &amp; Reference</p>
+        <p class="chapter-num">Chapter 08 · Verify Your Intuition &amp; Reference</p>
         <h2 id="h-checks">Quick Intuition Checks</h2>
         <p>Test your mental model before closing the tab. Click an option for immediate feedback, or open the worked explanation if reading without JavaScript.</p>
 
         <div class="quiz-bar">
-          <strong id="quizScore" aria-live="polite">Answered 0 / 6 &middot; Correct: 0</strong>
+          <strong id="quizScore" aria-live="polite">Answered 0 / 8 &middot; Correct: 0</strong>
           <button class="btn btn-sm" id="quizResetBtn" type="button">Reset Quiz</button>
         </div>
 
@@ -3046,6 +3591,28 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
             <div class="quiz-feedback" hidden></div>
             <details class="drawer" style="margin-top:0.6rem; margin-bottom:0;"><summary>Worked explanation</summary><div class="drawer-body"><p>XMSS signatures are smaller and slot indices map cleanly to validator state, while STARK aggregation (<code>leanVM</code>) compresses thousands of validator signatures into one proof. End users restore backups across devices, so user accounts strongly favor stateless schemes.</p></div></details>
           </div>
+
+          <div class="quiz-card" data-qid="6" data-answer="1">
+            <div class="quiz-q">7. Why can’t a self-custody wallet use <code>BIP-32</code> non-hardened <code>xpub</code> derivation to generate watch-only <code>SLH-DSA</code> receiving addresses?</div>
+            <div class="quiz-opts">
+              <button type="button" class="quiz-opt" data-oi="0">Because <code>BIP-39</code> seed phrases cannot generate hash-based keys.</button>
+              <button type="button" class="quiz-opt" data-oi="1">Because non-hardened <code>xpub</code> derivation relies on elliptic-curve point addition (<code>Q + tweak&middot;G</code>), which does not exist for hash trees or standard ML-DSA—requiring hardened-only KDF derivation and pre-derived public-key pools.</button>
+              <button type="button" class="quiz-opt" data-oi="2">Because <code>SLH-DSA</code> public keys are 16 KB and too big for QR codes.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+            <details class="drawer" style="margin-top:0.6rem; margin-bottom:0;"><summary>Worked explanation</summary><div class="drawer-body"><p><code>BIP-39</code> seeds work fine (and <code>SLH-DSA</code> public keys are tiny at 32 B!). What breaks is <em>public</em> child derivation: without elliptic-curve additive homomorphism, a watch-only device cannot compute child public keys from a parent public key—it must sync pre-derived public keys or descriptors from the hardened signer.</p></div></details>
+          </div>
+
+          <div class="quiz-card" data-qid="7" data-answer="2">
+            <div class="quiz-q">8. Why does Bitcoin’s <code>BIP-360</code> (<code>P2MR</code>) remove Taproot’s key-path spend, and why does Ethereum’s <code>EIP-7702</code> delegation alone not make an old EOA quantum-safe?</div>
+            <div class="quiz-opts">
+              <button type="button" class="quiz-opt" data-oi="0">Both protocols disable SHA-256 hashing on-chain.</button>
+              <button type="button" class="quiz-opt" data-oi="1"><code>P2MR</code> makes transactions smaller than Taproot key-path spends, and <code>EIP-7702</code> only works for validators.</button>
+              <button type="button" class="quiz-opt" data-oi="2">Taproot embeds a tweaked curve point <code>Q</code> directly on-chain (long-exposure risk), and <code>EIP-7702</code> keeps the legacy <code>secp256k1</code> EOA key active until a mechanism like <code>EIP-7851</code> permanently retires it.</button>
+            </div>
+            <div class="quiz-feedback" hidden></div>
+            <details class="drawer" style="margin-top:0.6rem; margin-bottom:0;"><summary>Worked explanation</summary><div class="drawer-body"><p>In both cases, leaving a classical elliptic-curve backdoor open defeats post-quantum protection! <code>P2MR</code> commits purely to a SHA-256 script Merkle root (<code>OP_2 &lt;root&gt;</code>) with zero curve key on-chain, while <code>EIP-7851</code> lets a delegated Ethereum EOA irreversibly disable its legacy ECDSA key once migrated.</p></div></details>
+          </div>
         </div>
 
         <h3 style="margin-top:2.1rem;">Glossary &amp; Symbol Reference</h3>
@@ -3058,6 +3625,10 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
           <div class="gloss-item"><dt>FORS (k, a, t=2ᵃ)</dt><dd>Forest of Random Subsets: <var>k</var> small Merkle trees of height <var>a</var> providing few-time signatures at the bottom of SPHINCS+.</dd></div>
           <div class="gloss-item"><dt>Hedged Signing</dt><dd>Mixing fresh randomness (<code>opt_rand</code>) with <code>SK.prf</code> and message to derive <code>R</code>, defending against fault-injection attacks.</dd></div>
           <div class="gloss-item"><dt>BDS Algorithm</dt><dd>Tree traversal algorithm that caches small stacks in RAM so stateful XMSS signers compute auth paths in amortized <code>O(h)</code> time.</dd></div>
+          <div class="gloss-item"><dt>P2MR (BIP-360)</dt><dd>Pay-to-Merkle-Root: proposed Bitcoin SegWit v2 (<code>bc1z…</code>) output removing Taproot’s exposed classical key-path spend.</dd></div>
+          <div class="gloss-item"><dt>SHRINCS (BIP-363)</dt><dd>Hybrid SHA-256 signature scheme combining a compact stateful fast-path (~324–548 B) with a stateless SPHINCS+ backup fallback under one 32 B key.</dd></div>
+          <div class="gloss-item"><dt>ML-DSA &amp; FN-DSA</dt><dd>NIST lattice signature standards: FIPS 204 (<code>ML-DSA</code> / Dilithium) and FIPS 206 draft (<code>FN-DSA</code> / Falcon-512).</dd></div>
+          <div class="gloss-item"><dt>EIP-8141 &amp; EIP-7851</dt><dd>Ethereum drafts for Native AA Frame Transactions (Type <code>0x06</code>) and permanent retirement of a delegated EOA’s legacy ECDSA key.</dd></div>
         </dl>
 
         <h3 style="margin-top:2rem;">Primary Sources &amp; Further Reading</h3>
@@ -3065,6 +3636,10 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
           <li>
             <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf" target="_blank" rel="noopener">NIST FIPS 205 — SLH-DSA Standard (Aug 2024)</a>
             <span>Authoritative specification of Stateless Hash-Based Digital Signatures (SPHINCS+), including all 12 parameter sets and algorithms.</span>
+          </li>
+          <li>
+            <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf" target="_blank" rel="noopener">NIST FIPS 204 — ML-DSA Standard (Aug 2024)</a>
+            <span>Module-Lattice-Based Digital Signature Standard (CRYSTALS-Dilithium)—the primary lattice counterpart to SLH-DSA.</span>
           </li>
           <li>
             <a href="https://www.rfc-editor.org/info/rfc8391" target="_blank" rel="noopener">IETF RFC 8391 — XMSS &amp; XMSS<sup>MT</sup></a>
@@ -3079,12 +3654,28 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
             <span>Six additional SLH-DSA parameter sets capped at 2<sup>24</sup> signatures, cutting 128-bit signatures down to 3,856 bytes.</span>
           </li>
           <li>
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki" target="_blank" rel="noopener">Bitcoin BIP-360 — Pay-to-Merkle-Root (P2MR)</a>
+            <span>Bitcoin’s quantum-resistant SegWit v2 output format removing exposed classical key-path spends (<code>bc1z…</code>).</span>
+          </li>
+          <li>
+            <a href="https://github.com/bitcoin/bips" target="_blank" rel="noopener">Bitcoin BIPs Repository (BIP-361 &amp; BIP-363 SHRINCS)</a>
+            <span>Draft proposals for legacy signature sunsetting (BIP-361) and hybrid stateful/stateless hash signatures (SHRINCS / BIP-363).</span>
+          </li>
+          <li>
             <a href="https://pq.ethereum.org/glossary/" target="_blank" rel="noopener">Ethereum Post-Quantum Roadmap &amp; Glossary</a>
             <span>Covers <code>leanXMSS</code>, <code>leanVM</code> STARK signature aggregation, and stateless <code>leanSPHINCS</code> user accounts.</span>
           </li>
           <li>
-            <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki" target="_blank" rel="noopener">Bitcoin BIP-360 — Pay-to-Merkle-Root (P2MR)</a>
-            <span>Bitcoin’s quantum-resistant SegWit v2 output format removing exposed classical key-path spends.</span>
+            <a href="https://eips.ethereum.org/EIPS/eip-8141" target="_blank" rel="noopener">Ethereum EIPs — EIP-8141, 7851, 7932, 8051 &amp; 8052</a>
+            <span>Frame Transactions (native AA), EOA key retirement, secondary signature registry, and ML-DSA / Falcon verification precompiles.</span>
+          </li>
+          <li>
+            <a href="https://ethresear.ch/t/how-to-hard-fork-to-save-most-users-funds-in-a-quantum-emergency/18901" target="_blank" rel="noopener">Vitalik Buterin — Quantum Emergency Hard Fork (ethresear.ch)</a>
+            <span>Contingency design using STARK proofs of BIP-32/KDF seed preimages to recover accounts into PQ smart wallets.</span>
+          </li>
+          <li>
+            <a href="https://github.com/cloudflare/circl" target="_blank" rel="noopener">Cloudflare CIRCL (Go Post-Quantum Crypto Library)</a>
+            <span>Production Go implementations of NIST FIPS 204 (<code>ml-dsa</code>) and FIPS 205 (<code>slh-dsa</code>) for wallet prototyping.</span>
           </li>
           <li>
             <a href="https://sphincs.org/" target="_blank" rel="noopener">SPHINCS+ Project &amp; Specification</a>
@@ -3104,6 +3695,7 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
         <a href="../ed25519/">Ed25519</a>
         <a href="../merkle-tree/">Merkle Trees</a>
         <a href="../pay-to-taproot/">Bitcoin Taproot</a>
+        <a href="../ethereum/eip-7702/">Ethereum EIP-7702</a>
         <a href="#top">Back to top &uarr;</a>
       </div>
     </div>
@@ -4218,19 +4810,22 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
     // Chapter 5: Scheme & Deployment Context Calculator
     // =========================================================================
     const schemes = {
-      secp256k1: { pk: 33, sig: 65, stateless: "Yes", speed: "Fast (~0.1 ms)", note: "Baseline classical BTC/ETH signing. Broken by Shor’s algorithm once public key Q is exposed." },
-      ed25519:   { pk: 32, sig: 64, stateless: "Yes", speed: "Very fast (~0.07 ms)", note: "Modern classical EdDSA standard (SSH, TLS, Solana). Also broken by Shor’s algorithm." },
-      mldsa44:   { pk: 1312, sig: 2420, stateless: "Yes", speed: "Very fast (<0.3 ms)", note: "NIST FIPS 204 Category 2 lattice signature. Compact stateless PQ option, relying on Module-LWE/SIS assumptions." },
-      mldsa65:   { pk: 1952, sig: 3309, stateless: "Yes", speed: "Very fast (<0.5 ms)", note: "NIST FIPS 204 Category 3 lattice workhorse. Larger public key than hash schemes, smaller signature than SLH-DSA." },
-      xmss10:    { pk: 64, sig: 2500, stateless: "No (1,024 sigs)", speed: "Fast verify (~1 ms)", note: "Compact stateful hash-based scheme capped at 2¹⁰ signatures—great for root CAs or HSM firmware." },
-      xmss20:    { pk: 64, sig: 2820, stateless: "No (1,048,576 sigs)", speed: "Fast verify (~1 ms)", note: "Height 20 adds only 320 B over height 10 (10 extra 32-byte auth nodes), supporting ~1M stateful signatures." },
-      xmssmt40:  { pk: 64, sig: 5605, stateless: "No (2⁴⁰ sigs)", speed: "Fast verify (~2 ms)", note: "2-layer stateful hypertree (RFC 8391: 5 + 32 + (40 + 2×67)×32 = 5,605 B), supporting ~1.1 trillion signatures." },
-      slh128_24: { pk: 32, sig: 3856, stateless: "Yes (2²⁴ cap)", speed: "Fast verify", note: "NIST SP 800-230 Initial Public Draft (Apr 2026): capping key lifetime at 16.7M signatures slashes SLH-DSA-128 size by over 50%!" },
-      slh128s:   { pk: 32, sig: 7856, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast verify (~1 ms), slower sign", note: "Smallest general-purpose FIPS 205 stateless hash-based signature (7 layers × h=9). Conservative fallback for blockchains and PKI." },
-      slh128f:   { pk: 32, sig: 17088, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast sign (~20× vs 128s), slower verify", note: "22 short height-3 layers make signing ~20× faster than 128s, at the cost of 2.17× larger signatures and ~3× more verification work." },
-      slh192s:   { pk: 48, sig: 16224, stateless: "Yes (2⁶⁴ sigs)", speed: "Moderate verify, slow sign", note: "NIST Category 3 (192-bit / AES-192 equivalent) small stateless hash-based profile." },
-      slh256s:   { pk: 64, sig: 29792, stateless: "Yes (2⁶⁴ sigs)", speed: "Moderate verify, slow sign", note: "NIST Category 5 (256-bit security) small profile—maximum conservative hash margin." },
-      slh256f:   { pk: 64, sig: 49856, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast sign, slower verify", note: "Largest FIPS 205 signature (~49.9 KB)—767× larger than a 65 B secp256k1 signature!" }
+      secp256k1:    { pk: 33, sig: 65, stateless: "Yes", speed: "Fast (~0.1 ms)", note: "Baseline classical BTC/ETH signing. Broken by Shor’s algorithm once public key Q is exposed." },
+      ed25519:      { pk: 32, sig: 64, stateless: "Yes", speed: "Very fast (~0.07 ms)", note: "Modern classical EdDSA standard (SSH, TLS, Solana). Also broken by Shor’s algorithm." },
+      shrincs_fast: { pk: 32, sig: 324, stateless: "Hybrid (stateful fast-path)", speed: "Fast verify (~0.2 ms)", note: "BIP-363 (SHRINCS) normal spend (q=1 unbalanced stateful hash tree): tiny 324 B sig (up to ~548 B in revised drafts) while keeping a stateless SPHINCS+ rescue branch under the same 32 B pubkey!" },
+      fndsa512:     { pk: 897, sig: 666, stateless: "Yes", speed: "Fast verify, tricky FPU sign", note: "NIST FIPS 206 draft (Falcon-512, NTRU lattice): smallest stateless PQ signature (~666 B), proposed for Ethereum EIP-8052, but FFT floating-point signing is difficult to make constant-time on hardware signers." },
+      mldsa44:      { pk: 1312, sig: 2420, stateless: "Yes", speed: "Very fast (<0.3 ms)", note: "NIST FIPS 204 Category 2 lattice signature. Compact stateless PQ option, relying on Module-LWE/SIS assumptions." },
+      mldsa65:      { pk: 1952, sig: 3309, stateless: "Yes", speed: "Very fast (<0.5 ms)", note: "NIST FIPS 204 Category 3 lattice workhorse. Larger public key than hash schemes, smaller signature than SLH-DSA." },
+      xmss10:       { pk: 64, sig: 2500, stateless: "No (1,024 sigs)", speed: "Fast verify (~1 ms)", note: "Compact stateful hash-based scheme capped at 2¹⁰ signatures—great for root CAs or HSM firmware." },
+      xmss20:       { pk: 64, sig: 2820, stateless: "No (1,048,576 sigs)", speed: "Fast verify (~1 ms)", note: "Height 20 adds only 320 B over height 10 (10 extra 32-byte auth nodes), supporting ~1M stateful signatures." },
+      xmssmt40:     { pk: 64, sig: 5605, stateless: "No (2⁴⁰ sigs)", speed: "Fast verify (~2 ms)", note: "2-layer stateful hypertree (RFC 8391: 5 + 32 + (40 + 2×67)×32 = 5,605 B), supporting ~1.1 trillion signatures." },
+      slh128_24:    { pk: 32, sig: 3856, stateless: "Yes (2²⁴ cap)", speed: "Fast verify", note: "NIST SP 800-230 Initial Public Draft (Apr 2026): capping key lifetime at 16.7M signatures slashes SLH-DSA-128 size by over 50%!" },
+      shrincs_fb:   { pk: 32, sig: 5777, stateless: "Hybrid (stateless fallback)", speed: "Moderate verify", note: "BIP-363 (SHRINCS) recovery branch used automatically if a wallet restores from an old seed backup without reliable state—eliminating XMSS state-reuse risk!" },
+      slh128s:      { pk: 32, sig: 7856, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast verify (~1 ms), slower sign", note: "Smallest general-purpose FIPS 205 stateless hash-based signature (7 layers × h=9). Conservative fallback for blockchains and PKI." },
+      slh128f:      { pk: 32, sig: 17088, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast sign (~20× vs 128s), slower verify", note: "22 short height-3 layers make signing ~20× faster than 128s, at the cost of 2.17× larger signatures and ~3× more verification work." },
+      slh192s:      { pk: 48, sig: 16224, stateless: "Yes (2⁶⁴ sigs)", speed: "Moderate verify, slow sign", note: "NIST Category 3 (192-bit / AES-192 equivalent) small stateless hash-based profile." },
+      slh256s:      { pk: 64, sig: 29792, stateless: "Yes (2⁶⁴ sigs)", speed: "Moderate verify, slow sign", note: "NIST Category 5 (256-bit security) small profile—maximum conservative hash margin." },
+      slh256f:      { pk: 64, sig: 49856, stateless: "Yes (2⁶⁴ sigs)", speed: "Fast sign, slower verify", note: "Largest FIPS 205 signature (~49.9 KB)—767× larger than a 65 B secp256k1 signature!" }
     };
 
     function renderCalculator() {
@@ -4334,7 +4929,251 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
     });
 
     // =========================================================================
-    // Chapter 7: 6-Question Self-Check Quiz with Score Tracker
+    // Chapter 6: Interactive BTC / ETH / NIST Proposal Explorer
+    // =========================================================================
+    const pqProposals = [
+      {
+        id: "bip360", cat: "btc", label: "BIP-360 (P2MR)",
+        title: "BIP-360 — Pay-to-Merkle-Root (P2MR)",
+        status: "Draft BIP", statusCls: "tag-amber", eco: "Bitcoin",
+        summary: "Introduces SegWit v2 outputs (<code>OP_2 &lt;32-byte merkle_root&gt;</code>, Bech32m <code>bc1z…</code>) with Taproot’s exposed key-path spend completely removed.",
+        solves: "Eliminates <em>long-exposure</em> quantum theft on idle UTXOs and opens a clean script-tree container for future PQ opcodes.",
+        impact: "Control block shrinks 32 B (<code>1 + 32m</code> B vs. Taproot’s <code>33 + 32m</code> B); every spend uses script-path.",
+        wallet: "Support Bech32m witness v2 (<code>bc1z</code>) parsing/descriptors and decouple output scripts from hard-coded key-path tweaks."
+      },
+      {
+        id: "bip363", cat: "btc", label: "BIP-363 (SHRINCS)",
+        title: "BIP-363 — SHRINCS (Shrunken SPHINCS)",
+        status: "Draft BIP", statusCls: "tag-amber", eco: "Bitcoin",
+        summary: "Hybrid SHA-256 signature (Blockstream Research) committing both an unbalanced stateful XMSS branch and a stateless SPHINCS+ fallback under one 32-byte public key.",
+        solves: "Solves the stateful-vs-stateless dilemma: keeps normal UTXO spends tiny while surviving seed-backup restores safely.",
+        impact: "Normal stateful spend: <strong>~324–548 B</strong>; backup-restore stateless fallback: <strong>~5.8 KB</strong>; PK stays 32 B.",
+        wallet: "Track local state normally for cheap spends, and automatically fall back to the stateless branch whenever state is missing or uncertain."
+      },
+      {
+        id: "bip361", cat: "btc", label: "BIP-361 & Hourglass",
+        title: "BIP-361 — Legacy Sunset &amp; “Hourglass” Migration",
+        status: "Draft BIP", statusCls: "tag-amber", eco: "Bitcoin",
+        summary: "Phased consensus sunset: Phase A stops new sends to quantum-vulnerable scripts; Phase B later restricts legacy ECDSA/Schnorr spends or adds a quantum-safe rescue path, while Hourglass throttles legacy outflows.",
+        solves: "Prevents dormant legacy coins (e.g., early P2PK outputs) from becoming a sudden quantum-theft bounty or causing fee-market chaos.",
+        impact: "Creates multi-year migration windows requiring coordinated UTXO sweeping across hardware and software wallets.",
+        wallet: "Build guided UTXO consolidation/sweep PSBTs, flag exposed addresses today, and prepare RBF fee-bump flows for migration traffic."
+      },
+      {
+        id: "eip7702_7851", cat: "eth", label: "EIP-7702 + 7851",
+        title: "EIP-7702 (Live) + EIP-7851 — EOA Delegation &amp; Key Retirement",
+        status: "Live / Draft", statusCls: "tag-teal", eco: "Ethereum",
+        summary: "<code>EIP-7702</code> lets an existing EOA delegate to smart-account code at the same address; draft <code>EIP-7851</code> lets that account permanently revoke its legacy <code>secp256k1</code> key.",
+        solves: "Enables in-place migration of existing Ethereum accounts without forcing users to abandon addresses, DeFi positions, or ENS links.",
+        impact: "<strong>Critical catch:</strong> <code>EIP-7702</code> alone leaves the ECDSA key active! True PQ safety requires disabling it via <code>EIP-7851</code> or moving to a native smart account.",
+        wallet: "Support <code>EIP-1271</code> smart-account verification today, stop assuming <code>ecrecover</code>, and design a clear UX for irreversible key retirement."
+      },
+      {
+        id: "eip8141", cat: "eth", label: "EIP-8141 (Frames)",
+        title: "EIP-8141 — Frame Transactions (Type 0x06)",
+        status: "Draft EIP", statusCls: "tag-amber", eco: "Ethereum",
+        summary: "Native Account Abstraction transaction type splitting validation, gas payment, and execution into programmable EVM frames.",
+        solves: "Decouples Ethereum’s transaction envelope from hard-coded <code>secp256k1</code> ECDSA so any account can validate hash-based or lattice signatures natively.",
+        impact: "Eliminates separate ERC-4337 bundler infrastructure while allowing modular PQ signature validators and paymasters.",
+        wallet: "Modularize transaction construction and gas estimation so signing/validation payloads are pluggable frames rather than a fixed 65-byte r/s/v tuple."
+      },
+      {
+        id: "eip7932_pre", cat: "eth", label: "EIP-7932 / 8051 / 8052",
+        title: "EIP-7932 Registry + EIP-8051 (ML-DSA) &amp; EIP-8052 (Falcon)",
+        status: "Draft EIPs", statusCls: "tag-amber", eco: "Ethereum",
+        summary: "<code>EIP-7932</code> introduces a secondary signature algorithm registry; <code>EIP-8051</code> and <code>EIP-8052</code> add native precompiles for <code>ML-DSA</code> (including Keccak-tuned <code>ML-DSA-ETH</code>) and <code>Falcon-512</code>.",
+        solves: "Makes on-chain post-quantum verification affordable in gas and establishes protocol-level crypto-agility across multiple schemes.",
+        impact: "Falcon-512 keeps calldata compact (~666 B sig + 897 B PK); ML-DSA avoids floating-point signer traps at ~2,420 B sig.",
+        wallet: "Tag every key and signature with an explicit <code>AlgID</code>, verify precompile gas pricing dynamically, and prefer integer-only signers on constrained hardware."
+      },
+      {
+        id: "lean_eth", cat: "eth", label: "leanXMSS / leanVM / STARK Fork",
+        title: "Lean Ethereum (leanXMSS + leanVM) &amp; Emergency STARK Fork",
+        status: "Research / Spec", statusCls: "tag-violet", eco: "Ethereum",
+        summary: "Replaces validator <code>BLS12-381</code> with stateful <code>leanXMSS</code> recursively aggregated in hash-based <code>leanVM</code> (<code>EIP-8288</code>, <code>EIP-8365</code>); adds <code>leanSPHINCS</code> for user accounts and a STARK seed-preimage recovery hard fork as emergency backstop.",
+        solves: "Prevents tens of thousands of multi-KB validator signatures from saturating P2P bandwidth, while insuring unmigrated users against a sudden quantum breakthrough.",
+        impact: "Validator clients must persist XMSS slot state atomically; emergency STARK recovery relies on users having standard hash/BIP-32 derived keys.",
+        wallet: "Keep standard BIP-32/BIP-39 derivation paths for classical accounts so users stay eligible for STARK preimage proofs in an emergency."
+      },
+      {
+        id: "nist_suite", cat: "nist", label: "FIPS 204 / 205 / 206 & SP 800-230",
+        title: "NIST PQ Signature Suite (FIPS 204, 205, 206 &amp; SP 800-230)",
+        status: "Final / Draft", statusCls: "tag-green", eco: "NIST",
+        summary: "<code>FIPS 204</code> (ML-DSA) and <code>FIPS 205</code> (SLH-DSA) are final standards (Aug 2024); <code>FIPS 206</code> (FN-DSA/Falcon) and <code>SP 800-230</code> (2²⁴-capped SLH-DSA, 3,856 B) are in draft.",
+        solves: "Gives hardware makers, OS vendors, and blockchain protocols vetted, interoperable test vectors (ACVP) and security bounds.",
+        impact: "<code>SP 800-230</code> cuts stateless hash signatures by &gt;50% (7,856 &rarr; 3,856 B) while still allowing 16.7 million signatures per key.",
+        wallet: "Use only audited libraries verified against NIST ACVP vectors (e.g., Cloudflare <code>circl</code>, RustCrypto, <code>liboqs</code>) and keep hedged signing enabled."
+      }
+    ];
+
+    let activePropFilter = "all";
+    let activePropId = "bip360";
+
+    function renderProposalExplorer() {
+      const visible = activePropFilter === "all"
+        ? pqProposals
+        : pqProposals.filter(p => p.cat === activePropFilter);
+      if (!visible.some(p => p.id === activePropId)) activePropId = visible[0].id;
+
+      const btnsEl = document.getElementById("propItemBtns");
+      btnsEl.innerHTML = visible.map(p => `
+        <button type="button" class="btn btn-sm ${p.id === activePropId ? "active-toggle" : ""}" data-pid="${p.id}" aria-pressed="${p.id === activePropId}">
+          ${p.label}
+        </button>
+      `).join("");
+
+      btnsEl.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activePropId = btn.dataset.pid;
+          renderProposalExplorer();
+        });
+      });
+
+      const cur = pqProposals.find(p => p.id === activePropId);
+      document.getElementById("propDetailBox").innerHTML = `
+        <p style="margin-bottom:0.45rem;"><strong>${cur.title}</strong> &nbsp;<span class="tag ${cur.statusCls}">${cur.status}</span> &nbsp;<span class="tag tag-blue">${cur.eco}</span></p>
+        <p style="margin-bottom:0.45rem;">${cur.summary}</p>
+        <dl class="prop-detail-grid">
+          <div class="prop-meta-box"><dt>Problem Solved</dt><dd>${cur.solves}</dd></div>
+          <div class="prop-meta-box"><dt>Byte / Gas / UX Impact</dt><dd>${cur.impact}</dd></div>
+          <div class="prop-meta-box"><dt>Wallet Author Action</dt><dd>${cur.wallet}</dd></div>
+        </dl>
+      `;
+    }
+
+    const propFilterBtns = Array.from(document.querySelectorAll("#propFilterBtns button"));
+    propFilterBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        activePropFilter = btn.dataset.pf;
+        propFilterBtns.forEach(b => {
+          const on = b.dataset.pf === activePropFilter;
+          b.classList.toggle("active-toggle", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+        renderProposalExplorer();
+      });
+    });
+    renderProposalExplorer();
+
+    // =========================================================================
+    // Chapter 7A: Self-Custody Wallet Payload, Fee & Transport Simulator
+    // =========================================================================
+    const wbSchemes = {
+      secp256k1:    { name: "secp256k1", pk: 33, sig: 65, hw: "Tiny RAM (<4 KB) &amp; sub-ms on any secure element; broken by Shor." },
+      shrincs_fast: { name: "SHRINCS (stateful)", pk: 32, sig: 324, hw: "Hash-only (SHA-256), tiny RAM (~4–8 KB). Requires tracking local UTXO state counter safely." },
+      fndsa512:     { name: "FN-DSA-512 (Falcon)", pk: 897, sig: 666, hw: "Warning: signing requires exact 53-bit IEEE-754 FFT arithmetic—hard to secure against timing/power side channels on MCUs without an FPU." },
+      mldsa44:      { name: "ML-DSA-44 (FIPS 204)", pk: 1312, sig: 2420, hw: "Integer-only math (no FPU!), fast signing (<1 ms on modern ARM), needs ~16–64 KB streaming RAM on embedded secure elements." },
+      slh128_24:    { name: "SLH-DSA-128-24", pk: 32, sig: 3856, hw: "Hash-only streaming in tiny RAM (~4–16 KB) using SHA-256 accel; stateless up to 2²⁴ sigs (ideal for seed-phrase wallets!)." },
+      shrincs_fb:   { name: "SHRINCS (fallback)", pk: 32, sig: 5777, hw: "Triggered only after a seed-phrase backup restore when local state is missing—hash-only, tiny RAM, zero state-reuse risk." },
+      slh128s:      { name: "SLH-DSA-128s (FIPS 205)", pk: 32, sig: 7856, hw: "Hash-only streaming in tiny RAM (~4–16 KB), zero FPU, completely stateless—expect ~0.2–2 s signing on low-power hardware MCUs." },
+      slh128f:      { name: "SLH-DSA-128f (FIPS 205)", pk: 32, sig: 17088, hw: "~20× faster hardware signing than 128s, but witness size jumps 2.17×—test QR frame counts &amp; PSBT buffer limits carefully!" }
+    };
+    const wbTransports = {
+      qr:   { label: "Animated QR (BC-UR)", chunk: 400, rate: 5, unit: "QR frames", rateLabel: "@ 5 fps" },
+      ble:  { label: "BLE 5.0", chunk: 240, rate: 40, unit: "BLE packets", rateLabel: "@ ~40 pkt/s" },
+      apdu: { label: "USB-HID / Classic APDU", chunk: 240, rate: 80, unit: "APDU chunks", rateLabel: "@ ~80 chunk/s" },
+      nfc:  { label: "NFC ISO-7816", chunk: 240, rate: 60, unit: "NFC APDUs", rateLabel: "@ ~15 KB/s" }
+    };
+
+    function renderWalletBudget() {
+      const s = wbSchemes[document.getElementById("wbScheme").value];
+      const tr = wbTransports[document.getElementById("wbTransport").value];
+      const count = Number(document.getElementById("wbSigCount").value);
+      document.getElementById("wbSigCountLabel").textContent = String(count);
+
+      const baseTxBytes = 120;
+      const authBytes = count * (s.pk + s.sig);
+      const totalBytes = baseTxBytes + authBytes;
+      // Bitcoin SegWit witness receives 4x weight discount (1 WU/byte vs 4 WU/byte base)
+      const btcVBytes = Math.ceil(baseTxBytes + authBytes / 4);
+      const baselineVBytes = Math.ceil(baseTxBytes + (count * (33 + 65)) / 4);
+      const vbyteMult = (btcVBytes / baselineVBytes).toFixed(1);
+
+      // Ethereum calldata gas: 16 gas/non-zero byte normal, 40 gas/byte EIP-7623 floor for data-heavy txs
+      const ethGasStd = authBytes * 16;
+      const ethGasFloor = authBytes * 40;
+
+      // Transport chunks (include ~15% framing/CBOR/PSBT envelope overhead)
+      const wireBytes = Math.ceil(totalBytes * 1.15);
+      const chunks = Math.max(1, Math.ceil(wireBytes / tr.chunk));
+      const secs = (chunks / tr.rate).toFixed(1);
+      const transportWarn = tr.unit === "QR frames" && chunks > 25;
+
+      document.getElementById("wbCards").innerHTML = `
+        <div class="card accent-teal">
+          <h4>Auth Payload (${count}&times;)</h4>
+          <p class="mono" style="font-size:1.05rem; margin-bottom:0.2rem;"><strong>${authBytes.toLocaleString()} B</strong></p>
+          <p class="muted" style="font-size:0.78rem;">${count} &times; (${s.pk.toLocaleString()} B PK + ${s.sig.toLocaleString()} B sig)</p>
+        </div>
+        <div class="card accent-amber">
+          <h4>BTC SegWit Weight</h4>
+          <p class="mono" style="font-size:1.05rem; margin-bottom:0.2rem;"><strong>~${btcVBytes.toLocaleString()} vB</strong></p>
+          <p class="muted" style="font-size:0.78rem;"><strong>${vbyteMult}&times;</strong> classical vbytes (4&times; witness discount)</p>
+        </div>
+        <div class="card accent-violet">
+          <h4>ETH Calldata Gas</h4>
+          <p class="mono" style="font-size:1.05rem; margin-bottom:0.2rem;"><strong>${Math.round(ethGasStd / 1000).toLocaleString()}k</strong>–<strong>${Math.round(ethGasFloor / 1000).toLocaleString()}k</strong></p>
+          <p class="muted" style="font-size:0.78rem;">16 gas/B std vs. 40 gas/B (EIP-7623 floor)</p>
+        </div>
+        <div class="card ${transportWarn ? "accent-coral" : "accent-blue"}">
+          <h4>${tr.label}</h4>
+          <p class="mono" style="font-size:1.05rem; margin-bottom:0.2rem;"><strong>${chunks}</strong> ${tr.unit}</p>
+          <p class="muted" style="font-size:0.78rem;">~${secs} s transfer (${tr.rateLabel})</p>
+        </div>
+      `;
+
+      const notes = document.getElementById("wbNotes");
+      notes.className = "status-log" + (transportWarn ? " warn" : "");
+      notes.innerHTML = `<strong>Hardware signer &amp; UX note (${s.name}):</strong> ${s.hw} ${transportWarn ? `<br><strong style="color:var(--amber);">Air-gap UX warning:</strong> ${chunks} animated QR frames (~${secs} s scan) feels sluggish for mobile cameras—consider NFC, USB, higher QR density, or compact schemes like <code>SHRINCS</code> / <code>SLH-DSA-128-24</code> / <code>ML-DSA-44</code>.` : ""}`;
+    }
+
+    document.getElementById("wbScheme").addEventListener("change", renderWalletBudget);
+    document.getElementById("wbTransport").addEventListener("change", renderWalletBudget);
+    document.getElementById("wbSigCount").addEventListener("input", renderWalletBudget);
+    renderWalletBudget();
+
+    // =========================================================================
+    // Chapter 7B: Interactive Self-Custody Wallet Readiness Audit
+    // =========================================================================
+    const checkInputs = Array.from(document.querySelectorAll("#walletChecklist input[type='checkbox']"));
+    const checkScoreEl = document.getElementById("checkScore");
+    const checkStatusEl = document.getElementById("checkStatus");
+
+    function updateWalletChecklist() {
+      let done = 0;
+      let shipTodayDone = 0;
+      checkInputs.forEach((cb, i) => {
+        const label = cb.closest(".check-item");
+        label.classList.toggle("checked", cb.checked);
+        if (cb.checked) {
+          done++;
+          if (i < 4) shipTodayDone++;
+        }
+      });
+      checkScoreEl.textContent = `${done} / ${checkInputs.length} ready`;
+      checkStatusEl.className = "status-log";
+      if (done === checkInputs.length) {
+        checkStatusEl.classList.add("ok");
+        checkStatusEl.innerHTML = `<strong style="color:var(--green);">8 / 8 READY!</strong> Your wallet architecture is crypto-agile, transport-safe, and ready to adopt BTC/ETH post-quantum standards smoothly as soon as mainnet specs finalize.`;
+      } else if (shipTodayDone === 4) {
+        checkStatusEl.classList.add("ok");
+        checkStatusEl.innerHTML = `<strong style="color:var(--teal);">All 4 “Ship Today” foundations complete!</strong> Next focus: multi-KB hardware/QR streaming, hardened-only PQ KDF + watch-only pubkey pools, and NIST ACVP prototyping.`;
+      } else if (done > 0) {
+        checkStatusEl.innerHTML = `<strong>${done} / 8 checked</strong> (${shipTodayDone}/4 “Ship Today” items). Prioritize finishing the green <strong>Ship Today</strong> items first—zero consensus changes required.`;
+      } else {
+        checkStatusEl.innerHTML = `Check off items your wallet already supports! Start with the four <strong>Ship Today</strong> items—they require zero consensus changes and pay off immediately in cleaner security and architecture.`;
+      }
+    }
+
+    checkInputs.forEach(cb => cb.addEventListener("change", updateWalletChecklist));
+    document.getElementById("checkResetBtn").addEventListener("click", () => {
+      checkInputs.forEach(cb => { cb.checked = false; });
+      updateWalletChecklist();
+    });
+    updateWalletChecklist();
+
+    // =========================================================================
+    // Chapter 8: 8-Question Self-Check Quiz with Score Tracker
     // =========================================================================
     const quizExplanations = [
       "XMSS secret keys are stateful: each WOTS+ leaf can sign only ONCE. The Merkle root never changes, and seeds can derive keys deterministically—the fatal bug is reusing a leaf index across uncoordinated devices or backups.",
@@ -4342,7 +5181,9 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
       "XMSS uses implicit public-key recovery: Bob finishes the remaining chain steps from the WOTS+ signature, compresses the endpoints via the L-tree into Leaf L_idx, and checks whether the auth path climbs to Alice’s known Root.",
       "128s uses only 7 hypertree layers vs. 22 for 128f, making 128s both 2.17× smaller (7,856 B vs. 17,088 B) AND faster to verify—while 128f signs ~20× faster because rebuilding 22 height-3 trees (176 leaves) beats 7 height-9 trees (3,584 leaves).",
       "Random leaf selection has a tiny collision probability over billions of signatures. WOTS+ breaks catastrophically on a single reuse, whereas FORS is a few-time signature that still retains >145 bits of security after 2–3 collisions.",
-      "Validators already maintain online slot state and can compress thousands of XMSS signatures in a zkVM (leanVM), whereas end users copy seed phrases and restore backups—requiring stateless schemes like leanSPHINCS."
+      "Validators already maintain online slot state and can compress thousands of XMSS signatures in a zkVM (leanVM), whereas end users copy seed phrases and restore backups—requiring stateless schemes like leanSPHINCS.",
+      "BIP-39 seeds work fine (and SLH-DSA public keys are only 32 B!), but BIP-32 public child derivation relies on elliptic-curve addition (Q + tweak·G). Without that homomorphism, wallets must use hardened-only KDF derivation and export pre-derived public-key pools for watch-only companions.",
+      "Leaving any classical elliptic-curve backdoor active breaks post-quantum safety: P2MR deletes Taproot’s on-chain curve point Q (committing only to a SHA-256 Merkle root), and EIP-7851 lets a delegated Ethereum EOA permanently disable its legacy ECDSA key."
     ];
 
     const quizResults = {};
@@ -4350,7 +5191,7 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
     function updateScore() {
       const answered = Object.keys(quizResults).length;
       const correct = Object.values(quizResults).filter(Boolean).length;
-      scoreEl.textContent = `Answered ${answered} / 6 · Correct: ${correct}`;
+      scoreEl.textContent = `Answered ${answered} / 8 · Correct: ${correct}`;
     }
 
     document.querySelectorAll("#quizList .quiz-card").forEach(card => {
@@ -4392,8 +5233,8 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
     // Go Companion Code: Single-Pass Syntax Highlighting, Copy & Expand-All
     // =========================================================================
     const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const GO_KW = new Set(["package","import","type","struct","func","return","for","range","if","else","switch","case","default","var","const","make","len","copy","append","clear"]);
-    const GO_TY = new Set(["byte","int","uint","uint16","uint32","uint64","bool","error","string"]);
+    const GO_KW = new Set(["package","import","type","struct","interface","func","return","for","range","if","else","switch","case","default","var","const","make","len","copy","append","clear","nil"]);
+    const GO_TY = new Set(["byte","int","uint","uint8","uint16","uint32","uint64","bool","error","string"]);
     const goTokenRe = /(\/\/[^\n]*)|("(?:\\.|[^"\\])*")|\b(0x[0-9a-fA-F]+|\d+)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b/g;
 
     function highlightGo(src) {
