@@ -1,0 +1,3185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080b11">
+  <meta name="description" content="Learn how quantum computers work from first principles: explore qubits, gates, interference, entanglement, Deutsch's and Grover's algorithms, and noisy quantum hardware with interactive browser labs.">
+  <title>How Quantum Computers Work — A Visual Guide</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%2363ebca' stroke-width='2.2'%3E%3Cellipse cx='20' cy='20' rx='17' ry='6.8' transform='rotate(-36 20 20)'/%3E%3Cellipse cx='20' cy='20' rx='17' ry='6.8' transform='rotate(36 20 20)'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='3' fill='%23b095ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./fonts.css">
+  <link rel="stylesheet" href="../breadcrumb.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b11;
+      --bg-deep: #06090f;
+      --card: #10151f;
+      --surface: #0c121c;
+      --fg: #f4f6fb;
+      --ink: #f4f6fb;
+      --text: #b6bfce;
+      --muted: #96a3b6;
+      --faint: #96a3b6;
+      --mint: #63ebca;
+      --mint-dim: #14302f;
+      --violet: #b095ff;
+      --violet-dim: #241b3d;
+      --amber: #fbbf24;
+      --amber-dim: #33260f;
+      --rose: #fb7185;
+      --rose-dim: #361520;
+      --line: #252d3b;
+      --line-strong: #374357;
+      --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', ui-monospace, monospace;
+      --sans: DM, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    * { box-sizing: border-box; min-width: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 108px; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 17px/1.62 var(--sans);
+      -webkit-font-smoothing: antialiased;
+      overflow-wrap: break-word;
+    }
+
+    button, input, a, summary, select { font: inherit; -webkit-tap-highlight-color: transparent; }
+    a, button, select, summary { cursor: pointer; color: inherit; }
+    a { text-decoration: none; }
+    p { margin: 0 0 1em; color: var(--text); }
+    strong, b { color: var(--fg); }
+    [hidden] { display: none !important; }
+
+    .skip {
+      position: fixed;
+      top: -12rem;
+      left: 1rem;
+      z-index: 120;
+      padding: 10px 16px;
+      border-radius: 9px;
+      background: var(--mint);
+      color: #061817;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .skip:focus { top: 1rem; }
+
+    button, select, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      line-height: 1.3;
+      min-height: 42px;
+      background: #1a2230;
+      border: 1px solid #334052;
+      border-radius: 9px;
+      padding: 10px 15px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fg);
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    button:hover:not(:disabled), .btn:hover, summary:hover {
+      color: #fff;
+      border-color: #718098;
+      background-color: #232e3e;
+    }
+    button:disabled { opacity: .45; cursor: default; }
+    button[aria-pressed="true"], .picked {
+      color: var(--mint);
+      border-color: #468d82;
+      background: #16312f;
+    }
+    .primary, .primary:hover:not(:disabled) {
+      background: var(--mint);
+      color: #071a19;
+      border-color: transparent;
+    }
+    .primary:hover:not(:disabled) { background: #94f7de; }
+    :focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
+
+    svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+
+    .wrap { width: min(1176px, 90%); margin: auto; }
+    .row, .split, .actions { display: flex; align-items: center; gap: 12px; }
+    .split { justify-content: space-between; }
+    .actions { flex-wrap: wrap; gap: 9px; }
+
+    /* Breadcrumb fallback + integration */
+    .crumb-bar {
+      background: #06090f;
+      border-bottom: 1px solid #ffffff10;
+    }
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .25rem .65rem;
+      min-width: 0;
+      padding-block: .42rem;
+      color: var(--faint);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .breadcrumb a { color: var(--fg); font-weight: 600; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { color: var(--mint); text-decoration: underline; }
+
+    /* Sticky header */
+    header.site-header {
+      background: rgba(8, 11, 17, .93);
+      backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid #ffffff15;
+    }
+    header.site-header .nav-row { height: 64px; }
+    .logo { font-size: 20px; letter-spacing: -.8px; font-weight: 700; gap: 9px; white-space: nowrap; }
+    .logo svg { height: 34px; width: 34px; color: var(--mint); }
+    nav.lesson-nav {
+      display: flex;
+      gap: clamp(12px, 1.8vw, 28px);
+      height: 100%;
+      align-items: center;
+    }
+    nav.lesson-nav a {
+      font-size: 14px;
+      color: var(--text);
+      height: 100%;
+      display: flex;
+      align-items: center;
+      position: relative;
+      white-space: nowrap;
+    }
+    nav.lesson-nav a:hover, nav.lesson-nav a.active { color: var(--mint); }
+    nav.lesson-nav a.active::after {
+      content: '';
+      height: 2px;
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      right: 0;
+      background: var(--mint);
+    }
+    #readbar {
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      height: 2px;
+      width: 0;
+      background: linear-gradient(90deg, var(--mint), var(--violet));
+    }
+    .ghost {
+      background: transparent;
+      border-color: #303847;
+      font-weight: 400;
+      min-height: 38px;
+      padding: 8px 13px;
+    }
+    .ghost svg { width: 17px; height: 17px; }
+    #menu { display: none; }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 75% 55%, #16163288, transparent 52%);
+    }
+    .hero .wrap {
+      display: grid;
+      grid-template-columns: 52% 48%;
+      align-items: center;
+      position: relative;
+      min-height: clamp(505px, 43vw, 624px);
+    }
+    #sky {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      width: 100%;
+      height: 100%;
+      opacity: .72;
+    }
+    .kicker, .tag, .sub, .micro {
+      font: 600 12px/1.5 var(--mono);
+      letter-spacing: 1.55px;
+      text-transform: uppercase;
+      color: var(--mint);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .kicker::before { content: ''; height: 2px; width: 32px; background: var(--mint); }
+    h1, h2, h3, h4 {
+      margin: 0;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+    h1 {
+      font-size: clamp(46px, 5.2vw, 72px);
+      margin: 20px 0 18px;
+      line-height: 1.04;
+      letter-spacing: -.055em;
+    }
+    .mint, .zero { color: var(--mint); }
+    .violet, .one { color: var(--violet); }
+    .amber { color: var(--amber); }
+    .rose { color: var(--rose); }
+    .intro { position: relative; z-index: 1; padding: 54px 0; }
+    .intro p {
+      max-width: 510px;
+      font-size: clamp(17px, 1.38vw, 19.5px);
+      line-height: 1.62;
+      margin: 0 0 28px;
+    }
+    .start { gap: 20px; flex-wrap: wrap; }
+    .start .btn { padding: 14px 20px; gap: 14px; font-size: 15.5px; border-radius: 10px; }
+    .meta { color: var(--faint); font-size: 14px; gap: 8px; }
+    .meta svg { width: 17px; height: 17px; }
+    .figure {
+      height: 100%;
+      min-height: 460px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+    }
+    #sphere {
+      position: absolute;
+      width: 120%;
+      height: calc(100% - 82px);
+      top: 0;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    #sphere:active { cursor: grabbing; }
+    .sphere-bar {
+      position: relative;
+      margin-bottom: 14px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+    .sphere-presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: rgba(10, 15, 24, .84);
+      border: 1px solid #2b364a;
+      border-radius: 999px;
+      padding: 4px 6px;
+      backdrop-filter: blur(8px);
+    }
+    .sphere-presets button {
+      min-height: 30px;
+      padding: 4px 11px;
+      font: 700 12.5px var(--mono);
+      border-radius: 999px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--text);
+    }
+    .sphere-presets button[aria-pressed="true"] {
+      background: #173634;
+      color: var(--mint);
+      border-color: #3f847a;
+    }
+    #hint {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: #a4b0c5;
+      pointer-events: none;
+    }
+    #hint svg { width: 17px; height: 17px; }
+
+    /* Beginner Orientation Band */
+    .primer {
+      border-top: 1px solid var(--line);
+      padding: 52px 0;
+      background: linear-gradient(180deg, #0b1019, #080b11);
+    }
+    .primer-head {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 24px 40px;
+      align-items: start;
+      margin-bottom: 30px;
+    }
+    .primer-head h2 { font-size: clamp(26px, 2.5vw, 34px); margin: 10px 0 12px; }
+    .prereq-card {
+      background: #0e1420;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px 20px;
+      font-size: 15px;
+    }
+    .prereq-card ul { margin: 10px 0 0; padding-left: 18px; color: var(--text); }
+    .prereq-card li { margin-bottom: 6px; }
+    .prereq-card li:last-child { margin-bottom: 0; }
+    .trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 20px 22px;
+    }
+    .card.highlight {
+      border-color: #366c68;
+      background: linear-gradient(135deg, #102027, #10151f 70%);
+    }
+    .card-badge {
+      display: inline-block;
+      font: 700 11px/1 var(--mono);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 5px 9px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      background: #1b2434;
+      color: var(--text);
+    }
+    .card.highlight .card-badge { background: var(--mint-dim); color: var(--mint); }
+    .card h3 { font-size: 19px; margin-bottom: 8px; }
+    .card p { font-size: 15px; margin-bottom: 10px; }
+    .card p:last-child { margin-bottom: 0; }
+    .card .mini-math {
+      font: 13.5px/1.6 var(--mono);
+      background: #080d15;
+      border: 1px solid #222b3a;
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: #dbe3f3;
+      margin-top: 10px;
+    }
+
+    .noscript-note {
+      margin: 20px 0 0;
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid #5c461f;
+      background: var(--amber-dim);
+      color: #fde6b0;
+      font-size: 14.5px;
+    }
+
+    /* Lessons */
+    .lesson, .end { border-top: 1px solid var(--line); padding: 74px 0; }
+    .lesson {
+      display: grid;
+      grid-template-columns: 40% 54%;
+      justify-content: space-between;
+      align-items: start;
+      gap: 28px 0;
+    }
+    .lesson > * { min-width: 0; }
+    .tag { gap: 11px; }
+    .tag span { color: var(--mint); font-size: 13px; letter-spacing: .5px; }
+    .tag span::after {
+      content: '';
+      display: inline-block;
+      height: 1px;
+      width: 26px;
+      background: #3e726f;
+      vertical-align: middle;
+      margin: 0 1px 0 12px;
+    }
+    h2 { font-size: clamp(32px, 3.1vw, 44px); margin: 14px 0 20px; }
+    h3 { font-size: 20px; letter-spacing: -.03em; }
+    h4 { font-size: 17px; letter-spacing: -.02em; }
+    .copy p { max-width: 54ch; }
+    .copy a { color: var(--mint); text-decoration: underline; text-underline-offset: 3px; }
+    .copy a:hover { color: #9cf8e1; }
+    .tip {
+      padding: 12px 16px;
+      border-left: 3px solid var(--mint);
+      background: #0d161f;
+      border-radius: 0 10px 10px 0;
+      font-size: 15.5px;
+      margin: 22px 0;
+      color: #c8d6e3;
+    }
+    .tip strong { color: var(--mint); }
+    .myth {
+      padding: 13px 16px;
+      border-left: 3px solid var(--violet);
+      background: #141226;
+      border-radius: 0 10px 10px 0;
+      font-size: 15px;
+      margin: 18px 0;
+      color: #d2cbe8;
+    }
+    .myth strong { color: var(--violet); }
+    .warn-box {
+      padding: 13px 16px;
+      border-left: 3px solid var(--amber);
+      background: #19150d;
+      border-radius: 0 10px 10px 0;
+      font-size: 14.5px;
+      margin: 16px 0 0;
+      color: #eadcc0;
+    }
+    .warn-box strong { color: var(--amber); }
+
+    /* Notation chips & cheat sheets */
+    .decoder {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 16px 0 20px;
+    }
+    .decoder-item {
+      background: #0c121c;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .decoder-item code {
+      display: block;
+      font-weight: 700;
+      color: var(--mint);
+      margin-bottom: 2px;
+      font-size: 14px;
+    }
+    .gate-grid {
+      display: grid;
+      gap: 10px;
+      margin: 16px 0 20px;
+    }
+    .gate-card {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+      gap: 12px;
+      align-items: start;
+      background: #0c121c;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 12px 14px;
+      font-size: 14.5px;
+    }
+    .gate-pill {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid #3c7b74;
+      background: #132c2c;
+      color: var(--mint);
+      font: 700 18px var(--mono);
+      display: grid;
+      place-items: center;
+    }
+    .gate-card p { margin: 3px 0 0; font-size: 14px; }
+
+    /* Compact data tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: #0a0f18;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #1e2636;
+      vertical-align: top;
+    }
+    tr:last-child td, tr:last-child th { border-bottom: 0; }
+    thead th {
+      font: 600 11.5px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--faint);
+      background: #0e1522;
+    }
+    tbody th { color: var(--fg); font-weight: 700; }
+
+    /* Collapsibles */
+    details {
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: 15px;
+      color: var(--text);
+    }
+    summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 0;
+      color: #d8dfeb;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font: 20px var(--mono); color: var(--mint); flex: none; }
+    details[open] summary::after { content: '−'; }
+    summary:hover { background: transparent; color: var(--mint); }
+
+    code, .math, .num {
+      font-family: var(--mono);
+      font-size: .92em;
+      letter-spacing: -.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    code { color: #d6dff3; }
+    .math {
+      border-radius: 9px;
+      color: #e4e9f5;
+      background: #0a0f18;
+      border: 1px solid #1e2738;
+      padding: 13px 15px;
+      margin: 12px 0;
+      overflow-wrap: anywhere;
+      line-height: 1.72;
+    }
+    pre.math { white-space: pre-wrap; font-size: 13px; overflow-x: auto; }
+
+    /* Lab panels */
+    .lab {
+      border: 1px solid #2a3445;
+      border-radius: 20px;
+      background: linear-gradient(125deg, #121a25, #10141f 78%);
+      box-shadow: 0 12px 36px #0003;
+      overflow: hidden;
+    }
+    .labhead {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--line);
+      min-height: 66px;
+    }
+    .labhead .row > svg, .labhead h3 svg { color: var(--mint); width: 22px; height: 22px; }
+    .labhead .row { gap: 10px; }
+    .icon {
+      border: none;
+      background: none;
+      color: var(--faint);
+      padding: 5px 7px;
+      min-height: 32px;
+      gap: 6px;
+      font-weight: 400;
+      font-size: 13px;
+    }
+    .icon svg { width: 17px; height: 17px; }
+    .body { padding: 24px 26px 26px; }
+    .sub, .micro { font-size: 11px; letter-spacing: 1.15px; color: var(--faint); }
+    .small, .explain, figcaption { font-size: 14.5px; color: var(--text); line-height: 1.56; }
+    .explain {
+      background: #090f18;
+      border: 1px solid #202938;
+      border-radius: 11px;
+      padding: 14px 16px;
+      margin-top: 16px;
+    }
+    .explain p:last-child, .body p:last-child { margin-bottom: 0; }
+    .sep { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
+
+    /* Bars */
+    #qread { padding: 0 0 10px; }
+    .barrows { display: grid; gap: 13px; margin: 16px 0; }
+    .bar {
+      display: grid;
+      grid-template-columns: 38px 1fr 66px;
+      gap: 12px;
+      align-items: center;
+      font: 700 15.5px var(--mono);
+    }
+    .track {
+      height: 12px;
+      background: #283040;
+      border-radius: 5px;
+      overflow: hidden;
+      position: relative;
+    }
+    .track i {
+      height: 100%;
+      display: block;
+      border-radius: 5px;
+      background: currentColor;
+      transition: width .18s, left .18s;
+    }
+    .bar span:last-child { text-align: right; }
+    .barrows.compact .track { height: 9px; }
+
+    /* Ranges & buttons */
+    input[type="range"] {
+      cursor: pointer;
+      width: 100%;
+      margin: 9px 0 0;
+      accent-color: var(--mint);
+      height: 24px;
+    }
+    .range-labels {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      font-size: 13px;
+      color: var(--faint);
+      margin-bottom: 14px;
+    }
+    .range-labels button {
+      background: none;
+      padding: 5px 2px;
+      border: none;
+      font: inherit;
+      min-height: 28px;
+      color: var(--faint);
+    }
+    .range-labels button:hover { background: transparent; color: var(--mint); }
+
+    .result {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: center;
+      min-height: 66px;
+    }
+    .boxbit {
+      min-width: 50px;
+      width: fit-content;
+      padding: 0 12px;
+      height: 50px;
+      border: 1px solid currentColor;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font: 700 22px var(--mono);
+      color: var(--mint);
+      background: #0c1720;
+    }
+    #stream { display: flex; gap: 4px; flex-wrap: wrap; margin: 12px 0 0; }
+    #stream:empty { display: none; }
+    #stream i { border-radius: 2px; width: 8px; height: 13px; background: currentColor; }
+
+    /* Mini Bloch 2D cross-section */
+    .bloch-split {
+      display: grid;
+      grid-template-columns: 152px 1fr;
+      gap: 18px;
+      align-items: center;
+      margin: 14px 0 4px;
+    }
+    .bloch-mini {
+      width: 152px;
+      height: 152px;
+      display: block;
+      margin: auto;
+      overflow: visible;
+    }
+    .bloch-mini text { font: 700 12px var(--mono); stroke: none; fill: currentColor; }
+    .bloch-mini text.dim { font: 500 11px var(--sans); fill: var(--faint); }
+
+    /* Quiz cards */
+    .quiz {
+      grid-column: 1 / -1;
+      margin-top: 26px;
+      background: #0e121c;
+      padding: 20px 24px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px 24px;
+      align-items: center;
+    }
+    .quiz h4 { margin-top: 5px; line-height: 1.42; }
+    .quiz .sub { color: var(--violet); }
+    .feedback { grid-column: 1 / -1; margin: 0; font-size: 15px; }
+    .feedback:empty { display: none; }
+
+    /* Wire / circuit steps */
+    .steps {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      min-height: 70px;
+      isolation: isolate;
+      gap: 4px;
+      font: 15.5px var(--mono);
+      margin: 4px 0 10px;
+    }
+    .steps::before {
+      content: '';
+      height: 2px;
+      background: #435369;
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: -1;
+    }
+    .steps > * { background: #101722; }
+    .steps button, .gate {
+      padding: 0;
+      min-height: 38px;
+      min-width: 0;
+      flex: 0 1 42px;
+      aspect-ratio: 1;
+      border-radius: 7px;
+      display: grid;
+      place-content: center;
+      font: 700 16.5px var(--mono);
+      color: #acb8cd;
+      border: 1px solid #3d475b;
+    }
+    .steps button.current, .gate.current {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #051817;
+      box-shadow: 0 0 17px #63ebca2b;
+    }
+    .steps button.done, .gate.done {
+      border-color: #4d9d90;
+      color: var(--mint);
+      background: #14302f;
+    }
+    .steps .placeholder { padding: 5px 12px; color: var(--faint); font-size: 13px; }
+    .steps .bare { border: 0; font-size: 15.5px; padding: 0 4px; aspect-ratio: auto; }
+    #amps .track { overflow: visible; }
+    #amps .track::after {
+      content: '';
+      height: 18px;
+      width: 1px;
+      position: absolute;
+      background: #94a0b1;
+      left: 50%;
+      top: -3px;
+    }
+    #amps i { position: absolute; }
+    #gtext { min-height: 74px; }
+
+    /* Segments */
+    .segments {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: #080d15;
+      border: 1px solid #1f2837;
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      flex-wrap: wrap;
+    }
+    .segments button {
+      flex: 1 1 auto;
+      padding: 7px 10px;
+      border: 1px solid transparent;
+      background: none;
+      font-size: 13.5px;
+      min-height: 36px;
+      color: var(--text);
+    }
+    .segments button[aria-pressed="true"] {
+      background: #203239;
+      color: var(--mint);
+      border-color: #305251;
+    }
+
+    .switch {
+      display: flex;
+      align-items: start;
+      gap: 10px;
+      font-size: 15px;
+      cursor: pointer;
+      color: #d4dbe8;
+    }
+    .switch input {
+      margin: 3px 0 0;
+      accent-color: var(--mint);
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    /* SVG Diagrams */
+    .diagram {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+      stroke-width: 1.5;
+      margin: 14px auto;
+    }
+    .diagram text { font: 14px var(--mono); stroke: none; fill: currentColor; }
+    .diagram text.dim { fill: #a7b4c9; font: 13.5px var(--sans); }
+    .diagram text.mint { fill: var(--mint); }
+    .diagram text.violet { fill: var(--violet); }
+    .diagram text.amber { fill: var(--amber); }
+    #phasors { max-width: 500px; }
+    #phaseLoss { display: none; margin: 16px 0; }
+    #bellbars .bar { grid-template-columns: 50px 1fr 58px; }
+    #bellbars .bar:nth-child(2), #bellbars .bar:nth-child(3) { color: #b1bbcd; }
+
+    .amp-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin: 10px 0 4px;
+    }
+    .amp-cell {
+      background: #0a0f18;
+      border: 1px solid #222b3a;
+      border-radius: 8px;
+      padding: 7px 6px;
+      text-align: center;
+      font: 12.5px/1.4 var(--mono);
+    }
+    .amp-cell span { display: block; color: var(--faint); font-size: 11px; }
+    .amp-cell strong { color: var(--mint); }
+
+    /* Deutsch controls */
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .bit {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0b1019;
+      border: 1px solid #212a3a;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font: 16px var(--mono);
+    }
+    .bit button { font: 700 17px var(--mono); min-width: 44px; color: var(--mint); }
+    .bit button.one { color: var(--violet); }
+    #algorithm .steps .gate, #algorithm .steps button.gate { flex-basis: 46px; }
+    #algorithm .steps .oracle { aspect-ratio: 1.55; flex-basis: 72px; }
+    #algText { min-height: 92px; }
+
+    /* Grover chart */
+    .grover-targets {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      margin: 10px 0 16px;
+    }
+    .grover-targets button {
+      min-height: 36px;
+      padding: 6px 8px;
+      font: 700 13.5px var(--mono);
+    }
+    .grover-targets button[aria-pressed="true"] {
+      color: var(--amber);
+      border-color: #8f6c22;
+      background: #2b210e;
+    }
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .metric {
+      background: #0a0f18;
+      border: 1px solid #202938;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .metric span { display: block; font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .8px; color: var(--faint); }
+    .metric strong { display: block; font: 700 18px/1.3 var(--mono); margin-top: 3px; }
+
+    /* Hardware pipeline */
+    #pipe { margin: 0 0 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    #pipe button {
+      flex-direction: column;
+      padding: 12px 2px;
+      gap: 8px;
+      font-size: 13px;
+      background: #0a101a;
+    }
+    #pipe button[aria-pressed="true"] { background: #14302e; }
+    #pipe svg { width: 30px; height: 30px; stroke-width: 1.3; }
+    #stage { min-height: 104px; }
+    .qec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .qec-trials {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      font: 12.5px var(--mono);
+    }
+    .qec-chip {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #2b384d;
+      background: #0c1420;
+    }
+    .qec-chip.ok { border-color: #36786e; color: var(--mint); background: #102826; }
+    .qec-chip.fixed { border-color: #7c6224; color: var(--amber); background: #261f0e; }
+    .qec-chip.bad { border-color: #8f3547; color: var(--rose); background: #2b121a; }
+
+    /* Spin estimator + ending */
+    .end {
+      display: grid;
+      grid-template-columns: 44% 50%;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .spin-box {
+      background: var(--card);
+      border: 1px solid #2a3445;
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin-top: 20px;
+    }
+    .reads a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-top: 1px solid var(--line);
+      padding: 14px 0;
+      color: #d4dce9;
+      font-size: 15.5px;
+    }
+    .reads a span { display: block; color: var(--faint); font-size: 13px; margin-top: 2px; }
+    .reads a:hover, .reads svg { color: var(--mint); }
+    .related-links {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 26px;
+    }
+    .related-links a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 16px;
+      border: 1px solid #2b364a;
+      border-radius: 12px;
+      background: #0e1420;
+      color: var(--fg);
+      font-size: 15px;
+    }
+    .related-links a span { display: block; color: var(--faint); font-size: 13px; font-weight: 400; margin-top: 2px; }
+    .related-links a:hover { border-color: var(--mint); background: #13202a; color: var(--mint); }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 24px 0 40px;
+      color: var(--faint);
+      font-size: 14px;
+    }
+    footer a:hover { color: var(--mint); text-decoration: underline; }
+
+    /* Glossary modal */
+    dialog {
+      width: min(92%, 540px);
+      max-height: 82dvh;
+      padding: 0;
+      background: var(--card);
+      color: var(--fg);
+      border: 1px solid #364354;
+      border-radius: 18px;
+    }
+    dialog::backdrop { background: #01050bcb; backdrop-filter: blur(6px); }
+    dialog .labhead { background: #10151f; position: sticky; top: 0; z-index: 2; }
+    dialog input {
+      width: 100%;
+      background: #090f18;
+      color: var(--fg);
+      border: 1px solid #3b4658;
+      padding: 11px 14px;
+      border-radius: 9px;
+      margin-top: 14px;
+      font-size: 15.5px;
+    }
+    dl.glossary-list { padding: 14px 26px 18px; margin: 0; }
+    dl.glossary-list dt { color: var(--mint); font-weight: 700; margin-top: 10px; }
+    dl.glossary-list dd { color: var(--text); margin: 3px 0 14px; font-size: 14.5px; line-height: 1.55; }
+
+    /* Responsive */
+    @media (max-width: 1060px) {
+      .wrap { width: 92%; }
+      nav.lesson-nav { gap: 12px; }
+      nav.lesson-nav a { font-size: 13px; }
+      .logo { font-size: 18.5px; }
+      .lesson, .end { grid-template-columns: 42% 54%; padding: 58px 0; }
+      .body { padding: 20px; }
+      .labhead { padding: 16px 20px; }
+      .quiz { grid-template-columns: 1fr; }
+      .hero .wrap { min-height: 468px; }
+      h1 { font-size: clamp(38px, 5.4vw, 60px); }
+    }
+    @media (max-width: 900px) {
+      header.site-header .nav-row { height: 58px; }
+      #menu { display: inline-flex; }
+      nav.lesson-nav {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        height: auto;
+        background: #0e141f;
+        box-shadow: 0 22px 25px #0005;
+        border-bottom: 1px solid var(--line);
+        padding: 10px 5% 18px;
+      }
+      nav.lesson-nav.open { display: block; }
+      nav.lesson-nav a { font-size: 15.5px; padding: 10px; height: auto; }
+      nav.lesson-nav a.active::after { display: none; }
+      .primer-head { grid-template-columns: 1fr; }
+      .trio { grid-template-columns: 1fr; }
+      .lesson, .end {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        max-width: 680px;
+        margin: auto;
+      }
+      .copy p { max-width: none; }
+      .quiz { margin-top: 6px; }
+      .hero .wrap { min-height: 430px; }
+      .intro { padding: 42px 0; }
+    }
+    @media (max-width: 700px) {
+      .wrap { width: 90%; }
+      .hero .wrap { grid-template-columns: 1fr; }
+      .hero { background: radial-gradient(ellipse at 50% 76%, #1617338a, transparent 60%); }
+      .intro { padding: 36px 0 0; }
+      .intro p { margin-bottom: 20px; font-size: 16.5px; }
+      .figure { height: clamp(400px, 104vw, 470px); min-height: 400px; }
+      #sphere { width: 112%; height: calc(100% - 84px); }
+      h1 { font-size: clamp(34px, 10vw, 56px); margin: 14px 0; }
+      h2 { margin: 12px 0 16px; }
+      .lesson, .end { padding: 44px 0; gap: 20px; }
+      .body, .quiz { padding: 17px; }
+      .labhead { padding: 13px 16px; min-height: 58px; }
+      .labhead h3 { font-size: 17.5px; }
+      .lab { border-radius: 15px; }
+      .copy { font-size: 16px; }
+      .decoder { grid-template-columns: 1fr; }
+      .bloch-split { grid-template-columns: 1fr; gap: 10px; }
+      .metric-row { grid-template-columns: 1fr; }
+      .qec-grid { grid-template-columns: 1fr; }
+      .actions button { flex: 1 1 auto; }
+      .bar { font-size: 14.5px; gap: 8px; grid-template-columns: 36px 1fr 60px; }
+      .segments button { font-size: 13px; padding: 7px 6px; }
+      .bit { padding: 9px 12px; font-size: 14.5px; }
+      .amp-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ghost { font-size: 13px; padding: 7px 10px; }
+      th, td { padding: 8px 9px; font-size: 12.5px; }
+      .logo svg { width: 29px; height: 29px; }
+      .logo { font-size: 17.5px; gap: 6px; }
+      footer .split { flex-direction: column; align-items: start; gap: 8px; }
+    }
+    @media (max-width: 420px) {
+      .labhead .icon span { display: none; }
+      #pipe button { font-size: 11.5px; }
+      .steps button, .gate { font-size: 14.5px; min-height: 34px; }
+      .grover-targets { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+      .grover-targets button { font-size: 12px; padding: 6px 4px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to the guide</a>
+
+  <svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="atom" viewBox="0 0 40 40"><g stroke-width="1.8"><ellipse cx="20" cy="20" rx="18" ry="7" transform="rotate(-36 20 20)"/><ellipse cx="20" cy="20" rx="18" ry="7" transform="rotate(36 20 20)"/><circle cx="20" cy="20" r="2.8" fill="currentColor" stroke="none"/></g></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></symbol>
+      <symbol id="rotate" viewBox="0 0 24 24"><path d="M9 7C-1 8-1 16 11 16h4m-3-3 3 3-3 3M15 7c7 .6 9 4 5 7"/></symbol>
+      <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 12h5l4-9 4 18 4-9h5"/></symbol>
+      <symbol id="gate" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M1 12h4m14 0h4M9 9v6m6-6v6m-6-3h6"/></symbol>
+      <symbol id="wave" viewBox="0 0 24 24"><path d="M1 12Q6 0 12 12T23 12M1 12Q6 24 12 12T23 12"/></symbol>
+      <symbol id="pair" viewBox="0 0 24 24"><circle cx="8" cy="12" r="7"/><circle cx="16" cy="12" r="7"/></symbol>
+      <symbol id="fun" viewBox="0 0 24 24"><path d="M3 7 8 12 3 17M11 17h10"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6H7m11 0v11"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="crumb-bar">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Interactive Learning</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">How Quantum Computers Work</span>
+      </nav>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="wrap split nav-row">
+      <a class="logo row" href="#top"><svg aria-hidden="true"><use href="#atom"/></svg>Quantum Lab</a>
+      <nav id="nav" class="lesson-nav" aria-label="Lessons">
+        <a href="#qubits">Qubits</a>
+        <a href="#gates">Gates</a>
+        <a href="#interference">Interference</a>
+        <a href="#entanglement">Entanglement</a>
+        <a href="#algorithm">Deutsch</a>
+        <a href="#grover">Grover &amp; Scale</a>
+        <a href="#hardware">Hardware</a>
+      </nav>
+      <div class="row">
+        <button id="gloss" type="button" class="ghost" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#book"/></svg>Glossary</button>
+        <button class="icon" type="button" id="menu" aria-label="Toggle lessons" aria-expanded="false" aria-controls="nav">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="readbar" aria-hidden="true"></div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-label="Introduction">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <div class="intro">
+          <div class="kicker">Interactive visual guide</div>
+          <h1>How quantum<br>computers work<span class="mint">.</span></h1>
+          <p>Reading a classical bit gives you a 0 or a 1. Measure a qubit and you also get a 0 or a 1. So what can a quantum computer do differently?</p>
+          <div class="row start">
+            <a href="#primer" class="btn primary">Start exploring <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+            <div class="row meta"><svg aria-hidden="true"><use href="#clock"/></svg>20 min &nbsp;·&nbsp; 7 interactive labs</div>
+          </div>
+        </div>
+        <div class="figure">
+          <canvas tabindex="0" id="sphere" role="img" aria-label="Bloch sphere showing the prepared state tilted 60 degrees from ket zero. Drag or use Left and Right arrow keys to rotate the view. Home resets it."></canvas>
+          <div class="sphere-bar">
+            <div class="sphere-presets" id="heroPresets" role="group" aria-label="Preview pure qubit states on the Bloch sphere">
+              <button type="button" data-hero="0,0">|0⟩</button>
+              <button type="button" data-hero="60,0" aria-pressed="true">60°</button>
+              <button type="button" data-hero="90,0">|+⟩</button>
+              <button type="button" data-hero="90,180">|−⟩</button>
+              <button type="button" data-hero="180,0">|1⟩</button>
+            </div>
+            <div id="hint"><svg aria-hidden="true"><use href="#rotate"/></svg>Drag or press ← / → to rotate</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="primer" id="primer" aria-labelledby="primer-title">
+      <div class="wrap">
+        <div class="primer-head">
+          <div>
+            <div class="kicker">Before you start</div>
+            <h2 id="primer-title">Why a qubit isn’t just a coin flip</h2>
+            <p>A common myth says a quantum computer “tries every answer at once.” If you merely prepare every possibility and measure, you only pull out <strong>one random answer</strong> — no better than rolling dice. The real secret happens <em>before</em> you measure: qubits carry <strong>amplitudes</strong> that can point in opposite directions and cancel wrong answers out.</p>
+          </div>
+          <div class="prereq-card">
+            <div class="sub">Learning goal &amp; prerequisites</div>
+            <ul>
+              <li><strong>No physics or linear algebra required.</strong> Knowing what a <code>0</code>/<code>1</code> bit is and how a coin flip works is enough.</li>
+              <li><strong>Running example:</strong> We start with one qubit tilted at <strong>60°</strong> (75% zero, 25% one), then build up to gates, interference, entanglement, Deutsch’s &amp; Grover’s algorithms, and real noisy hardware.</li>
+              <li><strong>Every symbol decoded:</strong> Click <strong>Glossary</strong> in the top bar anytime.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="trio">
+          <article class="card">
+            <span class="card-badge">1 · Classical bit</span>
+            <h3>One definite state</h3>
+            <p>A wire holds either <code>0</code> or <code>1</code>. Logic gates like <code>NOT</code> or <code>AND</code> transform concrete bits into concrete bits.</p>
+            <div class="mini-math">State: 0 or 1<br>Readout: exact bit</div>
+          </article>
+          <article class="card">
+            <span class="card-badge">2 · Weighted coin</span>
+            <h3>Probabilities only add</h3>
+            <p>A probabilistic bit holds non-negative odds like 75% zero and 25% one. Combining two coin flips can <em>never</em> cancel an outcome to zero.</p>
+            <div class="mini-math">P(0) = 0.75, P(1) = 0.25<br>Odds ≥ 0 → no cancellation</div>
+          </article>
+          <article class="card highlight">
+            <span class="card-badge">3 · Qubit</span>
+            <h3>Signed &amp; angled amplitudes</h3>
+            <p>A qubit holds two <strong>amplitudes</strong> whose squares give the odds. Because amplitudes carry a sign or angle (<strong>phase</strong>), paths can reinforce or cancel!</p>
+            <div class="mini-math">α = +0.866, β = +0.500<br>P(0) = α² = 75%, P(1) = β² = 25%</div>
+          </article>
+        </div>
+
+        <noscript>
+          <p class="noscript-note">JavaScript is disabled in your browser. The interactive sliders and simulators require JavaScript, but every worked toy example, formula, truth table, glossary definition, and primary source below remains fully readable.</p>
+        </noscript>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <!-- LESSON 01: QUBITS -->
+      <section class="lesson" id="qubits" aria-labelledby="qubits-title">
+        <div class="copy">
+          <div class="tag"><span>01</span>Qubits</div>
+          <h2 id="qubits-title">Meet the qubit</h2>
+          <p>Imagine a function that returns a single bit. You can call it a thousand times and count the zeros and ones. On a quantum computer, the interesting work happens <strong>before the function returns.</strong></p>
+          <p>A <strong>qubit</strong> is a physical system with two chosen reference states — picture the north and south poles of the sphere above. We write them as <span class="mint">|0⟩</span> and <span class="violet">|1⟩</span>.</p>
+
+          <div class="decoder" aria-label="Symbol guide for lesson 1">
+            <div class="decoder-item"><code>|0⟩ and |1⟩</code>“Ket zero” and “ket one” — names for the two reference states.</div>
+            <div class="decoder-item"><code>|ψ⟩</code>“Ket psi” — shorthand for the qubit’s current quantum state.</div>
+            <div class="decoder-item"><code>α and β</code>Amplitudes (numbers with magnitude &amp; phase) for |0⟩ and |1⟩.</div>
+            <div class="decoder-item"><code>θ (tilt)</code>Angle from the north pole on the Bloch sphere (0° to 180°).</div>
+          </div>
+
+          <p>Tilt the arrow away from either pole and you get a <strong>superposition</strong> — a single, well-defined combination of both reference states. Each part carries an <strong>amplitude</strong>, a number whose squared magnitude gives the probability of seeing that outcome when measured.</p>
+          <p><strong>Worked hand example (60° tilt):</strong> Because <code>|0⟩</code> and <code>|1⟩</code> sit 180° apart on the Bloch sphere, the amplitudes use <em>half</em> the tilt angle (<code>60° / 2 = 30°</code>): <code>α = cos(30°) ≈ 0.866</code> and <code>β = sin(30°) = 0.500</code>. Squaring them gives <code>P(0) = 0.866² = 75%</code> and <code>P(1) = 0.500² = 25%</code>. Geometrically, the arrow’s vertical height <code>z = cos(60°) = +0.5</code> sits 75% of the way from south (−1) to north (+1)!</p>
+
+          <p class="tip"><strong>Try it.</strong> Keep the tilt at 60° and run 100 shots twice. Each shot prepares a fresh qubit and measures it. How close do you get to 75% zeros? Then click <strong>Remeasure last</strong> to see what happens when you measure the <em>same</em> qubit twice in a row.</p>
+
+          <details>
+            <summary>How to read the Bloch sphere</summary>
+            <p>The arrow on the <strong>Bloch sphere</strong> represents a pure single-qubit state. North gives 0 with certainty, south gives 1, and every point around the equator gives 50/50 odds when measured along the vertical axis. This vertical readout is called the standard or <strong>Z basis</strong>.</p>
+            <p>The tilt <code>θ</code> from north sets the odds: <code>P(0) = (1 + cos θ) / 2</code>. The direction <code>φ</code> around the equator encodes the <strong>relative phase</strong>, which becomes crucial in Lesson 3. Dragging the sphere rotates your camera; the slider changes the prepared state. The sphere is a map of mathematical states, not a tiny spinning ball inside a chip.</p>
+          </details>
+
+          <details>
+            <summary>Why square the amplitude? (The Born rule)</summary>
+            <p>The rule connecting amplitudes to observed measurement frequencies is the <strong>Born rule</strong>. A pure state has two complex amplitudes <code>α</code> and <code>β</code> whose squared magnitudes must total 1:</p>
+            <div class="math">|ψ⟩ = α|0⟩ + β|1⟩<br>P(0) = |α|² &nbsp;&nbsp; P(1) = |β|²<br>|α|² + |β|² = 1</div>
+            <p>For our slider, <code>α = cos(θ/2)</code> and <code>β = sin(θ/2)</code>. At <code>θ = 60°</code>, <code>β = 0.5</code>, so <code>P(1) = 0.5² = 0.25</code>. Negative signs and complex phases vanish when you compute individual probabilities — which is why a single Z measurement can’t see phase directly. Phase only shows up when amplitudes combine.</p>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#pulse"/></svg>Measurement lab</h3>
+            <button class="icon" type="button" id="qreset" aria-label="Reset measurement lab"><svg aria-hidden="true"><use href="#reset"/></svg><span>Reset</span></button>
+          </div>
+          <div class="body">
+            <div class="split">
+              <label for="tilt"><b>Qubit tilt (θ)</b></label>
+              <output id="angle" for="tilt" class="mint num">60°</output>
+            </div>
+            <input type="range" id="tilt" min="0" max="180" value="60">
+            <div class="range-labels">
+              <button type="button" data-tilt="0">0° · |0⟩</button>
+              <button type="button" data-tilt="60">60° · 75/25</button>
+              <button type="button" data-tilt="90">90° · 50/50</button>
+              <button type="button" data-tilt="120">120° · 25/75</button>
+              <button type="button" data-tilt="180">180° · |1⟩</button>
+            </div>
+
+            <div class="bloch-split">
+              <svg class="bloch-mini" id="qBloch" viewBox="-76 -76 152 152" role="img" aria-label="Side view of the Bloch sphere showing tilt angle and height projection for ket zero probability"></svg>
+              <div>
+                <div class="sub">Predicted probabilities · Z basis</div>
+                <div id="qbars" class="barrows">
+                  <div class="bar zero"><span>|0⟩</span><div class="track"><i style="width:75%"></i></div><span>75%</span></div>
+                  <div class="bar one"><span>|1⟩</span><div class="track"><i style="width:25%"></i></div><span>25%</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="math" id="qstate">|ψ⟩ ≈ <span class="mint">0.866 |0⟩</span> + <span class="violet">0.500 |1⟩</span> &nbsp;·&nbsp; height z = +0.50</div>
+
+            <hr class="sep">
+            <div class="split" id="qread"><b>Observed results</b><span class="small num" id="shots">0 shots</span></div>
+            <div class="actions">
+              <button class="primary" type="button" id="single">Measure once</button>
+              <button type="button" id="batch">Run 100 shots</button>
+              <button type="button" id="again" disabled>Remeasure last</button>
+            </div>
+            <div class="explain" aria-live="polite">
+              <div class="result">
+                <div class="boxbit" id="last">?</div>
+                <div id="counts">Measure a fresh qubit to see its observed bit here.</div>
+              </div>
+              <div id="stream" aria-hidden="true"></div>
+              <p id="lastnote" class="small" style="margin-top:10px"></p>
+            </div>
+            <p class="small" style="margin-top:14px">An ideal measurement collapses the qubit into the state you observed. Measure that same qubit again immediately in the same basis and you always get the same bit.</p>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="0">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>A qubit prepared at 60° (75% zero, 25% one) is measured once and returns 1. What happens if you immediately measure that exact same qubit again?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">75% chance of 0</button>
+            <button type="button">Always 1</button>
+            <button type="button">50/50</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 02: GATES -->
+      <section class="lesson" id="gates" aria-labelledby="gates-title">
+        <div class="copy">
+          <div class="tag"><span>02</span>Gates</div>
+          <h2 id="gates-title">What changes a qubit?</h2>
+          <p>A <strong>gate</strong> is a reversible instruction that rotates a qubit’s amplitudes. A sequence of gates wired left-to-right makes a <strong>quantum circuit</strong>, starting at <code>|0⟩</code>.</p>
+
+          <div class="gate-grid" aria-label="Three core single-qubit gates">
+            <div class="gate-card">
+              <div class="gate-pill" aria-hidden="true">X</div>
+              <div>
+                <strong>Flip (Quantum NOT)</strong>
+                <p>Swaps the two amplitudes: <code>(a, b) → (b, a)</code>. On the Bloch circle, flips top ↔ bottom (<code>|0⟩ ↔ |1⟩</code>).</p>
+              </div>
+            </div>
+            <div class="gate-card">
+              <div class="gate-pill" aria-hidden="true">H</div>
+              <div>
+                <strong>Hadamard (Mix / Unmix)</strong>
+                <p>Replaces amplitudes with their sum and difference divided by <code>√2</code>: <code>(a+b)/√2</code> and <code>(a−b)/√2</code>. Rotates between vertical poles and the horizontal equator.</p>
+              </div>
+            </div>
+            <div class="gate-card">
+              <div class="gate-pill" aria-hidden="true">Z</div>
+              <div>
+                <strong>Phase flip (Sign mirror)</strong>
+                <p>Reverses the sign of the <code>|1⟩</code> amplitude: <code>(a, b) → (a, −b)</code>. Mirrors left ↔ right across the equator. Z-basis odds stay unchanged until another gate mixes them!</p>
+              </div>
+            </div>
+          </div>
+
+          <p class="tip"><strong>Step through <code>H → Z → H</code>.</strong> Watch the signed amplitude bars and the Bloch circle arrow. Notice that after <code>Z</code>, the probabilities are still 50/50 — yet flipping that minus sign makes the final <code>H</code> land on <strong>100% |1⟩</strong> instead of <strong>100% |0⟩</strong>! Then try <code>H → X → H</code>: why does <code>X</code> leave <code>|+⟩</code> unchanged?</p>
+
+          <details>
+            <summary>See the gate operations in Go</summary>
+            <p>These three gates keep our example amplitudes real (a general simulator uses complex numbers). Each assignment reads both old values before writing either new one:</p>
+            <pre class="math">a, b := 1.0, 0.0 // |0⟩
+s := 1 / math.Sqrt2
+for _, g := range "HZH" {
+    switch g {
+    case 'H':
+        a, b = (a+b)*s, (a-b)*s
+    case 'Z':
+        b = -b
+    case 'X':
+        a, b = b, a
+    }
+}
+// Result: a = 0, b = 1  →  P(1) = b*b = 1</pre>
+            <p>Ideal gates on a closed quantum system are <strong>unitary</strong>: they preserve total probability (<code>|a|² + |b|² = 1</code>) and always have an inverse. Unlike classical <code>AND</code> (which erases information), every quantum gate can be run backward. In fact, <code>X</code>, <code>H</code>, and <code>Z</code> each undo themselves!</p>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#gate"/></svg>Circuit stepper</h3>
+            <button class="icon" type="button" id="grestart" aria-label="Rewind circuit"><svg aria-hidden="true"><use href="#reset"/></svg><span>Rewind</span></button>
+          </div>
+          <div class="body">
+            <div class="split">
+              <div class="sub">Circuit presets</div>
+              <span class="num small" id="gindex">0 / 3</span>
+            </div>
+            <div class="segments" id="presets">
+              <button type="button" data-gates="HH">H → H</button>
+              <button type="button" data-gates="HZH" aria-pressed="true">H → Z → H</button>
+              <button type="button" data-gates="XH">X → H</button>
+              <button type="button" data-gates="HXH">H → X → H</button>
+            </div>
+            <div class="steps" id="wire"></div>
+            <div class="actions">
+              <button class="primary" type="button" id="gnext">Step →</button>
+              <button type="button" id="gplay">Play</button>
+              <button type="button" id="gback">Back</button>
+            </div>
+            <div class="explain" id="gtext" aria-live="polite">Start in |0⟩. The first amplitude is +1 and the second is 0. Step forward to apply H.</div>
+
+            <hr class="sep">
+            <div class="bloch-split">
+              <svg class="bloch-mini" id="gBloch" viewBox="-76 -76 152 152" role="img" aria-label="Bloch X-Z cross-section showing current gate circuit state"></svg>
+              <div>
+                <div class="sub">Signed amplitudes · zero at center</div>
+                <div id="amps" class="barrows"></div>
+                <div class="sub">If measured now (Z basis)</div>
+                <div class="barrows compact" id="gbars"></div>
+              </div>
+            </div>
+            <div class="math" id="gcalc" style="margin-top:10px;font-size:13px">State: (+1.000)|0⟩ + (+0.000)|1⟩</div>
+
+            <hr class="sep">
+            <div class="split"><b>Build your own circuit</b><span class="small" id="glen">3 of 6 gates</span></div>
+            <div class="actions" style="margin-top:12px">
+              <button type="button" data-add="H">+ H</button>
+              <button type="button" data-add="X">+ X</button>
+              <button type="button" data-add="Z">+ Z</button>
+              <button type="button" id="gundo">Undo</button>
+              <button type="button" id="gclear">Clear</button>
+            </div>
+            <p class="small" style="margin-top:12px">Editing rewinds the circuit. Select any gate on the wire to jump directly to its output.</p>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="1">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>Start from |0⟩ and apply H twice. What comes out?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">Always 0</button>
+            <button type="button">50/50</button>
+            <button type="button">Always 1</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 03: INTERFERENCE -->
+      <section class="lesson" id="interference" aria-labelledby="interference-title">
+        <div class="copy">
+          <div class="tag"><span>03</span>Interference</div>
+          <h2 id="interference-title">How can 50/50 turn into certainty?</h2>
+          <p>Think of noise-canceling headphones: two equal sound waves meeting crest-to-crest get louder, while meeting crest-to-trough cancel to silence. Quantum amplitudes work the same way.</p>
+          <p>Picture each amplitude as a 2D arrow. Its length sets its magnitude, and its angle is its <strong>phase</strong>. Two arrows pointing the same way add up (<strong>constructive interference</strong>); equal arrows pointing opposite ways cancel to zero (<strong>destructive interference</strong>).</p>
+          <p>In the circuit <code>|0⟩ → H → Phase(φ) → H</code>, the first <code>H</code> splits the state into two equal paths (through <code>|0⟩</code> and through <code>|1⟩</code>). The phase gate rotates only the <code>|1⟩</code> path by your chosen angle <code>φ</code>. Stop before the second <code>H</code> and both paths still give 50/50 odds.</p>
+          <p>Then the final <code>H</code> recombines the two paths: it forms their <strong>sum</strong> for output <code>|0⟩</code> and their <strong>difference</strong> for output <code>|1⟩</code>. Now the angle between the two arrows decides which outcome wins!</p>
+
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Two interference paths for H then Phase then H">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Path taken</th>
+                  <th scope="col">Contribution to |0⟩</th>
+                  <th scope="col">Contribution to |1⟩</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><span class="mint">Via |0⟩</span> (1st arrow)</th>
+                  <td><code>+½</code> (points right)</td>
+                  <td><code>+½</code> (points right)</td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="violet">Via |1⟩</span> (2nd arrow)</th>
+                  <td><code>+½ · e<sup>iφ</sup></code> (rotated by φ)</td>
+                  <td><code>−½ · e<sup>iφ</sup></code> (reversed, then φ)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="tip"><strong>Try 0° and 180°.</strong> Then turn on <strong>Measure in the middle (M)</strong>. Learning which path the qubit took destroys the interference immediately — even if your program discards that middle bit!</p>
+
+          <details>
+            <summary>Work through the cancellation</summary>
+            <p>After the first <code>H</code>, both amplitudes are <code>1/√2</code>. After a 180° phase flip (a <code>Z</code> gate), they become <code>+1/√2</code> and <code>−1/√2</code>. The final <code>H</code> divides their sum and difference by <code>√2</code>:</p>
+            <div class="math">For |0⟩ &nbsp; ½ + (−½) = 0 &nbsp;→&nbsp; P(0) = 0%<br>For |1⟩ &nbsp; ½ − (−½) = 1 &nbsp;→&nbsp; P(1) = 100%</div>
+            <p>At any angle <code>φ</code>, the rotated unit arrow is <code>e<sup>iφ</sup> = cos φ + i sin φ</code> (where <code>i² = −1</code>). The resulting output probabilities are <code>P(0) = cos²(φ/2)</code> and <code>P(1) = sin²(φ/2)</code>.</p>
+            <p>Rotating <em>both</em> arrows by the same angle only multiplies the whole state by a <strong>global phase</strong> — every measurable probability stays identical. Only the <strong>relative angle</strong> between amplitudes changes interference.</p>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#wave"/></svg>Interference lab</h3>
+            <button class="icon" type="button" id="presetPhase" aria-label="Reset interference lab"><svg aria-hidden="true"><use href="#reset"/></svg><span>Reset</span></button>
+          </div>
+          <div class="body">
+            <div class="steps" style="margin:0;min-height:54px">
+              <span class="bare">|0⟩</span>
+              <span class="gate done">H</span>
+              <span class="gate current" id="pGate" style="flex-basis:64px;aspect-ratio:1.65">0°</span>
+              <span class="gate" id="pMeter" hidden>M</span>
+              <span class="gate done">H</span>
+              <span class="bare">Read</span>
+            </div>
+
+            <div class="split" style="margin-top:16px">
+              <label for="phase"><b>Relative phase (φ)</b></label>
+              <output class="num mint" for="phase" id="pNum">0°</output>
+            </div>
+            <input type="range" id="phase" min="0" max="360" value="0">
+            <div class="range-labels">
+              <button type="button" data-phase="0">0° · H→H</button>
+              <button type="button" data-phase="90">90° · S</button>
+              <button type="button" data-phase="180">180° · Z</button>
+              <button type="button" data-phase="270">270°</button>
+              <button type="button" data-phase="360">360°</button>
+            </div>
+
+            <label class="switch"><input type="checkbox" id="interrupt">Measure in the middle (M) — check which path it took</label>
+
+            <div id="coherent">
+              <svg class="diagram" id="phasors" viewBox="0 0 450 222" role="img" aria-label="Head-to-tail addition of two amplitude arrows for output 0 and output 1"></svg>
+              <p class="small">Follow the <span class="mint">path via |0⟩</span>, then add the <span class="violet">path via |1⟩</span> head-to-tail. The <strong>white arrow</strong> is the net amplitude (offset slightly for clarity). Square its length to get the probability; a white dot means complete cancellation (0%).</p>
+            </div>
+
+            <div id="phaseLoss" class="math">M reads 0 (50%) → H → 50% zero, 50% one<br>M reads 1 (50%) → H → 50% zero, 50% one<br>Total: P(0) = ½·½ + ½·½ = 50% &nbsp;·&nbsp; Classical odds only add!</div>
+
+            <div class="barrows" id="pbars"></div>
+            <div class="explain" id="ptext" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="2">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>Which change destroys the interference in H → Z → H?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">Adding another Z</button>
+            <button type="button">Reading after Z</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 04: ENTANGLEMENT -->
+      <section class="lesson" id="entanglement" aria-labelledby="entanglement-title">
+        <div class="copy">
+          <div class="tag"><span>04</span>Entanglement</div>
+          <h2 id="entanglement-title">When two qubits share a state</h2>
+          <p>Two classical bits have four possible strings: <code>00, 01, 10, 11</code>. To describe two qubits together, we assign an amplitude to each of those four joint outcomes (writing qubit <strong>A</strong> on the left and qubit <strong>B</strong> on the right).</p>
+          <p>Start at <code>|00⟩</code>. Apply <code>H</code> to qubit A, then apply a <strong>controlled NOT (CNOT)</strong>. CNOT flips B <em>only</em> on the part of the state where A is 1 — without measuring A:</p>
+
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Building a Bell pair step by step">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Step</th>
+                  <th scope="col">00</th>
+                  <th scope="col">01</th>
+                  <th scope="col">10</th>
+                  <th scope="col">11</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Start |00⟩</th><td><code>+1</code></td><td><code>0</code></td><td><code>0</code></td><td><code>0</code></td></tr>
+                <tr><th scope="row">H on A</th><td><code>+0.707</code></td><td><code>0</code></td><td><code>+0.707</code></td><td><code>0</code></td></tr>
+                <tr><th scope="row">CNOT (A→B)</th><td class="mint"><code>+0.707</code></td><td><code>0</code></td><td><code>0</code></td><td class="violet"><code>+0.707</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>This <strong>Bell pair</strong> <code>(|00⟩ + |11⟩)/√2</code> is <strong>entangled</strong>: its joint state cannot be factored into a separate pure state for A and a separate pure state for B. <em>Quick 2-line proof:</em> If it factored as <code>(a₀|0⟩ + a₁|1⟩)(b₀|0⟩ + b₁|1⟩)</code>, then getting zero for <code>01</code> requires <code>a₀b₁ = 0</code> — which forces either <code>a₀ = 0</code> (killing <code>00</code>) or <code>b₁ = 0</code> (killing <code>11</code>). Impossible!</p>
+
+          <p class="tip"><strong>Could a shared classical coin do that?</strong> Yes — if you only measure in the Z basis! Compare <strong>Bell pair</strong> against <strong>Shared coin</strong> (which randomly hands out <code>00</code> or <code>11</code>). Then switch readout to <strong>X · H before readout</strong>. Only the entangled Bell pair stays at <strong>100% agreement</strong>!</p>
+
+          <div class="myth">
+            <strong>No faster-than-light messaging:</strong> Look closely at qubit A alone in the Bell pair — it comes out 50% <code>0</code> and 50% <code>1</code> no matter what Bob does to qubit B. The remarkable match only appears later when Alice and Bob compare their bit logs over an ordinary channel.
+          </div>
+
+          <details>
+            <summary>Why changing the basis separates Bell pairs from coins</summary>
+            <p>Applying <code>H</code> before reading measures a qubit along a rotated axis called the <strong>X basis</strong>. For the Bell pair, the <code>|00⟩</code> and <code>|11⟩</code> branches both produce amplitudes for <code>|01⟩</code> and <code>|10⟩</code> — with opposite signs! Those cross-terms interfere destructively and cancel out, leaving <code>(|00⟩ + |11⟩)/√2</code> again.</p>
+            <p>A classical shared coin has no coherent phase between its <code>00</code> and <code>11</code> alternatives, so each case spreads into all four strings independently and agreement drops to 50%. Distinguishing these two preparations illustrates quantum coherence; a loophole-free Bell test makes an even stronger claim and uses additional measurement angles.</p>
+          </details>
+
+          <details>
+            <summary>How big does the state get? (Interactive RAM estimator)</summary>
+            <p>An arbitrary pure state of <code>n</code> qubits needs <strong>2ⁿ complex amplitudes</strong>. At 16 bytes per complex amplitude (two 64-bit floats), classical memory explodes exponentially:</p>
+            <div class="split" style="margin-top:10px">
+              <label for="nqubits"><b>Number of qubits (n)</b></label>
+              <output id="nqOut" for="nqubits" class="mint num">30 qubits</output>
+            </div>
+            <input type="range" id="nqubits" min="1" max="50" value="30">
+            <div class="math" id="nqMath" style="font-size:13px">2³⁰ = 1,073,741,824 amplitudes → 16.0 GiB RAM</div>
+            <p class="small">Some structured circuits admit compact classical representations, and one standard measurement of all <code>n</code> qubits still returns just <strong>one</strong> <code>n</code>-bit string — there is no instruction that prints the whole <code>2ⁿ</code> array from a single run.</p>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#pair"/></svg>Two-qubit lab</h3>
+            <button class="icon" type="button" id="breset" aria-label="Reset two-qubit lab"><svg aria-hidden="true"><use href="#reset"/></svg><span>Reset</span></button>
+          </div>
+          <div class="body">
+            <div class="sub">1. Prepare a pair</div>
+            <div class="segments" id="bmode">
+              <button type="button" data-mode="bell" aria-pressed="true">Bell pair</button>
+              <button type="button" data-mode="coin">Shared coin</button>
+              <button type="button" data-mode="free">Independent</button>
+            </div>
+            <svg class="diagram" viewBox="0 0 450 138" id="bcircuit" role="img" aria-label="Two-qubit circuit diagram"></svg>
+            <div class="small" id="bstate"></div>
+
+            <hr class="sep">
+            <div class="sub">2. Choose readout basis</div>
+            <div class="segments" id="basis">
+              <button type="button" data-basis="z" aria-pressed="true">Z · Direct</button>
+              <button type="button" data-basis="x">X · H before readout</button>
+            </div>
+
+            <div class="sub" style="margin-bottom:4px">Amplitudes just before M</div>
+            <div id="bamps" class="amp-strip"></div>
+
+            <div class="split" style="margin-top:14px">
+              <b>Pair probabilities</b>
+              <span class="mint num small" id="agree">100% match</span>
+            </div>
+            <div id="bellbars" class="barrows compact"></div>
+
+            <div class="actions">
+              <button type="button" id="bone" class="primary">Measure pair</button>
+              <button type="button" id="bmany">Run 100 pairs</button>
+            </div>
+            <div class="explain" aria-live="polite">
+              <div class="result">
+                <span id="bresult" class="boxbit">??</span>
+                <div id="bsample">Run a sample to compare with the predicted probabilities.</div>
+              </div>
+              <p id="bexplain" style="margin-top:10px"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="3">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>You saw only 00 and 11 in a direct Z readout. Does that prove entanglement?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">Yes</button>
+            <button type="button">No</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 05: DEUTSCH'S ALGORITHM -->
+      <section class="lesson" id="algorithm" aria-labelledby="algorithm-title">
+        <div class="copy">
+          <div class="tag"><span>05</span>Deutsch’s Algorithm</div>
+          <h2 id="algorithm-title">One call, one useful answer</h2>
+          <p>Suppose you’re handed a black-box function <code>f(bit) → bit</code>. You must decide a global question: do <strong>f(0) and f(1) agree</strong> (<em>constant</em>) or <strong>differ</strong> (<em>balanced</em>)?</p>
+
+          <div class="table-wrap" tabindex="0" role="region" aria-label="All four 1-bit functions">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Function</th>
+                  <th scope="col">f(0)</th>
+                  <th scope="col">f(1)</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">XOR f(0)⊕f(1)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Always 0</th><td><code>0</code></td><td><code>0</code></td><td class="mint">Constant</td><td><code>0</code></td></tr>
+                <tr><th scope="row">Always 1</th><td><code>1</code></td><td><code>1</code></td><td class="mint">Constant</td><td><code>0</code></td></tr>
+                <tr><th scope="row">Identity</th><td><code>0</code></td><td><code>1</code></td><td class="violet">Balanced</td><td><code>1</code></td></tr>
+                <tr><th scope="row">NOT / Flip</th><td><code>1</code></td><td><code>0</code></td><td class="violet">Balanced</td><td><code>1</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>An ordinary classical program <em>must</em> call <code>f</code> twice — after learning <code>f(0) = 0</code>, the function could still be either “Always 0” or “Identity.” <strong>Deutsch’s algorithm</strong> answers in <strong>one call</strong> to a reversible quantum version of the function, called an <strong>oracle</strong> (<code>U<sub>f</sub></code>).</p>
+          <p>The trick combines Lessons 2 and 3: encode both outputs <code>f(0)</code> and <code>f(1)</code> as <strong>+ or − signs</strong> on a superposition, then let a final <code>H</code> interfere those signs. Matching signs interfere to <code>0</code>; opposite signs interfere to <code>1</code>. The circuit extracts the exact relationship we asked for — without ever learning the individual values of <code>f(0)</code> and <code>f(1)</code>.</p>
+
+          <p class="tip"><strong>Try all four functions.</strong> Toggle <code>f(0)</code> and <code>f(1)</code> and step through. Compare <code>(0, 0)</code> with <code>(1, 1)</code>: why does flipping <em>both</em> signs still return 0?</p>
+
+          <details>
+            <summary>How does a function turn into a sign? (Phase kickback)</summary>
+            <p>Quantum gates must be reversible, so the oracle takes an input wire <code>x</code> and a helper wire <code>y</code>, leaving <code>x</code> alone and updating <code>y</code> to <code>y ⊕ f(x)</code> (XOR):</p>
+            <div class="math">U<sub>f</sub> |x, y⟩ = |x, y ⊕ f(x)⟩<br>Helper state: |−⟩ = (|0⟩ − |1⟩) / √2</div>
+            <p>Prepare the helper in <code>|−⟩</code> (by applying <code>X</code> then <code>H</code> to <code>|0⟩</code>). When <code>f(x) = 0</code>, the helper is untouched. When <code>f(x) = 1</code>, XOR flips <code>|0⟩ ↔ |1⟩</code> inside <code>|−⟩</code>, turning <code>(|0⟩ − |1⟩)/√2</code> into <code>(|1⟩ − |0⟩)/√2 = −|−⟩</code>! That minus sign factors out onto the input term <code>|x⟩</code>. This mechanism — <strong>phase kickback</strong> — leaves the helper unchanged in <code>|−⟩</code>, so the main wire alone carries the answer.</p>
+          </details>
+
+          <details>
+            <summary>Does this make an ordinary REST API faster?</summary>
+            <p>No. This comparison counts queries under a specific quantum oracle model. The processor needs a coherent, reversible quantum circuit implementing <code>f</code> — you cannot plug a classical network API that takes one bit at a time into a superposition.</p>
+            <p>Building the reversible circuit, preparing qubits, correcting errors, and reading results all cost real time and hardware. A query-count advantage alone does not guarantee faster wall-clock runtime.</p>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#fun"/></svg>Deutsch’s algorithm</h3>
+            <button class="icon" type="button" id="arestart" aria-label="Rewind Deutsch's algorithm"><svg aria-hidden="true"><use href="#reset"/></svg><span>Rewind</span></button>
+          </div>
+          <div class="body">
+            <p class="small">Choose the hidden function by toggling its two outputs. The quantum circuit calls the oracle gate <code>U<sub>f</sub></code> only once.</p>
+            <div class="pair">
+              <div class="bit">f(0)<button type="button" id="fzero" aria-label="f(0) is 0. Toggle value">0</button></div>
+              <div class="bit">f(1)<button type="button" id="fone" class="one" aria-label="f(1) is 1. Toggle value">1</button></div>
+            </div>
+            <div class="split">
+              <div class="sub">Input wire · helper in |−⟩ omitted</div>
+              <span class="num small" id="astep">0 / 4</span>
+            </div>
+            <div class="steps" id="awire">
+              <button type="button" class="bare" data-astep="0" aria-label="Step 0: Initial state |0⟩">|0⟩</button>
+              <button type="button" class="gate" data-astep="1" aria-label="Step 1: First Hadamard">H</button>
+              <button type="button" class="gate oracle" data-astep="2" aria-label="Step 2: Quantum oracle U f">U<sub>f</sub></button>
+              <button type="button" class="gate" data-astep="3" aria-label="Step 3: Second Hadamard">H</button>
+              <button type="button" class="gate" data-astep="4" aria-label="Step 4: Measurement">M</button>
+            </div>
+            <div class="actions">
+              <button class="primary" type="button" id="anext">Step →</button>
+              <button type="button" id="arun">Run all</button>
+              <button type="button" id="aback">Back</button>
+            </div>
+            <div class="explain" id="algText" aria-live="polite"></div>
+            <div id="amath" class="math"></div>
+            <div id="abars" class="barrows"></div>
+            <div class="split">
+              <span class="small">Oracle calls used (Classical needs 2)</span>
+              <strong class="num mint" id="calls">0</strong>
+            </div>
+            <hr class="sep">
+            <div class="sub">Final answer</div>
+            <div class="result" style="margin-top:6px">
+              <span id="aresult" class="boxbit">?</span>
+              <div id="aanswer" class="small">Step to measurement M to reveal whether f(0) and f(1) agree.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="4">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>If both function outputs are 1, what does Deutsch’s circuit return?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">0</button>
+            <button type="button">1</button>
+            <button type="button">Random</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 06: GROVER & REAL-WORLD ALGORITHMS (NEW ENHANCEMENT) -->
+      <section class="lesson" id="grover" aria-labelledby="grover-title">
+        <div class="copy">
+          <div class="tag"><span>06</span>Real-World Algorithms</div>
+          <h2 id="grover-title">Scaling interference up: Grover, Shor &amp; beyond</h2>
+          <p>Deutsch’s puzzle saves just 1 call. How does interference help on big problems? Suppose a secret target (“needle”) is hidden among <strong>N</strong> unsorted items. Classically, you check items one by one — about <code>N/2</code> checks on average.</p>
+          <p><strong>Grover’s algorithm</strong> finds the target in roughly <code>√N</code> oracle calls by repeating a two-part dance called <strong>amplitude amplification</strong>:</p>
+          <ol style="margin:0 0 1em;padding-left:20px;color:var(--text)">
+            <li style="margin-bottom:6px"><strong>Mark (Oracle):</strong> Use phase kickback to flip the sign of <em>only</em> the target item’s amplitude. The odds haven’t changed yet — only its sign flipped!</li>
+            <li><strong>Amplify (Inversion about the mean):</strong> Reflect every amplitude across the average height <code>μ</code> (dashed amber line). Because the target sat far below the average, reflecting it shoots it high above, while every wrong item shrinks!</li>
+          </ol>
+
+          <p class="tip"><strong>Watch over-rotation!</strong> Switch to <strong>8 items (3 qubits)</strong> and step through. After 2 iterations the target reaches <strong>94.5%</strong>. Keep stepping to iteration 3 — the amplitude swings <em>past</em> the peak and drops to <strong>33.0%</strong>! Knowing when to stop is part of the algorithm.</p>
+
+          <h3 style="margin:26px 0 10px">Where quantum computers actually help</h3>
+          <p class="small">Quantum computers are specialized co-processors, not faster drop-in replacements for laptops or web servers:</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Where quantum computing helps versus where classical wins">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Problem family</th>
+                  <th scope="col">Quantum advantage</th>
+                  <th scope="col">Real-world meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Quantum simulation</th>
+                  <td class="mint">Natural exponential fit</td>
+                  <td>Modeling molecules, catalysts, batteries, and magnetic spins whose own physics is quantum.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Factoring &amp; discrete logs (Shor)</th>
+                  <td class="amber">Exponential over best known classical</td>
+                  <td>Breaks RSA and elliptic-curve crypto (<a href="../ecdh/">ECDH</a>, <a href="../ecdsa/">ECDSA</a>) once large fault-tolerant machines exist — driving migration to <a href="../hash-based-signatures/">post-quantum cryptography</a>.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Unstructured search (Grover)</th>
+                  <td class="violet">Quadratic (<code>√N</code>)</td>
+                  <td>Modest speedup; halves effective symmetric key length (so AES-256 and SHA-256 remain strong — no exponential break).</td>
+                </tr>
+                <tr>
+                  <th scope="row">Everyday software</th>
+                  <td>None / classical wins</td>
+                  <td>Databases, sorting, video streaming, and CRUD apps stay classical due to I/O and error-correction overhead.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#search"/></svg>Grover’s search lab</h3>
+            <button class="icon" type="button" id="grReset" aria-label="Reset Grover's search lab"><svg aria-hidden="true"><use href="#reset"/></svg><span>Reset</span></button>
+          </div>
+          <div class="body">
+            <div class="sub">1. Search space size</div>
+            <div class="segments" id="grSize">
+              <button type="button" data-grn="4" aria-pressed="true">4 items (2 qubits)</button>
+              <button type="button" data-grn="8">8 items (3 qubits)</button>
+            </div>
+
+            <div class="sub">2. Pick the hidden target (“needle”)</div>
+            <div class="grover-targets" id="grTargets"></div>
+
+            <svg class="diagram" id="grChart" viewBox="0 0 460 225" role="img" aria-label="Signed amplitude chart for Grover's search showing the mean reflection line"></svg>
+
+            <div class="metric-row">
+              <div class="metric"><span>Oracle calls</span><strong id="grCalls" class="mint">0</strong></div>
+              <div class="metric"><span>Target hit chance</span><strong id="grProb" class="amber">25%</strong></div>
+              <div class="metric"><span>Optimal stop</span><strong id="grOpt">1 call</strong></div>
+            </div>
+
+            <div class="actions">
+              <button class="primary" type="button" id="grStep">Apply Oracle (Flip target sign) →</button>
+              <button type="button" id="grIter">+1 full iteration</button>
+              <button type="button" id="grMeasure">Measure now</button>
+            </div>
+
+            <div class="explain" id="grExplain" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="5">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>In Grover’s search over 8 items, what happens if you keep running extra iterations past the optimal 2 calls?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">Probability stays near 100%</button>
+            <button type="button">Probability drops again (over-rotation)</button>
+            <button type="button">The qubits stay stuck in |0⟩</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- LESSON 07: HARDWARE & NOISE -->
+      <section class="lesson" id="hardware" aria-labelledby="hardware-title">
+        <div class="copy">
+          <div class="tag"><span>07</span>Hardware &amp; Noise</div>
+          <h2 id="hardware-title">From code to a cold chip</h2>
+          <p>On a superconducting processor, a qubit is a tiny electrical circuit. Engineers use its two lowest energy levels as <code>|0⟩</code> and <code>|1⟩</code>. A dilution refrigerator cools the chip to a few hundredths of a degree above absolute zero (~15 millikelvin) so thermal energy doesn’t randomly excite the qubit.</p>
+          <p>Classical electronics send carefully shaped microwave pulses to rotate the state. Coupled circuits let qubits interact. At readout, a probe signal shifts in a way that depends on the qubit’s state, and room-temperature electronics classify the returning waveform as <code>0</code> or <code>1</code>.</p>
+          <p>Real systems are fragile: qubits lose energy and phase information (<strong>decoherence</strong>), gates overshoot slightly, and readout electronics occasionally misclassify a bit. Repeating a circuit shrinks random sampling fluctuations, <strong>but cannot erase systematic bias</strong>.</p>
+
+          <p class="tip"><strong>Try both hardware modes.</strong> First, keep <code>H → Z → H</code> (which ideally returns 100% ones) at a 10% misread rate and compare 100 shots vs. 10,000 shots — does collecting 100× more data restore 100%? Then switch to <strong>Toy 3-qubit vote</strong> to see the basic intuition behind error correction (and where that toy model breaks down).</p>
+
+          <details>
+            <summary>What does quantum error correction do?</summary>
+            <p>A single reliable <strong>logical qubit</strong> is encoded across many noisy physical qubits. Repeated parity checks (stabilizer measurements) extract clues (“syndromes”) about whether a bit flip or phase flip occurred — <em>without</em> directly reading and destroying the encoded quantum state.</p>
+            <p>A fast classical decoder interprets those syndromes in real time to track or apply corrections. Because the check gates themselves can fail, physical error rates must sit below a code’s fault-tolerance threshold (often ~0.1%–1% depending on the code) before adding more qubits improves reliability.</p>
+          </details>
+
+          <details>
+            <summary>Do all quantum computers need a fridge? (Platform comparison)</summary>
+            <p>No — the circuit model carries over across very different physical technologies:</p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Quantum hardware platform comparison">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Platform</th>
+                    <th scope="col">Physical qubit</th>
+                    <th scope="col">Control</th>
+                    <th scope="col">Key trade-off</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Superconducting</th>
+                    <td>Tiny microwave circuit (~15 mK)</td>
+                    <td>Microwave pulses</td>
+                    <td>Very fast gates; needs dilution fridge &amp; careful calibration.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Trapped-ion</th>
+                    <td>Internal states of charged atoms</td>
+                    <td>Precision lasers</td>
+                    <td>High gate fidelity &amp; all-to-all links; slower gates.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Neutral-atom</th>
+                    <td>Atoms held in optical tweezers</td>
+                    <td>Laser pulses</td>
+                    <td>High qubit counts &amp; movable arrays; mid-circuit reload/speed challenges.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Photonic</th>
+                    <td>Particles of light (photons)</td>
+                    <td>Mirrors, splitters, waveguides</td>
+                    <td>Works near room temp &amp; networks well; photon loss is tough.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+
+        <div class="lab">
+          <div class="labhead split">
+            <h3 class="row"><svg aria-hidden="true"><use href="#chip"/></svg>Inside a processor</h3>
+            <button class="icon" type="button" id="hreset" aria-label="Reset hardware lab"><svg aria-hidden="true"><use href="#reset"/></svg><span>Reset</span></button>
+          </div>
+          <div class="body">
+            <div id="pipe">
+              <button type="button" data-stage="0" aria-pressed="true"><svg aria-hidden="true"><use href="#fun"/></svg>Compile</button>
+              <button type="button" data-stage="1"><svg aria-hidden="true"><use href="#pulse"/></svg>Control</button>
+              <button type="button" data-stage="2"><svg aria-hidden="true"><use href="#chip"/></svg>Evolve</button>
+              <button type="button" data-stage="3"><svg aria-hidden="true"><use href="#wave"/></svg>Read</button>
+            </div>
+            <div id="stage" class="small" aria-live="polite"></div>
+
+            <hr class="sep">
+            <div class="segments" id="hmode">
+              <button type="button" data-hmode="readout" aria-pressed="true">Readout bias (H → Z → H)</button>
+              <button type="button" data-hmode="qec">Toy 3-qubit vote</button>
+            </div>
+
+            <!-- Panel A: Original Readout Bias Model -->
+            <div id="panelReadout">
+              <div class="split">
+                <label for="noise"><b>Bit misread rate</b></label>
+                <output for="noise" id="noiseValue" class="mint num">10%</output>
+              </div>
+              <input type="range" min="0" max="50" value="10" id="noise">
+              <div class="range-labels">
+                <button type="button" data-noise="0">0% · Ideal</button>
+                <button type="button" data-noise="10">10%</button>
+                <button type="button" data-noise="25">25%</button>
+                <button type="button" data-noise="50">50% · Random</button>
+              </div>
+              <div class="sub">Expected recorded bits</div>
+              <div id="hbars" class="barrows"></div>
+              <div class="actions">
+                <button type="button" id="h100" class="primary">Run 100 shots</button>
+                <button type="button" id="h10k">Run 10,000 shots</button>
+              </div>
+              <div id="htext" class="explain" aria-live="polite"></div>
+              <p class="small" style="margin-top:14px">This model flips the reported bit independently after each ideal run. It leaves out decoherence and gate errors. The slider is illustrative and does not represent any particular chip.</p>
+            </div>
+
+            <!-- Panel B: Toy 3-Qubit Majority Vote Intuition -->
+            <div id="panelQec" hidden>
+              <div class="split">
+                <label for="qecRate"><b>Single-qubit bit-flip rate (p)</b></label>
+                <output for="qecRate" id="qecVal" class="mint num">10%</output>
+              </div>
+              <input type="range" min="0" max="50" value="10" id="qecRate">
+              <div class="range-labels">
+                <button type="button" data-qec="1">1%</button>
+                <button type="button" data-qec="10">10%</button>
+                <button type="button" data-qec="25">25%</button>
+                <button type="button" data-qec="50">50% · Threshold</button>
+              </div>
+              <div class="qec-grid">
+                <div class="metric"><span>1 raw qubit fails</span><strong id="qecRaw" class="rose">10%</strong></div>
+                <div class="metric"><span>3-qubit vote fails (3p²−2p³)</span><strong id="qecLog" class="mint">2.8%</strong></div>
+              </div>
+              <div class="actions">
+                <button type="button" id="qecRun" class="primary">Simulate 24 encoded trials (target: 111)</button>
+              </div>
+              <div class="explain" aria-live="polite">
+                <div id="qecSummary">Encode <code>1 → 111</code>. If 1 qubit flips (like <code>101</code>), majority vote fixes it. If 2 or 3 flip, decoding fails.</div>
+                <div id="qecTrials" class="qec-trials"></div>
+              </div>
+              <div class="warn-box">
+                <strong>Where this toy breaks down:</strong> Real qubits cannot be cloned, suffer <em>phase</em> flips as well as bit flips, and collapse if you read individual qubits directly. Real fault-tolerant codes (such as surface codes) measure multi-qubit parity checks across dozens or hundreds of physical qubits to spot both error types without reading the hidden state.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz" data-quiz="6">
+          <div>
+            <div class="sub">Quick check</div>
+            <h4>With a 10% misread rate on H → Z → H, what percentage of recorded bits will be 1 in the long run?</h4>
+          </div>
+          <div class="actions">
+            <button type="button">50%</button>
+            <button type="button">90%</button>
+            <button type="button">100%</button>
+          </div>
+          <p class="feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- IN PRACTICE & FURTHER READING -->
+      <section class="end" id="reading" aria-labelledby="reading-title">
+        <div>
+          <div class="kicker">In practice</div>
+          <h2 id="reading-title">What does a real experiment return?</h2>
+          <p>In a 2023 experiment, researchers used 127 superconducting qubits to model interacting magnetic spins. Rather than expecting one magic bit string, they ran circuits thousands of times and estimated physical averages — such as <strong>magnetization</strong> — from the recorded zeros and ones.</p>
+          <p>Score each measured <code>0</code> as <strong>+1</strong> and each <code>1</code> as <strong>−1</strong>. If 75 of 100 shots give zero (just like our <strong>60° tilt</strong> from Lesson 01!), the estimated average is <code>(75 − 25) / 100 = +0.50</code>. That single summary number can be the scientific answer.</p>
+          <p class="small">The study tested a specific physics simulation and relied on error mitigation (classical post-processing that estimates noise-free averages). It did not establish a general speed advantage over classical computers — indeed, classical tensor-network methods soon matched and checked the same benchmark.</p>
+
+          <div class="spin-box">
+            <div class="split">
+              <div class="sub">Interactive spin magnetization estimator</div>
+              <span class="num small mint" id="spinTheory">True ⟨Z⟩ = +0.50</span>
+            </div>
+            <div class="segments" id="spinPresets" style="margin-top:10px">
+              <button type="button" data-spin="0">0° (+1.0)</button>
+              <button type="button" data-spin="60" aria-pressed="true">60° (+0.5)</button>
+              <button type="button" data-spin="90">90° (0.0)</button>
+              <button type="button" data-spin="180">180° (−1.0)</button>
+            </div>
+            <div class="math" id="spinMath" style="margin:10px 0">75 zeros (+1) &nbsp;·&nbsp; 25 ones (−1)<br>Estimated ⟨Z⟩ = (75 − 25) / 100 = <strong class="mint">+0.50</strong></div>
+            <div class="actions">
+              <button type="button" id="spin100" class="primary">Resample 100 shots</button>
+              <button type="button" id="spin1k">Resample 1,000 shots</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="margin-bottom:14px">Related guides on this site</h3>
+          <div class="related-links">
+            <a href="../hash-based-signatures/">
+              <div>
+                <strong>Hash-Based Signatures, XMSS &amp; SPHINCS+</strong>
+                <span>How cryptography stays safe against Shor’s algorithm using SHA-256 alone.</span>
+              </div>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a href="../ecdh/">
+              <div>
+                <strong>ECDH — A Visual Guide to Key Agreement</strong>
+                <span>The elliptic-curve key exchange whose discrete-log problem Shor’s algorithm targets.</span>
+              </div>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a href="../ecdsa/">
+              <div>
+                <strong>ECDSA on secp256k1 — A Visual Guide</strong>
+                <span>Elliptic-curve digital signatures and why post-quantum transitions matter.</span>
+              </div>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+
+          <h3 style="margin-bottom:16px">Further reading (primary sources)</h3>
+          <div class="reads" id="refs">
+            <a href="https://quantum.cloud.ibm.com/learning/en/courses/basics-of-quantum-information/single-systems/quantum-information" target="_blank" rel="noopener noreferrer">
+              <div>Qubits, amplitudes and measurement<span>IBM Quantum Learning · Single systems</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://quantum.cloud.ibm.com/learning/en/courses/basics-of-quantum-information/multiple-systems/quantum-information" target="_blank" rel="noopener noreferrer">
+              <div>Joint states and entanglement<span>IBM Quantum Learning · Multiple systems</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://quantum.cloud.ibm.com/learning/en/courses/general-formulation-of-quantum-information/density-matrices/bloch-sphere" target="_blank" rel="noopener noreferrer">
+              <div>The Bloch sphere<span>IBM Quantum Learning · Density matrices</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://quantum.cloud.ibm.com/learning/en/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/deutsch-algorithm" target="_blank" rel="noopener noreferrer">
+              <div>Deutsch’s algorithm and phase kickback<span>IBM Quantum Learning · Quantum query algorithms</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://research.ibm.com/publications/cryogenic-cmos-design-considerations-for-future-quantum-computing-systems" target="_blank" rel="noopener noreferrer">
+              <div>How control signals reach the chip<span>IBM Research · Cryogenic CMOS</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://quantum.cloud.ibm.com/learning/en/courses/foundations-of-quantum-error-correction/stabilizer-formalism/stabilizer-codes" target="_blank" rel="noopener noreferrer">
+              <div>Encoding and checking for errors<span>IBM Quantum Learning · Stabilizer codes</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <a href="https://www.nature.com/articles/s41586-023-06096-3" target="_blank" rel="noopener noreferrer">
+              <div>The 127-qubit spin experiment<span>Kim et al. · Nature 618, 500–505 (2023)</span></div>
+              <svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap split">
+      <div>Quantum Lab &nbsp;·&nbsp; Simulated locally in your browser &nbsp;·&nbsp; <a href="../">Back to Interactive Learning</a></div>
+      <a href="#top" style="white-space:nowrap">Back to top ↑</a>
+    </div>
+  </footer>
+
+  <dialog id="dictionary" aria-label="Quantum glossary">
+    <div class="labhead">
+      <div class="split">
+        <h3>Glossary</h3>
+        <button class="icon" type="button" id="closeGloss" aria-label="Close glossary"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <input type="search" placeholder="Find a term (e.g. phase, Born, oracle)…" id="searchInput" aria-label="Search glossary terms">
+    </div>
+    <dl id="terms" class="glossary-list">
+      <dt>Amplitude</dt><dd>A complex number attached to a possible basis outcome. Its squared magnitude gives the probability of observing that outcome.</dd>
+      <dt>Basis</dt><dd>A set of mutually distinguishable reference states used to describe or measure a system. Standard Z readout uses |0⟩ and |1⟩; X readout applies H first.</dd>
+      <dt>Bell pair</dt><dd>Two qubits in a maximally entangled state. This guide uses (|00⟩ + |11⟩)/√2.</dd>
+      <dt>Bloch sphere</dt><dd>A geometrical map for one qubit. Pure states lie on the surface and mixed (noisy or partially traced) states lie inside.</dd>
+      <dt>Born rule</dt><dd>The probability rule stating that observing an outcome with amplitude α happens with probability |α|².</dd>
+      <dt>Circuit</dt><dd>An ordered sequence of quantum instructions (gates) on one or more wires, usually ending in measurements.</dd>
+      <dt>CNOT</dt><dd>Controlled NOT. Flips a target qubit on the component where the control qubit is |1⟩, without measuring the control.</dd>
+      <dt>Coherence / Decoherence</dt><dd>Coherence is a stable phase relationship that lets amplitudes interfere. Unwanted interactions with the environment erode it, a process called decoherence.</dd>
+      <dt>Entanglement</dt><dd>A joint quantum state that cannot be factored into independent states for each qubit or reproduced by a classical random mixture.</dd>
+      <dt>Gate</dt><dd>A reversible (unitary) transformation of a quantum state in the ideal circuit model.</dd>
+      <dt>Global phase</dt><dd>Multiplying every amplitude of a quantum state by the same phase factor (such as −1). It has no effect on any measurable probability.</dd>
+      <dt>Grover’s algorithm</dt><dd>A quantum search algorithm that amplifies a marked item’s amplitude using roughly √N oracle calls instead of N/2 classical checks.</dd>
+      <dt>Hadamard (H)</dt><dd>A single-qubit gate that takes amplitudes a and b to (a+b)/√2 and (a−b)/√2, creating or recombining superpositions.</dd>
+      <dt>Interference</dt><dd>Amplitudes leading to the same outcome add (reinforce) or cancel depending on their relative phase before squaring to get probabilities.</dd>
+      <dt>Ket |ψ⟩</dt><dd>Dirac notation for a quantum state vector. The label inside the brackets names the state.</dd>
+      <dt>Logical qubit</dt><dd>A protected qubit encoded across many noisy physical qubits using quantum error correction.</dd>
+      <dt>Measurement</dt><dd>A physical process that extracts a classical bit. An ideal projective measurement leaves the qubit in the observed basis state.</dd>
+      <dt>Oracle</dt><dd>A black-box reversible quantum operation Uf used to analyze query complexity in algorithms like Deutsch’s and Grover’s.</dd>
+      <dt>Phase</dt><dd>The angle (or sign) of a complex amplitude. Differences between angles (relative phase) control interference.</dd>
+      <dt>Phase kickback</dt><dd>A circuit trick where a reversible oracle flips a helper qubit prepared in |−⟩, transferring a minus sign onto the matching input amplitude.</dd>
+      <dt>Qubit</dt><dd>A quantum system used to store information using two chosen basis states |0⟩ and |1⟩ and superpositions between them.</dd>
+      <dt>Shor’s algorithm</dt><dd>A quantum algorithm using interference (quantum Fourier transform) to factor large integers and solve discrete logarithms efficiently, motivating post-quantum cryptography.</dd>
+      <dt>Shot</dt><dd>One complete execution that prepares fresh qubits, runs a circuit, and records a classical measurement outcome.</dd>
+      <dt>Superposition</dt><dd>A coherent linear combination of basis states specified by amplitudes. Whether a state looks like a superposition depends on the measurement basis.</dd>
+      <dt>Unitary</dt><dd>A linear transformation that preserves total probability (sum of squared amplitude magnitudes equals 1) and is always reversible.</dd>
+      <dt>X gate</dt><dd>Quantum NOT gate: swaps the amplitudes of |0⟩ and |1⟩.</dd>
+      <dt>Z gate</dt><dd>Phase-flip gate: multiplies the amplitude of |1⟩ by −1 while leaving the amplitude of |0⟩ unchanged.</dd>
+    </dl>
+  </dialog>
+
+  <script>
+    'use strict';
+    const $ = s => document.querySelector(s);
+    const $$ = s => [...document.querySelectorAll(s)];
+    const click = (s, f) => $(s).addEventListener('click', f);
+    const put = (s, v) => { $(s).textContent = v; };
+    const html = (s, v) => { $(s).innerHTML = v; };
+    const rad = Math.PI / 180;
+    const tau = 2 * Math.PI;
+    const pct = p =>
+      p > 1e-12 && p < 0.0005 ? '<0.1%' :
+      p > 0.9995 && p < 1 - 1e-12 ? '>99.9%' :
+      +(p * 100).toFixed(1) + '%';
+
+    function select(group, key, v) {
+      $$(group + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset[key] === String(v)));
+    }
+
+    function bars(id, values, labels = ['|0⟩', '|1⟩'], signed = false) {
+      const root = $(id);
+      if (root.children.length !== labels.length) {
+        root.innerHTML = labels.map((label, i) =>
+          '<div class="bar ' + (i ? 'one' : 'zero') + '"><span>' + label + '</span><div class="track"><i></i></div><span></span></div>'
+        ).join('');
+      }
+      values.forEach((v, i) => {
+        if (Math.abs(v) < 1e-10) v = 0;
+        const bar = root.children[i];
+        const line = bar.querySelector('i');
+        line.style.width = (Math.abs(v) * (signed ? 50 : 100)) + '%';
+        if (signed) line.style.left = (50 + Math.min(0, v) * 50) + '%';
+        bar.lastChild.textContent = signed ? (v > 0 ? '+' : '') + v.toFixed(3) : pct(v);
+      });
+    }
+
+    function changeRange(id, attr, f) {
+      $(id).oninput = f;
+      $$('[data-' + attr + ']').forEach(b => {
+        b.onclick = () => { $(id).value = b.dataset[attr]; f(); };
+      });
+    }
+
+    /* Navigation scrollspy + mobile drawer */
+    function navigate() {
+      let active = '';
+      $$('.lesson').forEach(s => {
+        if (s.getBoundingClientRect().top < 175) active = '#' + s.id;
+      });
+      $$('#nav a').forEach(a => {
+        const on = a.hash === active;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+      $('#readbar').style.width = Math.min(100, (100 * scrollY) / maxScroll) + '%';
+    }
+    function toggleMenu(open) {
+      $('#nav').classList.toggle('open', open);
+      $('#menu').setAttribute('aria-expanded', String(open));
+    }
+    click('#menu', () => toggleMenu(!$('#nav').classList.contains('open')));
+    document.addEventListener('click', e => { if (!e.target.closest('#menu')) toggleMenu(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); });
+    addEventListener('scroll', navigate, { passive: true });
+    navigate();
+
+    /* Hero 3D Bloch Sphere (orthographic projection with tilt theta and azimuth phi) */
+    const sphere = $('#sphere');
+    const sky = $('#sky');
+    let yaw = -1.44;
+    let blochTheta = 60;
+    let blochPhi = 0;
+    let drag = null;
+
+    function rng(seed) {
+      return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    }
+
+    function getCanvasCtx(canvas) {
+      const w = canvas.clientWidth || 300;
+      const h = canvas.clientHeight || 300;
+      const d = Math.min(devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+        canvas.width = Math.round(w * d);
+        canvas.height = Math.round(h * d);
+      }
+      const c = canvas.getContext('2d');
+      c.setTransform(d, 0, 0, d, 0, 0);
+      c.clearRect(0, 0, w, h);
+      return [c, w, h];
+    }
+
+    function drawStars() {
+      const [c, w, h] = getCanvasCtx(sky);
+      const r = rng(373);
+      for (let i = 0; i < 950; i++) {
+        const x = r() * w;
+        const y = r() * h;
+        const alpha = r() * 0.56 * ((w < 700 ? y / h : x / w) ** 2);
+        c.fillStyle = 'rgba(166,207,255,' + alpha + ')';
+        c.beginPath();
+        c.arc(x, y, r() * 0.9 + 0.18, 0, tau);
+        c.fill();
+      }
+    }
+
+    function drawSphere() {
+      const [c, w, h] = getCanvasCtx(sphere);
+      const R = Math.min(w * 0.295, h * 0.315);
+      const r = rng(778);
+      const el = 0.302;
+      const s = Math.sin(el);
+      const co = Math.cos(el);
+      c.translate(w * 0.5, h * 0.5);
+
+      function proj(a, b, k = 1) {
+        const t = a - yaw;
+        const near = Math.cos(t) * Math.cos(b);
+        return [
+          R * k * Math.sin(t) * Math.cos(b),
+          R * k * (s * near - co * Math.sin(b)),
+          co * near + s * Math.sin(b)
+        ];
+      }
+      function line(a, b, color, l = 1, dash = []) {
+        c.beginPath();
+        c.setLineDash(dash);
+        c.moveTo(a[0], a[1]);
+        c.lineTo(b[0], b[1]);
+        c.lineWidth = l;
+        c.strokeStyle = color;
+        c.stroke();
+        c.setLineDash([]);
+      }
+      function circle(x, y, radius, color) {
+        c.beginPath();
+        c.arc(x, y, radius, 0, tau);
+        c.fillStyle = color;
+        c.fill();
+      }
+      function glow(x, y, size, color) {
+        const g = c.createRadialGradient(x, y, 0, x, y, size);
+        g.addColorStop(0, color);
+        g.addColorStop(1, 'transparent');
+        circle(x, y, size, g);
+      }
+      function textAt(st, x, y, col, k = 1) {
+        const sz = Math.max(13, R * 0.112) * k;
+        c.font = '500 ' + sz + 'px Georgia, serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = col;
+        if (st.endsWith('⟩')) {
+          c.fillText(st.slice(1, -1), x, y);
+          c.beginPath();
+          c.moveTo(x - sz * 0.48, y - sz * 0.49);
+          c.lineTo(x - sz * 0.48, y + sz * 0.49);
+          c.moveTo(x + sz * 0.46, y - sz * 0.48);
+          c.lineTo(x + sz * 0.64, y);
+          c.lineTo(x + sz * 0.46, y + sz * 0.48);
+          c.strokeStyle = col;
+          c.lineWidth = 1.6;
+          c.stroke();
+        } else {
+          c.fillText(st, x, y);
+        }
+      }
+
+      const grad = c.createLinearGradient(-R, -R, R, R);
+      grad.addColorStop(0, '#68f9dd');
+      grad.addColorStop(0.4, '#5dccf9');
+      grad.addColorStop(0.72, '#8594ff');
+      grad.addColorStop(1, '#c286ff');
+      glow(-0.38 * R, -0.35 * R, 1.55 * R, '#15677063');
+      glow(0.43 * R, 0.35 * R, 1.49 * R, '#4d329c68');
+
+      function curve(fn, front, color, l = 1, dash = []) {
+        c.beginPath();
+        let pen = false;
+        for (let j = 0; j <= 240; j++) {
+          const p = fn((j * tau) / 240);
+          if ((p[2] >= 0) === front) {
+            if (!pen) c.moveTo(p[0], p[1]);
+            else c.lineTo(p[0], p[1]);
+            pen = true;
+          } else {
+            pen = false;
+          }
+        }
+        c.lineWidth = l;
+        c.setLineDash(dash);
+        c.strokeStyle = color;
+        c.stroke();
+        c.setLineDash([]);
+      }
+      function orbit(t, k) {
+        return [R * k * Math.cos(t), R * k * s * Math.sin(t), Math.sin(t)];
+      }
+      function rings(front) {
+        c.globalAlpha = front ? 0.7 : 0.44;
+        curve(t => orbit(t, 1.5), front, grad, 0.85);
+        c.globalAlpha = 0.31;
+        curve(t => orbit(t, 1.61), front, grad, 0.7, [2, 5]);
+        c.globalAlpha = 1;
+        for (let j = 0; j < 88; j++) {
+          const t = (j * tau) / 88;
+          const p = orbit(t, 1.5);
+          if (front !== (p[2] >= 0)) continue;
+          if ([4, 39, 69].includes(j)) {
+            const col = j === 4 ? '#b19bff' : '#7affeb';
+            glow(p[0], p[1], 17, col + '99');
+            circle(p[0], p[1], 3.1, col);
+          } else if (j % 2 === 0) {
+            line(p, orbit(t, 1.535), '#a8e6ff55', 0.8);
+          }
+        }
+      }
+
+      rings(false);
+      const ball = c.createRadialGradient(0, 0, 0, 0, 0, R);
+      ball.addColorStop(0, '#0c1d31dd');
+      ball.addColorStop(0.67, '#111834b0');
+      ball.addColorStop(0.94, '#27478166');
+      ball.addColorStop(1, '#648bf678');
+      circle(0, 0, R, ball);
+
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, R, 0, tau);
+      c.clip();
+      glow(-R * 0.73, -R * 0.67, R * 0.85, '#43f9e392');
+      glow(R * 0.61, R * 0.76, R * 0.85, '#9954ffab');
+      c.restore();
+
+      for (const front of [false, true]) {
+        c.globalAlpha = front ? 0.32 : 0.16;
+        for (let j = -5; j <= 5; j++) if (j !== 0) curve(t => proj(t, (j * Math.PI) / 12), front, grad, 0.72);
+        for (let j = 0; j < 12; j++) curve(t => proj((j * Math.PI) / 12, t), front, grad, 0.7);
+        c.globalAlpha = front ? 0.9 : 0.52;
+        curve(t => proj(t, 0), front, grad, 1.25, front ? [] : [4, 4]);
+        c.globalAlpha = 1;
+      }
+
+      const dots = R < 125 ? 4600 : 9000;
+      for (let j = 0; j < dots; j++) {
+        const a = r() * tau;
+        const b = Math.asin(2 * r() - 1);
+        const p = proj(a, b);
+        const t = (p[1] + 0.38 * p[0]) / R;
+        const opacity = (0.19 + 0.72 * r()) * (1 - 0.68 * Math.abs(p[2])) * (p[2] > 0 ? 1 : 0.5);
+        c.globalAlpha = opacity;
+        c.fillStyle = t < -0.36 ? '#74fce2' : t < 0.18 ? '#8acfff' : t < 0.6 ? '#90acff' : '#d3a3ff';
+        const l = (0.35 + (r() ** 3) * 1.45) * ((R / 175) ** 0.55);
+        c.fillRect(p[0], p[1], l, l);
+      }
+      c.globalAlpha = 1;
+      c.beginPath();
+      c.arc(0, 0, R, 0, tau);
+      c.strokeStyle = grad;
+      c.lineWidth = 1.3;
+      c.shadowColor = '#8ffff8';
+      c.shadowBlur = 9;
+      c.stroke();
+      c.shadowBlur = 0;
+      rings(true);
+
+      const topP = proj(0, Math.PI / 2, 1.18);
+      const botP = proj(0, -Math.PI / 2, 1.16);
+      line(topP, botP, '#cfdef288', 1, [4, 4]);
+      for (const [a, name] of [[0, 'x'], [Math.PI / 2, 'y']]) {
+        const p = proj(a, 0, 1.28);
+        line(proj(a + Math.PI, 0, 1.15), [0, 0], '#a3e0fb66', 1, [3, 5]);
+        line([0, 0], p, '#cbeaffad', 1.05);
+        textAt(name, p[0] * 1.07, p[1] + (p[1] > 0 ? 12 : -12), '#a9c8e3', 0.94);
+      }
+      const pole = R * co;
+      for (const sign of [-1, 1]) {
+        const col = sign < 0 ? '#70ffe0' : '#c7a2ff';
+        circle(0, sign * pole, 3.7, col);
+        glow(0, sign * pole, 15, col + 'ae');
+        textAt(sign < 0 ? '|0⟩' : '|1⟩', 0, sign * (1.18 * R + 8), col, 1.05);
+      }
+
+      const phiRad = blochPhi * rad;
+      const latRad = Math.PI / 2 - blochTheta * rad;
+      const v = proj(phiRad, latRad);
+      const floor = proj(phiRad, 0, Math.sin(blochTheta * rad));
+      line(v, floor, '#76ffe699', 1, [3, 4]);
+      line([0, 0], floor, '#76ffe66e', 0.9, [3, 4]);
+
+      const ang = Math.atan2(v[1], v[0]);
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      c.shadowColor = '#4fffe4';
+      c.shadowBlur = 9;
+      line([0, 0], v, '#70ffdc', 2.6);
+      c.beginPath();
+      c.moveTo(v[0] + dx * 3, v[1] + dy * 3);
+      c.lineTo(v[0] - dx * 13 + dy * 6, v[1] - dy * 13 - dx * 6);
+      c.lineTo(v[0] - dx * 13 - dy * 6, v[1] - dy * 13 + dx * 6);
+      c.closePath();
+      c.fillStyle = '#83ffe0';
+      c.fill();
+      c.shadowBlur = 0;
+
+      glow(v[0], v[1], 22, '#4affde91');
+      circle(0, 0, 4.3, '#eefffe');
+      glow(0, 0, 14, '#bcfff966');
+      textAt('|ψ⟩', v[0] + (v[0] < -5 ? -26 : 26), v[1] - 14, '#baffed', 1.1);
+      sphere.setAttribute(
+        'aria-label',
+        'Bloch sphere showing tilt ' + Math.round(blochTheta) + ' degrees and phase ' + Math.round(blochPhi) + ' degrees. Drag or press Left and Right arrows to rotate the view. Home resets it.'
+      );
+    }
+
+    sphere.onpointerdown = e => {
+      drag = { x: e.clientX, yaw };
+      sphere.setPointerCapture(e.pointerId);
+    };
+    sphere.onpointermove = e => {
+      if (drag) {
+        yaw = drag.yaw - (e.clientX - drag.x) * 0.011;
+        requestAnimationFrame(drawSphere);
+      }
+    };
+    sphere.onpointercancel = sphere.onpointerup = sphere.onlostpointercapture = () => { drag = null; };
+    sphere.onkeydown = e => {
+      if (['ArrowLeft', 'ArrowRight', 'Home'].includes(e.key)) {
+        e.preventDefault();
+        yaw = e.key === 'Home' ? -1.44 : yaw + (e.key === 'ArrowLeft' ? 0.14 : -0.14);
+        drawSphere();
+      }
+    };
+
+    $$('#heroPresets button').forEach(btn => {
+      btn.onclick = () => {
+        const [th, ph] = btn.dataset.hero.split(',').map(Number);
+        blochTheta = th;
+        blochPhi = ph;
+        select('#heroPresets', 'hero', btn.dataset.hero);
+        $('#tilt').value = th;
+        qinit();
+        drawSphere();
+      };
+    });
+
+    new ResizeObserver(() => { drawStars(); drawSphere(); navigate(); }).observe($('.hero'));
+    drawStars();
+    drawSphere();
+
+    /* Reusable 2D Bloch X-Z cross-section SVG renderer */
+    function renderBloch2D(id, xVal, zVal, labelText) {
+      const r = 52;
+      const px = xVal * r;
+      const py = -zVal * r;
+      const ang = Math.atan2(py, px);
+      const len = Math.hypot(px, py);
+      const head = 8;
+      const ax = px - Math.cos(ang) * head;
+      const ay = py - Math.sin(ang) * head;
+      const nx = -Math.sin(ang) * 4.2;
+      const ny = Math.cos(ang) * 4.2;
+      html(id,
+        '<circle cx="0" cy="0" r="' + r + '" stroke="#34435c" fill="#0a101b" stroke-width="1.4"/>' +
+        '<line x1="0" y1="' + (-r - 4) + '" x2="0" y2="' + (r + 4) + '" stroke="#2c384e" stroke-dasharray="3 3"/>' +
+        '<line x1="' + (-r - 4) + '" y1="0" x2="' + (r + 4) + '" y2="0" stroke="#2c384e" stroke-dasharray="3 3"/>' +
+        '<line x1="0" y1="' + py.toFixed(1) + '" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" stroke="#63ebca77" stroke-dasharray="2 3"/>' +
+        '<circle cx="0" cy="' + py.toFixed(1) + '" r="3" fill="#63ebca" stroke="none"/>' +
+        '<text x="0" y="-60" text-anchor="middle" fill="#63ebca">|0⟩</text>' +
+        '<text x="0" y="69" text-anchor="middle" fill="#b095ff">|1⟩</text>' +
+        '<text x="64" y="4" text-anchor="middle" class="dim">|+⟩</text>' +
+        '<text x="-64" y="4" text-anchor="middle" class="dim">|−⟩</text>' +
+        '<line x1="0" y1="0" x2="' + ax.toFixed(1) + '" y2="' + ay.toFixed(1) + '" stroke="#63ebca" stroke-width="2.6"/>' +
+        (len > 2 ? '<polygon points="' + px.toFixed(1) + ',' + py.toFixed(1) + ' ' + (ax + nx).toFixed(1) + ',' + (ay + ny).toFixed(1) + ' ' + (ax - nx).toFixed(1) + ',' + (ay - ny).toFixed(1) + '" fill="#63ebca" stroke="none"/>' : '') +
+        '<circle cx="0" cy="0" r="3.2" fill="#f4f6fb" stroke="none"/>' +
+        (labelText ? '<text x="0" y="-73" text-anchor="middle" class="dim">' + labelText + '</text>' : '')
+      );
+    }
+
+    /* LESSON 01: MEASUREMENT LAB */
+    let zeroes = 0, shots = 0, lastBit = null, p1 = 0.25, historyBits = [];
+    function qinit() {
+      const t = +$('#tilt').value;
+      const a = Math.cos((t * rad) / 2);
+      const b = Math.sin((t * rad) / 2);
+      const z = Math.cos(t * rad);
+      const x = Math.sin(t * rad) * Math.cos(blochPhi * rad);
+      p1 = b * b;
+      put('#angle', t + '°');
+      bars('#qbars', [1 - p1, p1]);
+      renderBloch2D('#qBloch', x, z, '');
+      html('#qstate', '|ψ⟩ ≈ <span class="mint">' + a.toFixed(3) + ' |0⟩</span> + <span class="violet">' + b.toFixed(3) + ' |1⟩</span> &nbsp;·&nbsp; height z = ' + (z >= 0 ? '+' : '') + z.toFixed(2));
+      shots = zeroes = 0;
+      lastBit = null;
+      historyBits = [];
+      put('#shots', '0 shots');
+      put('#last', '?');
+      put('#counts', 'Measure a fresh qubit to see its bit here.');
+      html('#stream', '');
+      put('#lastnote', '');
+      $('#again').disabled = true;
+    }
+
+    function measure(n) {
+      for (let i = 0; i < n; i++) {
+        lastBit = +(Math.random() < p1);
+        if (!lastBit) zeroes++;
+        historyBits.push(lastBit);
+      }
+      historyBits = historyBits.slice(-48);
+      shots += n;
+      put('#shots', shots + ' shot' + (shots === 1 ? '' : 's'));
+      put('#last', lastBit);
+      html('#counts',
+        '<strong>Last bit</strong> · All fresh shots<br>' +
+        '<span class="mint">0 × ' + zeroes + ' (' + pct(zeroes / shots) + ')</span> &nbsp; ' +
+        '<span class="violet">1 × ' + (shots - zeroes) + ' (' + pct(1 - zeroes / shots) + ')</span>'
+      );
+      html('#stream', historyBits.map(v => '<i class="' + (v ? 'one' : 'zero') + '"></i>').join(''));
+      put('#lastnote', 'Showing the last ' + historyBits.length + ' fresh result' + (historyBits.length === 1 ? '' : 's') + '. The last qubit is now |' + lastBit + '⟩.');
+      $('#again').disabled = false;
+    }
+
+    changeRange('#tilt', 'tilt', () => {
+      blochTheta = +$('#tilt').value;
+      blochPhi = 0;
+      select('#heroPresets', 'hero', blochTheta + ',0');
+      drawSphere();
+      qinit();
+    });
+    click('#qreset', () => {
+      $('#tilt').value = blochTheta = 60;
+      blochPhi = 0;
+      select('#heroPresets', 'hero', '60,0');
+      drawSphere();
+      qinit();
+    });
+    click('#single', () => measure(1));
+    click('#batch', () => measure(100));
+    click('#again', () => put('#lastnote', 'Same qubit → ' + lastBit + ' again with 100% certainty (state collapsed to |' + lastBit + '⟩). Excluded from fresh-shot counts.'));
+    qinit();
+
+    /* LESSON 02: CIRCUIT STEPPER */
+    let gates = 'HZH', gi = 0, timer = null;
+    function gateView() {
+      let a = 1, b = 0, prevA = 1, prevB = 0;
+      for (const g of gates.slice(0, gi)) {
+        prevA = a; prevB = b;
+        if (g === 'H') [a, b] = [(a + b) * Math.SQRT1_2, (a - b) * Math.SQRT1_2];
+        else if (g === 'X') [a, b] = [b, a];
+        else b = -b;
+      }
+      put('#gindex', gi + ' / ' + gates.length);
+      put('#glen', gates.length + ' of 6 gates');
+      select('#presets', 'gates', gates);
+
+      const wire = $('#wire');
+      if (wire.dataset.gates !== gates) {
+        wire.dataset.gates = gates;
+        wire.innerHTML = '<button type="button" class="bare" aria-label="Initial state ket zero">|0⟩</button>' +
+          (gates ? [...gates].map((g, i) => '<button type="button" aria-label="After gate ' + (i + 1) + ' ' + g + '">' + g + '</button>').join('')
+                 : '<span class="placeholder">Add a gate below</span>') +
+          '<span class="bare">→</span>';
+        $$('#wire button').forEach((btn, i) => { btn.onclick = () => seek(i); });
+      }
+      $$('#wire button').forEach((btn, i) => {
+        btn.classList.toggle('current', i === gi);
+        btn.classList.toggle('done', i < gi);
+        btn.setAttribute('aria-pressed', String(i === gi));
+      });
+
+      const fmt = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3);
+      const lastG = gi ? gates[gi - 1] : null;
+      const info = {
+        H: 'H mixes the amplitudes: new |0⟩ = (a + b)/√2, new |1⟩ = (a − b)/√2.',
+        X: 'X swaps the two amplitudes. Any minus signs move right along with them.',
+        Z: 'Z flips the sign of the |1⟩ amplitude only. The Z-basis probabilities stay unchanged.'
+      };
+      put('#gtext',
+        gi ? info[lastG] + (gi === gates.length ? ' The circuit ends here.' : '')
+           : gates ? 'Start in |0⟩. Amplitude is +1 on |0⟩ and 0 on |1⟩. Step forward to apply ' + gates[0] + '.'
+                   : 'The empty circuit leaves |0⟩ unchanged.'
+      );
+
+      let calcLine = 'State: (' + fmt(a) + ')|0⟩ + (' + fmt(b) + ')|1⟩';
+      if (lastG === 'H') calcLine = 'H: (' + fmt(prevA) + ' ' + fmt(prevB) + ')/√2 = ' + fmt(a) + '  |  (' + fmt(prevA) + ' − (' + fmt(prevB) + '))/√2 = ' + fmt(b);
+      else if (lastG === 'X') calcLine = 'X swap: (' + fmt(prevA) + ', ' + fmt(prevB) + ') → (' + fmt(a) + ', ' + fmt(b) + ')';
+      else if (lastG === 'Z') calcLine = 'Z sign flip: (' + fmt(prevA) + ', ' + fmt(prevB) + ') → (' + fmt(a) + ', ' + fmt(b) + ')';
+      put('#gcalc', calcLine);
+
+      const bx = 2 * a * b;
+      const bz = a * a - b * b;
+      renderBloch2D('#gBloch', bx, bz, '');
+      bars('#amps', [a, b], ['|0⟩', '|1⟩'], true);
+      bars('#gbars', [a * a, b * b]);
+
+      $('#gnext').disabled = gi === gates.length;
+      $('#gback').disabled = !gi;
+      for (const s of ['#gundo', '#gclear', '#gplay']) $(s).disabled = !gates.length;
+      $$('[data-add]').forEach(t => { t.disabled = gates.length >= 6; });
+      put('#gplay', timer ? 'Pause' : gi === gates.length && gi ? 'Replay' : 'Play');
+    }
+
+    function pauseGates() { clearInterval(timer); timer = null; }
+    function seek(i) { pauseGates(); gi = i; gateView(); }
+    function setGates(gs) { gates = gs; seek(0); }
+
+    $$('[data-gates]').forEach(b => { b.onclick = () => setGates(b.dataset.gates); });
+    $$('[data-add]').forEach(b => { b.onclick = () => setGates(gates + b.dataset.add); });
+    click('#gundo', () => setGates(gates.slice(0, -1)));
+    click('#gclear', () => setGates(''));
+    click('#grestart', () => seek(0));
+    click('#gnext', () => seek(gi + 1));
+    click('#gback', () => seek(gi - 1));
+    click('#gplay', () => {
+      if (timer) { seek(gi); return; }
+      if (gi === gates.length) gi = 0;
+      timer = setInterval(() => {
+        gi++;
+        if (gi >= gates.length) pauseGates();
+        gateView();
+      }, 1150);
+      gateView();
+    });
+    gateView();
+
+    /* LESSON 03: INTERFERENCE LAB */
+    function arrow(x, y, X, Y, color, shift = 0) {
+      const a = Math.atan2(Y - y, X - x);
+      const l = Math.hypot(Y - y, X - x);
+      const xt = x - shift * Math.sin(a);
+      const yt = y + shift * Math.cos(a);
+      if (l < 0.1) return '<circle cx="' + x + '" cy="' + y + '" r="4.5" fill="' + color + '" stroke="none"/>';
+      const head = Math.min(9, l * 0.4);
+      return '<g transform="translate(' + xt + ' ' + yt + ') rotate(' + (a / rad) + ')" stroke="' + color + '">' +
+        '<path d="M0 0 H' + (l - head * 0.75) + '" stroke-width="3"/>' +
+        '<path d="M' + l + ' 0l-' + head + ' ' + (head * 0.48) + ' v-' + (head * 0.96) + ' Z" fill="' + color + '"/></g>';
+    }
+
+    function phaseView() {
+      const a = +$('#phase').value;
+      const inter = $('#interrupt').checked;
+      const p = inter ? 0.5 : Math.cos((a * rad) / 2) ** 2;
+      put('#pGate', a + '°');
+      put('#pNum', a + '°');
+      $('#pMeter').hidden = !inter;
+      $('#coherent').hidden = inter;
+      $('#phaseLoss').style.display = inter ? 'block' : 'none';
+
+      let art = '';
+      for (const i of [0, 1]) {
+        const x = 69 + 225 * i;
+        const y = 112;
+        const u = x + 53;
+        const v = u + (i ? -1 : 1) * 53 * Math.cos(a * rad);
+        const w = y + (i ? 1 : -1) * 53 * Math.sin(a * rad);
+        art += '<g><text x="' + (x + 43) + '" y="22" text-anchor="middle">' + (i ? 'Output |1⟩ · Difference' : 'Output |0⟩ · Sum') + '</text>' +
+          '<circle cx="' + u + '" cy="' + y + '" r="53" stroke="#455169" stroke-dasharray="2 5"/>' +
+          '<path d="M' + (x - 19) + ' 112 h150 M' + u + ' 46v132" stroke="#2c374a"/>';
+        art += arrow(x, y, u, y, '#63ebca', -5) + arrow(u, y, v, w, '#b095ff', Math.cos(a * rad) * (i ? -1 : 1) < 0 ? -5 : 5);
+        if (Math.hypot(x - v, y - w) < 0.1) art += '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="#fff" stroke="none"/>';
+        else art += arrow(x, y, v, w, '#f8faff', Math.abs(w - y) < 16 ? 14 : 7);
+        art += '<text x="' + (x + 43) + '" y="208" class="dim" text-anchor="middle">Net length ' + Math.sqrt(i ? 1 - p : p).toFixed(3) + '</text></g>';
+      }
+      html('#phasors', art);
+      bars('#pbars', [p, 1 - p]);
+      put('#ptext',
+        inter ? 'The middle measurement forces the qubit into either |0⟩ or |1⟩. The final H then gives 50/50 odds in both cases, erasing any trace of the earlier phase.'
+        : a === 180 ? 'Opposite signs cancel for |0⟩ (0%) and reinforce for |1⟩ (100%). This is exactly H → Z → H!'
+        : a % 360 === 0 ? 'The arrows point together: they reinforce for |0⟩ (100%) and cancel completely for |1⟩ (0%). Two H gates undo each other.'
+        : a % 180 === 90 ? 'The arrows meet at 90°. Sum and difference have equal diagonal length (0.707), giving 50/50 odds.'
+        : 'Before the second H, the odds are always 50/50. After H recombines both paths, whichever output has the longer net arrow wins more often.'
+      );
+    }
+
+    changeRange('#phase', 'phase', phaseView);
+    $('#interrupt').onchange = phaseView;
+    click('#presetPhase', () => { $('#phase').value = 0; $('#interrupt').checked = false; phaseView(); });
+    phaseView();
+
+    /* LESSON 04: ENTANGLEMENT LAB + RAM ESTIMATOR */
+    function updateRam() {
+      const n = +$('#nqubits').value;
+      put('#nqOut', n + ' qubit' + (n === 1 ? '' : 's'));
+      const count = 2 ** n;
+      const bytes = count * 16;
+      const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
+      let val = bytes, u = 0;
+      while (val >= 1024 && u < units.length - 1) { val /= 1024; u++; }
+      const countStr = count < 1e12 ? Math.round(count).toLocaleString('en-US') : count.toExponential(2);
+      put('#nqMath', '2^' + n + ' = ' + countStr + ' amplitudes → ' + (val >= 100 ? val.toFixed(0) : val.toFixed(1)) + ' ' + units[u] + ' RAM');
+    }
+    $('#nqubits').oninput = updateRam;
+    updateRam();
+
+    let mode = 'bell', basis = 'z', bp = [];
+    function gateBox(x, y, label, width = 42) {
+      return '<rect x="' + (x - width / 2) + '" y="' + (y - 19) + '" width="' + width + '" height="38" rx="7" stroke="#4c9187" fill="#123132"/>' +
+        '<text x="' + x + '" y="' + (y + 5) + '" class="mint" text-anchor="middle">' + label + '</text>';
+    }
+
+    function bellView() {
+      select('#bmode', 'mode', mode);
+      select('#basis', 'basis', basis);
+      const bell = mode === 'bell';
+      const coin = mode === 'coin';
+      const x = basis === 'x';
+      const corr = bell || (coin && !x);
+
+      let svg = '<path d="M78 35H396 M78 103H396" stroke="#52637d"/>';
+      for (let i = 0; i < 2; i++) {
+        const y = i ? 103 : 35;
+        svg += '<text class="dim" x="5" y="' + (y + 5) + '">' + (i ? 'B' : 'A') + '</text><text x="34" y="' + (y + 5) + '">|0⟩</text>';
+        if (!coin && (!i || !bell)) svg += gateBox(123, y, 'H');
+        if (x) svg += gateBox(312, y, 'H');
+        svg += gateBox(403, y, 'M');
+      }
+      if (bell) {
+        svg += '<path d="M219 35v68" stroke="#63ebca" stroke-width="2"/><circle cx="219" cy="35" r="6" fill="#63ebca" stroke="none"/>' +
+          '<circle cx="219" cy="103" r="15" fill="#10202a" stroke="#63ebca"/><path d="M204 103h30M219 88v30" stroke="#63ebca"/>' +
+          '<text x="234" y="72" class="dim">CNOT</text>';
+      }
+      if (coin) {
+        svg += '<rect x="97" y="9" width="166" height="120" rx="10" stroke="#58657d" fill="#18212f"/>' +
+          '<text x="180" y="54" text-anchor="middle">Same coin</text>' +
+          '<text class="dim" x="180" y="85" text-anchor="middle">50% |00⟩ or 50% |11⟩</text>';
+      }
+      html('#bcircuit', svg);
+
+      const desc = bell ? 'H on A, then CNOT(A→B) creates (|00⟩ + |11⟩)/√2.'
+        : coin ? 'Classical coin toss: prepare |00⟩ half the time, |11⟩ half the time.'
+        : 'Apply H separately to A and B. Both qubits stay completely independent.';
+      put('#bstate', desc);
+      $('#bcircuit').setAttribute('aria-label', desc + (x ? ' Apply H to both, then measure.' : ' Measure directly.'));
+
+      const labels4 = ['|00⟩', '|01⟩', '|10⟩', '|11⟩'];
+      if (coin) {
+        html('#bamps', '<div class="amp-cell" style="grid-column:1/-1;text-align:left;padding:9px 12px"><span>Classical mixture — no single shared phase</span><strong style="color:var(--amber)">' + (x ? 'Each coin branch spreads independently to 25% each (01 &amp; 10 cannot cancel)' : '50% chance state is |00⟩, 50% chance state is |11⟩') + '</strong></div>');
+      } else {
+        const amps = bell ? ['+0.707', '0', '0', '+0.707'] : (x ? ['+1.000', '0', '0', '0'] : ['+0.500', '+0.500', '+0.500', '+0.500']);
+        html('#bamps', amps.map((v, i) => '<div class="amp-cell"><span>' + labels4[i] + '</span><strong style="color:' + (v === '0' ? 'var(--faint)' : i === 3 ? 'var(--violet)' : 'var(--mint)') + '">' + v + '</strong></div>').join(''));
+      }
+
+      bp = corr ? [0.5, 0, 0, 0.5] : !x || coin ? [0.25, 0.25, 0.25, 0.25] : [1, 0, 0, 0];
+      put('#agree', pct(bp[0] + bp[3]) + ' match');
+      bars('#bellbars', bp, labels4);
+      put('#bresult', '??');
+      put('#bsample', 'Run a sample to compare with the predicted probabilities.');
+      put('#bexplain',
+        x ? (bell ? 'The two Bell-pair branches interfere: their contributions to 01 and 10 have opposite signs and cancel, so the random bits still match 100%!'
+          : coin ? 'Without a shared phase, each classical coin case splits into all four strings equally. Agreement drops to 50%.'
+          : 'Each readout H simply undoes the first H on its own wire. Both qubits return deterministically to 00.')
+        : (corr ? 'Either bit alone looks 50/50 random. In the Z basis alone, both the Bell pair and the classical shared coin give only 00 or 11.'
+          : 'Two independent 50/50 qubits produce every pair with 25% probability.')
+      );
+    }
+
+    function bsample(n) {
+      const bins = [0, 0, 0, 0];
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        let t = Math.random();
+        k = 0;
+        while (k < 3 && t >= bp[k]) { t -= bp[k]; k++; }
+        bins[k]++;
+      }
+      put('#bresult', k.toString(2).padStart(2, '0'));
+      put('#bsample',
+        n === 1 ? 'A = ' + (k >> 1) + ', B = ' + (k % 2) + '. The bits ' + (k === 0 || k === 3 ? 'match!' : 'differ.')
+                : 'Last pair shown. Out of 100 pairs, ' + (bins[0] + bins[3]) + ' matched. Counts for 00, 01, 10, 11: ' + bins.join(', ') + '.'
+      );
+    }
+
+    $$('[data-mode]').forEach(b => { b.onclick = () => { mode = b.dataset.mode; bellView(); }; });
+    $$('[data-basis]').forEach(b => { b.onclick = () => { basis = b.dataset.basis; bellView(); }; });
+    click('#bone', () => bsample(1));
+    click('#bmany', () => bsample(100));
+    click('#breset', () => { mode = 'bell'; basis = 'z'; bellView(); });
+    bellView();
+
+    /* LESSON 05: DEUTSCH'S ALGORITHM */
+    let f0 = 0, f1 = 1, ai = 0;
+    function alg(i) {
+      ai = i;
+      const d = f0 ^ f1;
+      const first = f0 ? '−' : '+';
+      const op = f1 ? '−' : '+';
+      put('#fzero', f0);
+      put('#fone', f1);
+      $('#fzero').classList.toggle('one', !!f0);
+      $('#fone').classList.toggle('one', !!f1);
+      $('#fzero').setAttribute('aria-label', 'f(0) is ' + f0 + '. Toggle value');
+      $('#fone').setAttribute('aria-label', 'f(1) is ' + f1 + '. Toggle value');
+
+      $$('#awire [data-astep]').forEach((g, j) => {
+        g.classList.toggle('current', j === i);
+        g.classList.toggle('done', j < i);
+        g.setAttribute('aria-pressed', String(j === i));
+      });
+
+      const out = [0, 0.5, 0.5, d, d][i];
+      put('#astep', i + ' / 4');
+      put('#calls', String(+(i >= 2)));
+      put('#algText', [
+        'Start in |0⟩. Goal: learn whether f(0) and f(1) agree (constant) or differ (balanced) in a single oracle call.',
+        'H puts both possible inputs |0⟩ and |1⟩ into an equal superposition with matching + signs.',
+        'One Uf call kicks a minus sign onto each input whose output is 1 (f(0)=' + f0 + ' → ' + first + ', f(1)=' + f1 + ' → ' + op + '). The signs now ' + (d ? 'differ.' : 'agree.') + ' Measuring here would still give 50/50.',
+        'The final H interferes those signs. ' + (d ? 'Because they differ, their sum vanishes and only |1⟩ survives!' : 'Because they match, their difference vanishes and only |0⟩ survives!'),
+        'Measurement returns ' + d + ' = f(0) ⊕ f(1). You learned the global relationship in 1 call without learning f(0) or f(1) individually.'
+      ][i]);
+
+      const lead = f0 ? '−' : '';
+      put('#amath', [
+        '|0⟩',
+        '(|0⟩ + |1⟩) / √2',
+        '(' + lead + '|0⟩ ' + op + ' |1⟩) / √2',
+        lead + '|' + d + '⟩' + (f0 ? '   (global minus sign does not change odds)' : ''),
+        'Recorded bit = ' + d + '   (f(0)=' + f0 + ', f(1)=' + f1 + ')'
+      ][i]);
+      bars('#abars', [1 - out, out]);
+      put('#aresult', i === 4 ? d : '?');
+      put('#aanswer', i === 4
+        ? (d ? 'Different · The function is balanced (f(0) ≠ f(1)).' : 'Same · The function is constant (f(0) = f(1)).')
+        : 'Step to M to reveal whether f(0) and f(1) agree.');
+      $('#aback').disabled = i === 0;
+      $('#anext').disabled = i === 4;
+      $('#arun').disabled = i === 4;
+    }
+
+    $$('#awire [data-astep]').forEach(btn => { btn.onclick = () => alg(+btn.dataset.astep); });
+    click('#fzero', () => { f0 ^= 1; alg(0); });
+    click('#fone', () => { f1 ^= 1; alg(0); });
+    click('#anext', () => alg(ai + 1));
+    click('#aback', () => alg(ai - 1));
+    click('#arun', () => alg(4));
+    click('#arestart', () => alg(0));
+    alg(0);
+
+    /* LESSON 06: GROVER'S SEARCH LAB */
+    let grN = 4, grTarget = 2, grAmps = [], grPhase = 'oracle', grCalls = 0, grLastMeas = null;
+
+    function grInit(n = grN, target = grTarget) {
+      grN = n;
+      grTarget = Math.min(target, n - 1);
+      grAmps = Array(n).fill(1 / Math.sqrt(n));
+      grPhase = 'oracle';
+      grCalls = 0;
+      grLastMeas = null;
+      select('#grSize', 'grn', n);
+      const bits = n === 4 ? 2 : 3;
+      html('#grTargets', Array.from({ length: n }, (_, i) => {
+        const lbl = i.toString(2).padStart(bits, '0');
+        return '<button type="button" data-gt="' + i + '" aria-pressed="' + (i === grTarget) + '">' + lbl + '</button>';
+      }).join(''));
+      $$('#grTargets button').forEach(b => {
+        b.onclick = () => grInit(grN, +b.dataset.gt);
+      });
+      grRender('Started in uniform superposition: all ' + n + ' items have equal amplitude +' + (1 / Math.sqrt(n)).toFixed(3) + ' (' + pct(1 / n) + ' each). Click <strong>Apply Oracle</strong> to flip the sign of target <code>' + grTarget.toString(2).padStart(bits, '0') + '</code>.');
+    }
+
+    function grDoOracle() {
+      grAmps[grTarget] = -grAmps[grTarget];
+      grCalls++;
+      grPhase = 'diffuse';
+      grLastMeas = null;
+      const bits = grN === 4 ? 2 : 3;
+      const mean = grAmps.reduce((s, v) => s + v, 0) / grN;
+      grRender('<strong>Oracle applied (call #' + grCalls + '):</strong> Target <code>' + grTarget.toString(2).padStart(bits, '0') + '</code> flipped sign to <code>' + grAmps[grTarget].toFixed(3) + '</code>, pulling the average down to <code>μ = ' + (mean >= 0 ? '+' : '') + mean.toFixed(3) + '</code>. Notice the target probability is still ' + pct(grAmps[grTarget] ** 2) + ' until diffusion reflects every bar across the amber mean line!');
+    }
+
+    function grDoDiffuse() {
+      const mean = grAmps.reduce((s, v) => s + v, 0) / grN;
+      grAmps = grAmps.map(a => 2 * mean - a);
+      grPhase = 'oracle';
+      grLastMeas = null;
+      const prob = grAmps[grTarget] ** 2;
+      const opt = grN === 4 ? 1 : 2;
+      const note = grCalls === opt
+        ? ' <strong>Peak reached!</strong> Measuring now finds the target with ' + pct(prob) + ' probability.'
+        : grCalls > opt
+        ? ' <strong>Over-rotated!</strong> Stepping past ' + opt + ' iteration' + (opt > 1 ? 's' : '') + ' rotated the amplitude past the peak, so hit probability dropped to ' + pct(prob) + '.'
+        : ' Almost there — run one more iteration to push probability even higher!';
+      grRender('<strong>Inversion about the mean applied:</strong> Every bar reflected across <code>μ = ' + (mean >= 0 ? '+' : '') + mean.toFixed(3) + '</code>.' + note);
+    }
+
+    function grRender(msg) {
+      const bits = grN === 4 ? 2 : 3;
+      const mean = grAmps.reduce((s, v) => s + v, 0) / grN;
+      const prob = grAmps[grTarget] ** 2;
+      const opt = grN === 4 ? 1 : 2;
+      const zeroY = 122;
+      const scale = 86;
+      const meanY = zeroY - mean * scale;
+      const colW = 408 / grN;
+      const barW = Math.min(44, colW * 0.62);
+
+      let svg = '<line x1="36" y1="' + zeroY + '" x2="448" y2="' + zeroY + '" stroke="#47556d" stroke-width="1.2"/>' +
+        '<text x="30" y="' + (zeroY + 4) + '" class="dim" text-anchor="end">0</text>' +
+        '<text x="30" y="' + (zeroY - scale + 4) + '" class="dim" text-anchor="end">+1</text>' +
+        '<text x="30" y="' + (zeroY + scale + 4) + '" class="dim" text-anchor="end">−1</text>' +
+        '<line x1="36" y1="' + (zeroY - scale) + '" x2="448" y2="' + (zeroY - scale) + '" stroke="#1f2839" stroke-dasharray="2 4"/>' +
+        '<line x1="36" y1="' + (zeroY + scale) + '" x2="448" y2="' + (zeroY + scale) + '" stroke="#1f2839" stroke-dasharray="2 4"/>';
+
+      grAmps.forEach((a, i) => {
+        const cx = 42 + colW * (i + 0.5);
+        const h = Math.abs(a) * scale;
+        const y = a >= 0 ? zeroY - h : zeroY;
+        const isT = i === grTarget;
+        const fill = isT ? '#fbbf24' : '#63ebca';
+        const lbl = i.toString(2).padStart(bits, '0');
+        svg += '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1.5, h).toFixed(1) + '" rx="4" fill="' + fill + '" fill-opacity="' + (isT ? '0.92' : '0.68') + '" stroke="' + fill + '"/>' +
+          '<text x="' + cx.toFixed(1) + '" y="' + (a >= 0 ? y - 6 : y + h + 13).toFixed(1) + '" text-anchor="middle" style="font-size:11px;fill:' + (isT ? '#fbbf24' : '#b6bfce') + '">' + (a >= 0 ? '+' : '') + a.toFixed(2) + '</text>' +
+          '<text x="' + cx.toFixed(1) + '" y="218" text-anchor="middle" style="font-size:12px;fill:' + (isT ? '#fbbf24' : '#96a3b6') + '">' + lbl + (isT ? '★' : '') + '</text>';
+      });
+
+      svg += '<line x1="36" y1="' + meanY.toFixed(1) + '" x2="448" y2="' + meanY.toFixed(1) + '" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="5 4"/>' +
+        '<text x="446" y="' + (meanY - 6).toFixed(1) + '" text-anchor="end" class="amber" style="font-size:11.5px">mean μ = ' + (mean >= 0 ? '+' : '') + mean.toFixed(2) + '</text>';
+
+      html('#grChart', svg);
+      put('#grCalls', String(grCalls));
+      put('#grProb', pct(prob));
+      put('#grOpt', opt + ' call' + (opt > 1 ? 's' : ''));
+      put('#grStep', grPhase === 'oracle' ? 'Apply Oracle (Flip sign) →' : 'Apply Diffusion (Reflect across μ) →');
+      if (msg) html('#grExplain', msg);
+    }
+
+    $$('#grSize button').forEach(b => { b.onclick = () => grInit(+b.dataset.grn, Math.min(grTarget, +b.dataset.grn - 1)); });
+    click('#grStep', () => { if (grPhase === 'oracle') grDoOracle(); else grDoDiffuse(); });
+    click('#grIter', () => {
+      if (grPhase === 'oracle') { grDoOracle(); grDoDiffuse(); }
+      else { grDoDiffuse(); }
+    });
+    click('#grMeasure', () => {
+      let r = Math.random(), picked = grN - 1;
+      for (let i = 0; i < grN; i++) {
+        const p = grAmps[i] ** 2;
+        if (r < p) { picked = i; break; }
+        r -= p;
+      }
+      const bits = grN === 4 ? 2 : 3;
+      const lbl = picked.toString(2).padStart(bits, '0');
+      const hit = picked === grTarget;
+      html('#grExplain',
+        '<strong class="' + (hit ? 'mint' : 'rose') + '">Measured <code>' + lbl + '</code> — ' +
+        (hit ? 'Found the hidden target!</strong>' : 'Missed! (target was <code>' + grTarget.toString(2).padStart(bits, '0') + '</code>)</strong>') +
+        ' Based on the current target hit chance of ' + pct(grAmps[grTarget] ** 2) + ' after ' + grCalls + ' oracle call' + (grCalls === 1 ? '' : 's') + '.'
+      );
+    });
+    click('#grReset', () => grInit(grN, grTarget));
+    grInit(4, 2);
+
+    /* LESSON 07: HARDWARE, NOISE & TOY 3-QUBIT QEC */
+    function stage(i) {
+      select('#pipe', 'stage', i);
+      html('#stage', [
+        '<strong>1. Translate the program.</strong> A classical compiler maps logical wires to physical qubits, rewrites gates in the chip’s native gate set, and schedules operations. It can even simplify <code>H → Z → H</code> directly into <code>X</code>.',
+        '<strong>2. Send calibrated controls.</strong> Room-temperature electronics shape microwave pulses. Their timing, amplitude, and phase determine the rotation. Many Z rotations are implemented “virtually” in software by shifting the phase reference of future pulses.',
+        '<strong>3. Let the state evolve.</strong> Inside the 15 mK fridge, the driven circuit obeys quantum dynamics while couplers mediate two-qubit gates. The chip physically evolves its state while a browser simulation like this updates an array of numbers.',
+        '<strong>4. Turn a signal into a bit.</strong> Each qubit shifts the resonant frequency of a nearby readout resonator. Electronics amplify and classify the reflected pulse as 0 or 1, then reset and repeat thousands of times.'
+      ][i]);
+    }
+    $$('[data-stage]').forEach(b => { b.onclick = () => stage(+b.dataset.stage); });
+
+    function setHMode(m) {
+      select('#hmode', 'hmode', m);
+      $('#panelReadout').hidden = m !== 'readout';
+      $('#panelQec').hidden = m !== 'qec';
+    }
+    $$('[data-hmode]').forEach(b => { b.onclick = () => setHMode(b.dataset.hmode); });
+
+    function noiseView() {
+      const p = +$('#noise').value / 100;
+      put('#noiseValue', pct(p));
+      bars('#hbars', [p, 1 - p]);
+      put('#htext', 'For every 100 fresh shots of H → Z → H (ideal answer: 1), expect about ' + Math.round(p * 100) + ' recorded zeros and ' + Math.round(100 - p * 100) + ' recorded ones. Try 100 vs. 10,000 shots.');
+    }
+    function noisy(n) {
+      const p = +$('#noise').value / 100;
+      let k = 0;
+      for (let j = 0; j < n; j++) k += +(Math.random() >= p);
+      html('#htext',
+        '<strong>' + k.toLocaleString('en-US') + ' of ' + n.toLocaleString('en-US') + ' recorded bits were 1 (' + pct(k / n) + ').</strong> ' +
+        (p ? 'More shots shrink sampling fluctuations around ' + pct(1 - p) + ', but never fix the underlying ' + pct(p) + ' misread bias.'
+           : 'With readout error at 0%, the circuit reports 1 every single time.')
+      );
+    }
+    changeRange('#noise', 'noise', noiseView);
+    click('#h100', () => noisy(100));
+    click('#h10k', () => noisy(10000));
+
+    /* Toy 3-qubit repetition code demo */
+    function qecView() {
+      const p = +$('#qecRate').value / 100;
+      const pFail = 3 * p * p - 2 * p * p * p;
+      put('#qecVal', pct(p));
+      put('#qecRaw', pct(p));
+      put('#qecLog', pct(pFail));
+      html('#qecSummary',
+        p === 0 ? 'With 0% single-qubit error, every <code>111</code> block decodes cleanly.'
+        : p >= 0.5 ? 'At 50% bit-flip noise, majority vote gives no improvement — physical noise must stay below the threshold!'
+        : 'With <code>p = ' + pct(p) + '</code>, a raw qubit fails ' + pct(p) + ' of the time, while majority vote over 3 qubits fails only <strong>' + pct(pFail) + '</strong> of the time (' + (p / pFail).toFixed(1) + '× fewer errors).'
+      );
+      html('#qecTrials', '');
+    }
+    function runQec() {
+      const p = +$('#qecRate').value / 100;
+      let ok = 0, fixed = 0, fail = 0;
+      const chips = [];
+      for (let t = 0; t < 24; t++) {
+        const b = [0, 1, 2].map(() => (Math.random() < p ? 0 : 1));
+        const ones = b[0] + b[1] + b[2];
+        const cls = ones === 3 ? 'ok' : ones === 2 ? 'fixed' : 'bad';
+        if (ones === 3) ok++;
+        else if (ones === 2) fixed++;
+        else fail++;
+        const tag = ones === 3 ? 'OK' : ones === 2 ? 'Fixed→1' : 'Fail→0';
+        chips.push('<span class="qec-chip ' + cls + '">' + b.join('') + ' · ' + tag + '</span>');
+      }
+      html('#qecSummary',
+        '<strong>24 encoded trials (target 111):</strong> ' +
+        '<span class="mint">' + ok + ' clean</span>, ' +
+        '<span class="amber">' + fixed + ' single-flip fixed</span>, ' +
+        '<span class="rose">' + fail + ' failed (2+ flips)</span>.'
+      );
+      html('#qecTrials', chips.join(''));
+    }
+    changeRange('#qecRate', 'qec', qecView);
+    click('#qecRun', runQec);
+    click('#hreset', () => {
+      stage(0);
+      setHMode('readout');
+      $('#noise').value = 10;
+      $('#qecRate').value = 10;
+      noiseView();
+      qecView();
+    });
+    stage(0);
+    noiseView();
+    qecView();
+
+    /* IN PRACTICE: SPIN MAGNETIZATION ESTIMATOR */
+    let spinTheta = 60;
+    function setSpin(deg, resample = false, n = 100) {
+      spinTheta = deg;
+      select('#spinPresets', 'spin', deg);
+      const p0 = Math.cos((deg * rad) / 2) ** 2;
+      const exact = Math.cos(deg * rad);
+      put('#spinTheory', 'True ⟨Z⟩ = ' + (exact >= 0 ? '+' : '') + exact.toFixed(2));
+      let n0;
+      if (!resample) {
+        n0 = Math.round(n * p0);
+      } else {
+        n0 = 0;
+        for (let i = 0; i < n; i++) if (Math.random() < p0) n0++;
+      }
+      const n1 = n - n0;
+      const est = (n0 - n1) / n;
+      html('#spinMath',
+        n0.toLocaleString('en-US') + ' zeros (+1) &nbsp;·&nbsp; ' + n1.toLocaleString('en-US') + ' ones (−1)<br>' +
+        'Estimated ⟨Z⟩ = (' + n0 + ' − ' + n1 + ') / ' + n + ' = <strong class="mint">' + (est >= 0 ? '+' : '') + est.toFixed(2) + '</strong>'
+      );
+    }
+    $$('#spinPresets button').forEach(b => { b.onclick = () => setSpin(+b.dataset.spin, false, 100); });
+    click('#spin100', () => setSpin(spinTheta, true, 100));
+    click('#spin1k', () => setSpin(spinTheta, true, 1000));
+    setSpin(60, false, 100);
+
+    /* QUICK CHECK QUIZZES (works progressively on static HTML buttons) */
+    const quizMeta = [
+      { answer: 1, why: 'An ideal measurement collapses the qubit into |1⟩. Measuring that exact same qubit again immediately in the same basis always returns 1.' },
+      { answer: 0, why: 'The first H creates equal positive amplitudes. The second subtracts them for the |1⟩ output, leaving zero amplitude on |1⟩ and 100% on |0⟩.' },
+      { answer: 1, why: 'Measuring collapses the qubit into a definite intermediate bit and erases the relative phase. Adding a second Z would instead undo the first Z and restore a certain 0.' },
+      { answer: 1, why: 'A classical shared coin gives the exact same 00/11 pattern in a direct Z readout. Measuring in a rotated basis (like X) reveals whether quantum coherence is present.' },
+      { answer: 0, why: 'Both amplitudes flip sign together. That shared minus sign is a global phase — the two terms still agree, so H interferes them into 0 (constant).' },
+      { answer: 1, why: 'Grover’s iterations rotate the state vector by a fixed angle each step. Going past the optimal √N step count swings past the peak and lowers the hit probability.' },
+      { answer: 1, why: 'The ideal circuit always prepares |1⟩, but the readout misclassifies it as 0 one time in ten on average. More samples tighten the estimate around 90% without removing the bias.' }
+    ];
+    $$('.quiz').forEach((q, i) => {
+      const meta = quizMeta[i];
+      const bs = [...q.querySelectorAll('.actions button')];
+      bs.forEach((b, j) => {
+        b.onclick = () => {
+          bs.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          q.querySelector('.feedback').innerHTML =
+            (j === meta.answer ? '<b class="mint">Correct. </b>' : '<b class="violet">Not quite — </b>') + meta.why;
+        };
+      });
+    });
+
+    /* GLOSSARY MODAL (filters the static HTML definitions) */
+    const glossItems = [];
+    {
+      const children = [...$('#terms').children];
+      for (let i = 0; i < children.length; i += 2) {
+        glossItems.push([children[i].textContent, children[i + 1].textContent]);
+      }
+    }
+    function filterGlossary() {
+      const s = $('#searchInput').value.trim().toLowerCase();
+      const filtered = glossItems.filter(([k, v]) => (k + ' ' + v).toLowerCase().includes(s));
+      html('#terms',
+        filtered.length
+          ? filtered.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
+          : '<dd style="margin-top:14px">No matching term. Try “phase”, “gate”, “oracle”, or “Born”.</dd>'
+      );
+    }
+    click('#gloss', () => {
+      $('#searchInput').value = '';
+      filterGlossary();
+      $('#dictionary').showModal();
+      $('#dictionary').scrollTop = 0;
+      $('#searchInput').focus();
+    });
+    $('#searchInput').oninput = filterGlossary;
+    click('#closeGloss', () => $('#dictionary').close());
+    click('#dictionary', e => {
+      if (e.target === $('#dictionary')) {
+        const r = e.target.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          e.target.close();
+        }
+      }
+    });
+  </script>
+</body>
+</html>
