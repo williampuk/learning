@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0e111a">
-  <meta name="description" content="Understand why post-quantum cryptography resists quantum computers: compare Shor's hidden-period attack, Grover's quadratic limit, noisy lattices (ML-KEM, ML-DSA), hashes (SLH-DSA), and codes (HQC, McEliece) in interactive labs.">
+  <meta name="description" content="Compare ML-KEM, ML-DSA and SLH-DSA, model a TLS handshake and follow NIST transition guidance in an interactive introduction to post-quantum cryptography.">
   <title>Post-Quantum Cryptography — Why It Resists Quantum Attacks</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e111a'/%3E%3Cpath d='M5 23 L13 9 L21 23 L27 12' fill='none' stroke='%236debd8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='13' cy='9' r='2.5' fill='%23bca6ff'/%3E%3Ccircle cx='21' cy='23' r='2.5' fill='%23ffd07b'/%3E%3Ccircle cx='27' cy='12' r='2.5' fill='%236debd8'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../breadcrumb.css">
@@ -349,65 +349,16 @@
       flex-direction: column;
       gap: 0.42rem;
     }
-    .filter-row {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 0.6rem;
-      align-items: center;
-      width: 100%;
-      text-align: left;
+    .filter-list details {
       background: var(--bg-deep);
       border: 1px solid var(--line);
       border-radius: 8px;
-      padding: 0.55rem 0.75rem;
-      color: var(--ink);
-      font: inherit;
-      cursor: pointer;
-      transition: border-color 0.14s, background 0.14s;
     }
-    .filter-row:hover { border-color: var(--violet); background: var(--raised); }
-    .filter-row[aria-pressed="true"] {
-      border-color: var(--teal);
-      background: var(--teal-dim);
-    }
-    .filter-sub {
-      display: block;
-      font-size: 0.79rem;
-      color: var(--muted);
-      line-height: 1.35;
-    }
-    .filter-detail {
-      margin-top: 0.75rem;
-      padding: 0.78rem 0.9rem;
-      border-radius: 8px;
-      background: var(--bg-deep);
-      border: 1px solid var(--line);
-      font-size: 0.85rem;
-      line-height: 1.52;
-    }
-    .filter-detail-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem;
-      margin-top: 0.55rem;
-    }
-    .mini-stat {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 0.42rem 0.58rem;
-    }
-    .mini-stat span {
-      display: block;
-      font: 700 0.66rem/1.2 var(--mono);
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .mini-stat strong {
-      display: block;
-      font-size: 0.82rem;
-      margin-top: 0.15rem;
-    }
+    .filter-list details[open] { background: var(--teal-dim); border-color: var(--teal); }
+    .filter-list summary { cursor: pointer; padding: .8rem; font-weight: 700; }
+    .filter-list summary::marker { color: var(--teal); }
+    .filter-list summary span { color: var(--muted); font-size: .85rem; font-weight: 500; margin-left: .4rem; }
+    .filter-list p { margin: 0; padding: 0 .8rem .85rem; font-size: .94rem; }
 
     /* Entry Strip */
     .entry-strip {
@@ -1200,10 +1151,33 @@
       .step-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 44rem) {
-      .grid-2, .grid-3, .syn-compare, .filter-detail-grid, .tls-controls, .timeline-grid, .mini-flow { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .syn-compare, .tls-controls, .timeline-grid, .mini-flow { grid-template-columns: 1fr; }
       .bit-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
+    [hidden] { display: none !important; }
+    #lab-families .lab-body, .tab-panel { overflow-wrap: anywhere; }
+    #lab-sizes .bar-meta { overflow-wrap: anywhere; }
+    #lab-families .lab-controls { min-width: 0; }
+    #lab-families .btn { white-space: normal; max-width: 100%; }
+    #lab-families .tab-panel { min-width: 0; }
+    #lab-sizes .metric strong { overflow-wrap: anywhere; }
+    @media (max-width: 62rem) {
+      .site-header { position: relative; }
+      html { scroll-padding-top: 0; }
+      main [id] { scroll-margin-top: 1rem !important; }
+    }
+    .tag { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+    .chapter a, .chapter code { overflow-wrap: anywhere; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
   </style>
+  <noscript><style>
+    #lab-sizes > *, #lab-decision > *, #themeToggle, .quiz-opts, .quiz-feedback { display: none; }
+    #lab-sizes, #lab-decision { padding: 1rem; }
+    #lab-sizes::before { content: "Open the worked answer below for a comparison of two handshakes."; }
+    #lab-decision::before { content: "For a migration exercise, list the keys used by your service. For each one, record the operation, the algorithm and which systems must accept a replacement."; }
+  </style></noscript>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to the guide</a>
@@ -1232,52 +1206,45 @@
           <p class="kicker">Post-Quantum Cryptography · Visual Guide</p>
           <h1>Why Post-Quantum Cryptography <span>Resists Quantum Attacks</span></h1>
           <p class="hero-lead">
-            If a future quantum computer can shatter RSA and elliptic-curve cryptography, why doesn’t it simply break <em>every</em> encryption algorithm? The answer isn’t “just use bigger numbers”—it’s <strong>mathematical shape</strong>.
+            Your browser says the connection uses post-quantum cryptography. Does that mean the website also proved its identity with a post-quantum signature?
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#sec-myth">Start with the myth</a>
-            <a class="btn" href="#lab-shor">Run Shor’s QFT lab</a>
-            <a class="btn" href="#lab-lattice">Explore noisy lattices</a>
+            <a class="btn btn-primary" href="#sec-myth">Start the lesson</a>
+            <a class="btn" href="#lab-sizes">Try the TLS lab</a>
+            <a class="btn" href="#sec-honesty">Standards &amp; dates</a>
           </div>
           <div class="running-banner">
-            <span class="tag tag-violet">Core Question</span>
-            <span>Watch one thread across every cipher: <strong>does the hard problem hide a repeating abelian rhythm that a Quantum Fourier Transform can resonate with?</strong></span>
+            <span class="tag tag-violet">Companion</span>
+            <span>For transaction signing, explore <a href="../hash-based-signatures/">hash-based signatures</a> or jump to the <a href="../hash-based-signatures/#sec-realworld">Bitcoin and Ethereum migration guide</a>.</span>
           </div>
         </div>
 
-        <aside class="hero-card" aria-label="Quantum Vulnerability Filter">
+        <aside class="hero-card" aria-label="Roles of algorithms in a connection">
           <div class="hero-card-head">
-            <span>The Quantum Vulnerability Filter</span>
-            <span class="tag tag-teal">Click a cipher</span>
+            <span>What does each algorithm do?</span>
+            <span class="tag tag-teal">Explore</span>
           </div>
-          <div class="filter-list" id="heroFilter">
-            <button type="button" class="filter-row" data-cipher="rsa" aria-pressed="true">
-              <span><strong>RSA-2048 (Factoring)</strong><span class="filter-sub">Abelian multiplicative period</span></span>
-              <span class="tag tag-coral">Broken (Shor)</span>
-            </button>
-            <button type="button" class="filter-row" data-cipher="ecc" aria-pressed="false">
-              <span><strong>ECDH / ECDSA / Ed25519</strong><span class="filter-sub">2D abelian curve period</span></span>
-              <span class="tag tag-coral">Broken (Shor)</span>
-            </button>
-            <button type="button" class="filter-row" data-cipher="sym" aria-pressed="false">
-              <span><strong>AES-256 &amp; SHA-256 / SHA-3</strong><span class="filter-sub">Unstructured bit-mixing</span></span>
-              <span class="tag tag-amber">Halved (Grover)</span>
-            </button>
-            <button type="button" class="filter-row" data-cipher="lattice" aria-pressed="false">
-              <span><strong>ML-KEM / ML-DSA / FN-DSA</strong><span class="filter-sub">High-D noisy lattices (LWE/SIS)</span></span>
-              <span class="tag tag-teal">Resistant</span>
-            </button>
-            <button type="button" class="filter-row" data-cipher="codehash" aria-pressed="false">
-              <span><strong>SLH-DSA / HQC / McEliece</strong><span class="filter-sub">Pure hashes &amp; error-correcting codes</span></span>
-              <span class="tag tag-teal">Resistant</span>
-            </button>
-          </div>
-          <div class="filter-detail" id="heroFilterDetail" aria-live="polite">
-            <p style="margin:0;"><strong>RSA-2048 breaks completely:</strong> factoring <code>N = p·q</code> reduces to finding the period <var>r</var> of <code>a<sup>x</sup> mod N</code>. Shor’s Quantum Fourier Transform snaps straight onto multiples of <code>1/r</code>.</p>
-            <div class="filter-detail-grid">
-              <div class="mini-stat"><span>Best Quantum Speedup</span><strong class="c-coral">Exponential (Poly-time)</strong></div>
-              <div class="mini-stat"><span>Hidden Structure</span><strong>Abelian group period</strong></div>
-            </div>
+          <div class="filter-list">
+            <details name="roles" open>
+              <summary>ML-KEM <span>Agree on a secret</span></summary>
+              <p>Alice’s browser and a server can use ML-KEM alongside X25519. Together they produce key material for the connection. Alice still needs to check who answered.</p>
+            </details>
+            <details name="roles">
+              <summary>ECDSA or RSA <span>Check identity</span></summary>
+              <p>A certificate can carry a classical signature even when the connection uses ML-KEM. These signature schemes need their own migration.</p>
+            </details>
+            <details name="roles">
+              <summary>ML-DSA <span>Sign with lattices</span></summary>
+              <p>ML-DSA signs messages. A server could sign its handshake with this algorithm once both sides support it. Its name resembles ML-KEM because both use lattices.</p>
+            </details>
+            <details name="roles">
+              <summary>SLH-DSA <span>Sign with hashes</span></summary>
+              <p>Another way to sign, with a small public key and larger signatures. Compare it with ML-DSA in the TLS model to see how a chain of certificates adds up.</p>
+            </details>
+            <details name="roles">
+              <summary>AES <span>Protect the data</span></summary>
+              <p>Once the two sides have session keys, they can protect the actual conversation with a symmetric method such as AES-GCM. They use shared keys for this part.</p>
+            </details>
           </div>
         </aside>
       </div>
@@ -1285,15 +1252,15 @@
       <dl class="entry-strip" aria-label="Lesson metadata">
         <div>
           <dt>Prerequisites</dt>
-          <dd>Curiosity about public-key crypto. New to qubits or curves? Browse <a href="../quantum-computing/">Quantum Computing</a>, <a href="../ecdh/">ECDH</a>, or <a href="../ecdsa/">ECDSA</a> anytime—every term here is defined on first use.</dd>
+          <dd>Curiosity about public-key crypto. New to qubits or curves? Browse <a href="../quantum-computing/">Quantum Computing</a>, <a href="../ecdh/">ECDH</a>, or <a href="../ecdsa/">ECDSA</a> for background.</dd>
         </div>
         <div>
           <dt>Learning Objective</dt>
-          <dd>Explain why Shor breaks RSA/DH/ECC, why Grover only yields a quadratic speedup, why lattice, hash, and code-based PQC resist both, and what risks still remain.</dd>
+          <dd>Distinguish key establishment from signatures, explain why quantum computers affect algorithms differently, and read a migration plan.</dd>
         </div>
         <div>
           <dt>Hands-On Labs</dt>
-          <dd>8 interactive browser labs: superposition vs. signed amplitudes, live QFT period-finder, scaling explorer, 2D lattice basis trap, mod-97 LWE &amp; ML-KEM FO simulator, syndrome decoder, TLS 1.3 handshake/cert-chain budgeter, and migration advisor.</dd>
+          <dd>Explore interference and noisy lattices, then measure what changes when a browser and server upgrade one part of a connection at a time.</dd>
         </div>
       </dl>
     </div>
@@ -1303,13 +1270,13 @@
     <aside class="rail" aria-label="Guide chapters">
       <h2>Chapters</h2>
       <nav id="railNav">
-        <a href="#sec-myth" aria-current="true"><span>01</span> The Quantum Myth</a>
+        <a href="#sec-myth" aria-current="true"><span>01</span> Two Jobs in TLS</a>
         <a href="#sec-shor"><span>02</span> Why Shor Breaks RSA/ECC</a>
         <a href="#sec-grover"><span>03</span> Why Grover Isn’t Fatal</a>
         <a href="#sec-lattices"><span>04</span> Noisy Lattices (LWE/SVP)</a>
-        <a href="#sec-families"><span>05</span> Hashes, Codes &amp; Breaks</a>
-        <a href="#sec-tradeoffs"><span>06</span> Sizes &amp; Performance</a>
-        <a href="#sec-honesty"><span>07</span> Honesty &amp; Real Risks</a>
+        <a href="#sec-families"><span>05</span> Other PQC Families</a>
+        <a href="#sec-tradeoffs"><span>06</span> TLS &amp; Byte Sizes</a>
+        <a href="#sec-honesty"><span>07</span> Standards &amp; Migration</a>
         <a href="#sec-checks"><span>08</span> Checks, Glossary &amp; Sources</a>
       </nav>
       <div class="rail-foot">
@@ -1326,20 +1293,20 @@
       <details class="mobile-toc">
         <summary>Jump to a chapter (8 sections)</summary>
         <nav aria-label="Mobile chapter navigation">
-          <a href="#sec-myth">01 · The Quantum Myth</a>
+          <a href="#sec-myth">01 · Two Jobs in TLS</a>
           <a href="#sec-shor">02 · Why Shor Breaks RSA/ECC</a>
           <a href="#sec-grover">03 · Why Grover Isn’t Fatal</a>
           <a href="#sec-lattices">04 · Noisy Lattices</a>
-          <a href="#sec-families">05 · Hashes, Codes &amp; Breaks</a>
-          <a href="#sec-tradeoffs">06 · Sizes &amp; Performance</a>
-          <a href="#sec-honesty">07 · Honesty &amp; Real Risks</a>
+          <a href="#sec-families">05 · Other PQC Families</a>
+          <a href="#sec-tradeoffs">06 · TLS &amp; Byte Sizes</a>
+          <a href="#sec-honesty">07 · Standards &amp; Migration</a>
           <a href="#sec-checks">08 · Checks &amp; Sources</a>
         </nav>
       </details>
 
       <noscript>
         <div class="callout bridge">
-          <strong>Reading without JavaScript:</strong> Every worked calculation (factoring <code>N = 15</code>, Babai lattice rounding, mod-97 LWE noise blow-up, binary syndrome decoding, byte-size tables, and quiz answers) is written directly into the sections and collapsible drawers below. Enable JavaScript for the interactive labs.
+          <strong>Reading without JavaScript</strong> · Use the worked examples and the expandable answers. The <a href="#sec-tradeoffs">TLS calculation</a> and <a href="#sec-honesty">standards guide</a> include all the figures you need.
         </div>
       </noscript>
 
@@ -1347,8 +1314,23 @@
       <!-- CHAPTER 01: THE CORE MISCONCEPTION                            -->
       <!-- ============================================================= -->
       <section class="chapter" id="sec-myth" aria-labelledby="h-myth">
-        <p class="chapter-num">Chapter 01 · The Core Misconception</p>
-        <h2 id="h-myth">Quantum Computers Do Not “Try Every Key at Once”</h2>
+        <p class="chapter-num">Chapter 01 · Two jobs in one connection</p>
+        <h2 id="h-myth">What does a post-quantum connection protect?</h2>
+        <p><strong>Post-quantum cryptography (PQC)</strong> uses algorithms that run on ordinary computers and are designed to withstand attacks by future quantum computers. A browser can upgrade one part of a connection while another still uses older cryptography.</p>
+        <div class="grid-2">
+          <div class="card accent-teal">
+            <h3>1 · Agree on a secret</h3>
+            <p>Alice’s browser sends a public key. The server uses it to produce a secret and a package called a <strong>ciphertext</strong>. The browser opens the package with its private key to obtain the same secret.</p>
+            <p>This is the job of a <strong>key encapsulation mechanism</strong> (KEM) such as ML-KEM. The connection derives encryption keys from shared secrets.</p>
+          </div>
+          <div class="card accent-violet">
+            <h3>2 · Check the server’s identity</h3>
+            <p>Anyone could reply to Alice’s public key. Her browser also checks a certificate for the site and a <strong>digital signature</strong> the server makes over the handshake, the opening exchange of messages.</p>
+            <p>That signature could still use classical ECDSA. ML-DSA and SLH-DSA are post-quantum options for signing.</p>
+          </div>
+        </div>
+        <p>So the answer is <strong>no</strong>. The two jobs can migrate separately. In the <a href="#lab-sizes">TLS lab</a> you can change one while keeping the other fixed. First, why do some algorithms need replacing at all?</p>
+        <h3>Can a quantum computer try every key at once?</h3>
         <p>
           Popular headlines often say a quantum computer puts all <code>2<sup>256</sup></code> possible keys into <strong>superposition</strong>, checks them simultaneously, and reads out the winner. If that were true, <em>no</em> cryptography could survive—not AES, not SHA-256, and not post-quantum cryptography.
         </p>
@@ -1506,16 +1488,8 @@
         </div>
 
         <div class="callout bridge">
-          <strong>Toy vs. Real World (Register Size &amp; Fault-Tolerant Qubits):</strong>
-          Our lab plots an <code>M = 64</code> QFT register so every frequency bin stays readable on screen; real Shor chooses <code>M ≥ N²</code> so that <code>s/r</code> is mathematically guaranteed to appear as a continued-fraction convergent of <code>k/M</code>.
-          Breaking real <strong>RSA-2048</strong> requires thousands of error-corrected <em>logical</em> qubits, and because physical qubits are noisy (~0.1% gate error), surface-code error correction multiplies each logical qubit by hundreds to ~1,000 physical qubits. Gidney &amp; Ekerå (2021) estimated ~<strong>20 million</strong> noisy physical qubits in 8 hours; in May 2025, Gidney (<a href="https://arxiv.org/abs/2505.15917" target="_blank" rel="noopener noreferrer">arXiv:2505.15917</a>) slashed that to <strong>under 1 million physical qubits in less than a week</strong> using approximate residue arithmetic, yoked surface codes, and magic state cultivation.
+          <strong>Where this example stops.</strong> The simulation uses tiny numbers so we can see the pattern by hand. It does not predict a date for a practical quantum computer. Real systems need to plan around how long their information must stay private and how long upgrades take.
         </div>
-
-        <div class="callout warn">
-          <strong>Counterintuitive Twist — ECC Needs Fewer Logical Qubits Than RSA!</strong>
-          Even though 256-bit elliptic curves (P-256 / X25519) offer stronger <em>classical</em> security than RSA-2048 (128-bit vs. 112-bit), breaking P-256 with Shor’s algorithm takes only ~<strong>2,330 logical qubits</strong> (Roetteler et al. / Häner et al.)—because 256-bit curve arithmetic uses much narrower quantum registers than 2,048-bit modular exponentiation. That is why ECC falls <em>first</em> or right alongside RSA once fault-tolerant hardware arrives.
-        </div>
-
         <details class="predict">
           <summary>Quick Prediction: Why did toggling “Break Periodicity” ruin the QFT spikes?</summary>
           <div class="drawer-body">
@@ -1652,7 +1626,7 @@
         <p class="chapter-num">Chapter 04 · The Primary PQC Workhorse</p>
         <h2 id="h-lattices">Lattice-Based PQC: High-Dimensional Geometry + Noise</h2>
         <p>
-          Most general-purpose post-quantum standards selected by NIST—<strong>ML-KEM</strong> (FIPS 203, formerly CRYSTALS-Kyber) for key exchange, <strong>ML-DSA</strong> (FIPS 204, formerly CRYSTALS-Dilithium) for signatures, and <strong>FN-DSA</strong> (planned FIPS 206, formerly Falcon)—are built on <strong>lattices</strong>.
+          Most general-purpose post-quantum standards selected by NIST—<strong>ML-KEM</strong> (FIPS 203, derived from CRYSTALS-Kyber) for key exchange, <strong>ML-DSA</strong> (FIPS 204, derived from CRYSTALS-Dilithium) for signatures, and <strong>FN-DSA</strong> (planned FIPS 206, formerly Falcon)—are built on <strong>lattices</strong>.
         </p>
         <p>
           A <strong>lattice</strong> is an infinite, regular grid of points formed by taking all integer steps along a set of basis vectors <code>b₁, b₂, …, bₙ</code> in <var>n</var>-dimensional space. Remarkably, the <em>exact same grid of points</em> can be described by two wildly different bases:
@@ -1863,10 +1837,8 @@
       <!-- ============================================================= -->
       <section class="chapter" id="sec-families" aria-labelledby="h-families">
         <p class="chapter-num">Chapter 05 · Cryptographic Diversity</p>
-        <h2 id="h-families">Beyond Lattices: Hashes, Error-Correcting Codes &amp; Classical Cautionary Tales</h2>
-        <p>
-          Putting all global security onto lattices alone would create a single point of failure. What if someone discovers a surprise breakthrough against Module-LWE tomorrow? NIST therefore standardized—and continues to evaluate—<strong>mathematically unrelated</strong> post-quantum families.
-        </p>
+        <h2 id="h-families">Why study several families of algorithms?</h2>
+        <p>Different designs depend on different mathematical assumptions. A device can check updates with a hash-based signature even if its network connection uses a lattice-based KEM.</p>
 
         <div class="lab" id="lab-families">
           <div class="lab-head">
@@ -1887,23 +1859,9 @@
                 <span class="tag tag-teal">FIPS 205 · SLH-DSA (SPHINCS+)</span>
                 <span class="tag tag-blue">SP 800-208 · XMSS / LMS (Stateful)</span>
               </div>
-              <p><strong>Hard problem:</strong> Pure hash one-wayness (<strong>preimage</strong> and <strong>second-preimage resistance</strong> of SHA-256 or SHAKE256). No groups, no lattices, no algebraic trapdoors at all.</p>
-              <p><strong>Why Shor fails (and Grover stalls):</strong> Cryptographic hashes run dozens of nonlinear bit-mixing rounds engineered for full avalanche chaos—destroying every trace of algebraic periodicity. Domain-separated tweakable hashing (<code>ADRS</code>) even neutralizes multi-target Grover search.</p>
-              <div class="mini-flow">
-                <div class="mini-flow-box">
-                  <strong class="c-teal">FORS (Few-Time Leaf)</strong>
-                  Signs the actual message digest using a small forest of random hash subsets—safe even if two random signatures pick the same leaf!
-                </div>
-                <div class="mini-flow-box">
-                  <strong class="c-violet">WOTS+ (Hash Chains)</strong>
-                  Signs each subtree’s Merkle root by stepping through deterministic hash chains (one-time per node, zero mutable state needed).
-                </div>
-                <div class="mini-flow-box">
-                  <strong class="c-amber">Hypertree (<code>s</code> vs. <code>f</code>)</strong>
-                  Stacks Merkle subtrees to span <code>2<sup>64</sup></code> leaves: <strong>128s</strong> uses 7 tall layers (7.8 KB sig, slower signing); <strong>128f</strong> uses 22 short layers (17.1 KB sig, ~20× faster signing).
-                </div>
-              </div>
-              <p style="margin-bottom:0;"><strong>Trade-off:</strong> Tiny public keys (32–64 bytes) and the most conservative math in PQC, at the cost of 7.8–49.8 KB stateless signatures. Want to run live SHA-256 Lamport, WOTS+, XMSS, and SLH-DSA labs? Open our dedicated companion guide: <a href="../hash-based-signatures/"><strong>Hash-Based Signatures, XMSS &amp; SPHINCS+ →</strong></a></p>
+              <p>A software publisher wants millions of devices to recognize its updates. Each device can store one small public key. The publisher includes evidence for each update in its signature.</p>
+              <p><strong>Who remembers what was signed?</strong> With XMSS or LMS, the signer must keep a reliable record of the one-time keys it has used. SLH-DSA avoids that moving record at the cost of larger signatures. Both approaches rely on the security of hash functions.</p>
+              <p>Try <a href="../hash-based-signatures/#sec-xmss">restoring an XMSS signer</a> or <a href="../hash-based-signatures/#sec-sphincs">trace the evidence in an SLH-DSA signature</a>.</p>
             </div>
 
             <!-- Panel: Code-Based -->
@@ -1912,9 +1870,8 @@
                 <span class="tag tag-teal">NIST Selected Mar 2025 · HQC (IR 8545)</span>
                 <span class="tag tag-blue">Classic McEliece (1978)</span>
               </div>
-              <p><strong>Hard problem:</strong> <strong>Syndrome Decoding</strong> of a random-looking linear error-correcting code. Given a public binary parity-check matrix <var>H</var> and a syndrome <code>s = H · e (mod 2)</code>, recover the sparse (low-weight) error vector <var>e</var>. General syndrome decoding is <strong>NP-hard</strong>!</p>
-              <p><strong>Why Shor fails:</strong> Like LWE, the secret is an unstructured sparse error vector buried inside linear combinations mod 2—there is no abelian periodic subgroup for QFT to isolate. The best known quantum attacks accelerate <strong>Information Set Decoding (ISD)</strong> via Grover/quantum walks, modestly shrinking an exponential exponent rather than collapsing it.</p>
-              <p style="margin-bottom:0;"><strong>HQC vs. Classic McEliece:</strong> Classic McEliece (binary Goppa codes, unbroken since 1978) has tiny 96-byte ciphertexts but huge ~261 KB–1.36 MB public keys. In March 2025 (NIST IR 8545), NIST selected <strong>HQC</strong> (Hamming Quasi-Cyclic) as the standardized backup KEM to ML-KEM: compact ~2.2 KB keys and ~4.4 KB ciphertexts with zero lattice assumptions.</p>
+              <p><strong>Codes</strong> add redundancy so a recipient can correct errors. A code-based KEM uses a carefully chosen code and deliberately introduces errors. The intended recipient has extra information to recover the shared secret.</p>
+              <p>In March 2025, <a href="https://csrc.nist.gov/pubs/ir/8545/final">NIST selected HQC</a> for standardization. Compare its public key and ciphertext with Classic McEliece in the <a href="#lab-sizes">byte lab</a>. A smaller ciphertext can come with a much larger key.</p>
             </div>
 
             <!-- Panel: Multivariate -->
@@ -1982,18 +1939,19 @@
       <!-- CHAPTER 06: SIZES & PERFORMANCE TRADE-OFFS                    -->
       <!-- ============================================================= -->
       <section class="chapter" id="sec-tradeoffs" aria-labelledby="h-tradeoffs">
-        <p class="chapter-num">Chapter 06 · Real-World Engineering Footprint</p>
-        <h2 id="h-tradeoffs">The Price of Safety: Key, Ciphertext &amp; Signature Sizes</h2>
-        <p>
-          Elliptic curves spoiled the internet with 32-byte public keys and 64-byte signatures. Removing that tidy cyclic group structure means carrying larger mathematical objects—noisy polynomial vectors, parity matrices, or Merkle authentication paths.
-        </p>
-        <p>
-          Two surprises often catch engineers off guard: first, <strong>bandwidth grows much more than CPU time</strong>—thanks to fast <strong>Number Theoretic Transform (NTT)</strong> polynomial arithmetic, <code>ML-KEM-768</code> and <code>ML-DSA-65</code> actually run <em>faster</em> on modern CPUs than RSA-2048! Second, kilobyte-scale handshakes collide with legacy protocol limits like 1,232-byte UDP DNS packets, TLS initial TCP congestion windows, and fixed-size hardware-token buffers.
-        </p>
+        <p class="chapter-num">Chapter 06 · Network traffic</p>
+        <h2 id="h-tradeoffs">What travels over the wire?</h2>
+        <p>Return to Alice’s browser. Transport Layer Security (TLS) protects her connection. In TLS 1.3, a <strong>hybrid</strong> exchange runs a classical method and a post-quantum method together. <a href="https://www.rfc-editor.org/rfc/rfc10024.html">RFC 10024</a> specifies how to combine them. For X25519MLKEM768, the two sides send different amounts of data.</p>
+        <div class="mini-flow" aria-label="X25519MLKEM768 key exchange">
+          <div class="mini-flow-box"><strong class="c-teal">Browser → server</strong>1,184 B ML-KEM-768 key + 32 B X25519 share<br><b>1,216 bytes</b></div>
+          <div class="mini-flow-box"><strong class="c-violet">Server → browser</strong>1,088 B ML-KEM ciphertext + 32 B X25519 share<br><b>1,120 bytes</b></div>
+          <div class="mini-flow-box"><strong class="c-amber">Both directions</strong>2,336 B instead of 64 B for X25519 alone<br><b>2,272 extra bytes</b></div>
+        </div>
+        <p>These counts cover the shares alone. <strong>Predict first.</strong> If Alice keeps this exchange and changes only the signature, will the first message grow? Try the three presets. Watch which side sends the certificates.</p>
 
         <div class="lab" id="lab-sizes">
           <div class="lab-head">
-            <div class="lab-title">Lab 6 · Classical vs. PQC Payload &amp; TLS 1.3 Cert-Chain Budgeter</div>
+            <div class="lab-title">Lab 6 · TLS handshake and byte comparisons</div>
             <div class="lab-controls" id="sizeScaleWrap" style="margin:0;">
               <button type="button" class="btn btn-sm" data-size-scale="log" aria-pressed="true">Log Scale</button>
               <button type="button" class="btn btn-sm" data-size-scale="linear" aria-pressed="false">Linear Scale</button>
@@ -2001,9 +1959,9 @@
           </div>
           <div class="lab-body">
             <div class="lab-controls" id="sizeModeBtns">
-              <button type="button" class="btn btn-sm" data-size-mode="kem" aria-pressed="true">Key Exchange / KEMs</button>
-              <button type="button" class="btn btn-sm" data-size-mode="sig" aria-pressed="false">Digital Signatures</button>
-              <button type="button" class="btn btn-sm" data-size-mode="tls" aria-pressed="false">TLS 1.3 Handshake &amp; Cert-Chain Impact</button>
+              <button type="button" class="btn btn-sm" data-size-mode="tls" aria-pressed="true">TLS 1.3 model</button>
+              <button type="button" class="btn btn-sm" data-size-mode="kem" aria-pressed="false">Compare key exchanges</button>
+              <button type="button" class="btn btn-sm" data-size-mode="sig" aria-pressed="false">Compare signatures</button>
             </div>
 
             <div id="sizeComparePane">
@@ -2012,8 +1970,14 @@
 
             <div id="tlsBuilderPane" hidden>
               <p class="small muted" style="margin-bottom:0.75rem;">
-                See why browsers deployed hybrid <code>X25519MLKEM768</code> key exchange first—while full PQC X.509 certificate chains push servers past the ~<strong>14.6 KB TCP Initial Congestion Window (IW10)</strong>, adding a full extra network round-trip unless chains are compressed (e.g., Merkle Tree Certificates)!
+                This model includes hypothetical combinations and assumes the same scheme for each certificate and the server signature. It adds 350 B of client and 700 B of server overhead. The example TCP sending window is ten 1,460-byte segments. Actual encodings and network behavior vary.
               </p>
+              <div class="lab-controls">
+                <button class="btn btn-sm" type="button" data-tls="classic">1 · Classical</button>
+                <button class="btn btn-sm" type="button" data-tls="hybrid">2 · Hybrid exchange</button>
+                <button class="btn btn-sm" type="button" data-tls="both">3 · Add ML-DSA</button>
+                <button class="btn btn-sm" type="button" data-tls="reset">Reset</button>
+              </div>
               <div class="tls-controls">
                 <div class="control-group">
                   <label for="tlsKemSelect">Key Exchange (Client + Server)</label>
@@ -2021,16 +1985,16 @@
                     <option value="x25519">X25519 (64 B)</option>
                     <option value="hybrid" selected>X25519MLKEM768 (2.3 KB)</option>
                     <option value="mlkem1024">ML-KEM-1024 (3.1 KB)</option>
-                    <option value="hqc128">HQC-128 (6.7 KB)</option>
+                    <option value="hqc128">HQC-128 (candidate)</option>
                   </select>
                 </div>
                 <div class="control-group">
                   <label for="tlsSigSelect">Cert &amp; CertVerify Signature</label>
                   <select id="tlsSigSelect" class="control-select">
-                    <option value="ecdsa">ECDSA P-256 (96 B)</option>
-                    <option value="fndsa512">FN-DSA-512 (1.56 KB)</option>
+                    <option value="ecdsa" selected>ECDSA P-256 (~136 B)</option>
+                    <option value="fndsa512">Falcon-512 (candidate)</option>
                     <option value="mldsa44">ML-DSA-44 (3.7 KB)</option>
-                    <option value="mldsa65" selected>ML-DSA-65 (5.3 KB)</option>
+                    <option value="mldsa65">ML-DSA-65 (5.3 KB)</option>
                     <option value="slh128s">SLH-DSA-128s (7.9 KB)</option>
                   </select>
                 </div>
@@ -2039,16 +2003,16 @@
                   <select id="tlsChainSelect" class="control-select">
                     <option value="2">2 Certs (Leaf + 1 CA)</option>
                     <option value="3" selected>3 Certs (Leaf + 2 CAs)</option>
-                    <option value="mtc">Merkle Tree Cert (~1 KB)</option>
+                    <option value="mtc">Merkle proof model</option>
                   </select>
                 </div>
               </div>
 
               <div class="metrics-bar">
                 <div class="metric"><span>ClientHello KeyShare</span><strong id="tlsClientB" class="c-teal">1,216 B</strong></div>
-                <div class="metric"><span>Server Flight (Est.)</span><strong id="tlsServerB" class="c-coral">17,503 B</strong></div>
-                <div class="metric"><span>TCP IW10 (~14.6 KB)</span><strong id="tlsIw10" class="c-coral">Exceeds (+1 RTT!)</strong></div>
-                <div class="metric"><span>Total Crypto Overhead</span><strong id="tlsTotalB" class="c-violet">18,719 B</strong></div>
+                <div class="metric"><span>Server Flight (Est.)</span><strong id="tlsServerB" class="c-coral">2,299 B</strong></div>
+                <div class="metric"><span>TCP IW10 (~14.6 KB)</span><strong id="tlsIw10" class="c-coral">Within window</strong></div>
+                <div class="metric"><span>Total Crypto Overhead</span><strong id="tlsTotalB" class="c-violet">2,815 B</strong></div>
               </div>
 
               <div class="bar-list" id="tlsVisualBars" aria-live="polite"></div>
@@ -2059,7 +2023,22 @@
         </div>
 
         <details class="drawer">
-          <summary>Static Byte-Size Reference Table (Verified NIST FIPS 203, 204, 205, HQC &amp; Draft FIPS 206)</summary>
+          <summary>Worked answer · How large is Alice’s server reply?</summary>
+          <div class="drawer-body">
+            <p>With the hybrid exchange and three ECDSA certificates, count three example 65-byte public keys, three certificate signatures and one server handshake signature. At 71 bytes per signature the model gives <strong>1,120 + 3 × 65 + 4 × 71 + 700 = 2,299 bytes</strong>.</p>
+            <p>Switch only the signing scheme to ML-DSA-65. The same calculation gives <strong>1,120 + 3 × 1,952 + 4 × 3,309 + 700 = 20,912 bytes</strong>. The client still sends a 1,216-byte share. The server now exceeds the example sending window, so it may have to wait for acknowledgments.</p>
+          </div>
+        </details>
+        <details class="drawer">
+          <summary>Deployment example · How can a private service upgrade first?</summary>
+          <div class="drawer-body">
+            <p>Imagine a browser talking to a proxy that then connects to the site’s own server, called its origin. Those are two separate TLS connections. On the second connection, the operator can configure both ends to trust a private certificate authority (CA).</p>
+            <p><a href="https://blog.cloudflare.com/pq-your-domain">Cloudflare’s December 2026 report</a> describes support for private ML-DSA certificates on origin connections since June. That change alone says nothing about the certificate Alice’s browser sees.</p>
+            <p>Browser policies can also change independently. <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/">Chrome announced a plan</a> to stop trusting P-256 CA keys in chains leading to its public root store from 15 March 2027. The scope is CA keys. Changing the server’s key alone would leave an affected issuer in the chain.</p>
+          </div>
+        </details>
+        <details class="drawer">
+          <summary>Byte reference · standard parameters and illustrative candidate sizes</summary>
           <div class="drawer-body">
             <div class="table-wrap" tabindex="0" role="region" aria-label="Verified classical and post-quantum public key, secret key, ciphertext, and signature byte sizes">
               <table>
@@ -2074,8 +2053,8 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><th scope="row">X25519</th><td>KEM · Elliptic Curve</td><td>32 B</td><td>32 B</td><td>32 B</td><td><span class="tag tag-coral">Shor-Broken</span></td></tr>
-                  <tr><th scope="row">RSA-2048</th><td>KEM / Sig · Factoring</td><td>256 B</td><td>~1,192 B (CRT)</td><td>256 B</td><td><span class="tag tag-coral">Shor-Broken</span></td></tr>
+                  <tr><th scope="row">X25519</th><td>Key exchange · Curve</td><td>32 B</td><td>32 B</td><td>32 B</td><td><span class="tag tag-coral">Quantum-vulnerable</span></td></tr>
+                  <tr><th scope="row">RSA-2048</th><td>KEM / Sig · Factoring</td><td>256 B</td><td>~1,192 B (CRT)</td><td>256 B</td><td><span class="tag tag-coral">Quantum-vulnerable</span></td></tr>
                   <tr><th scope="row">ML-KEM-512</th><td>KEM · Lattice (FIPS 203)</td><td>800 B</td><td>1,632 B <span class="muted">(64 B seed)</span></td><td>768 B</td><td><span class="tag tag-teal">NIST Cat 1</span></td></tr>
                   <tr><th scope="row">ML-KEM-768</th><td>KEM · Lattice (FIPS 203)</td><td>1,184 B</td><td>2,400 B <span class="muted">(64 B seed)</span></td><td>1,088 B</td><td><span class="tag tag-teal">NIST Cat 3</span></td></tr>
                   <tr><th scope="row">X25519MLKEM768</th><td>Hybrid KEM · RFC 10024</td><td>1,216 B</td><td>2,432 B <span class="muted">(96 B seed)</span></td><td>1,120 B</td><td><span class="tag tag-green">TLS 1.3 Std</span></td></tr>
@@ -2084,9 +2063,9 @@
                   <tr><th scope="row">HQC-192</th><td>KEM · Code (NIST IR 8545)</td><td>4,514 B</td><td>4,602 B <span class="muted">(32 B seed)</span></td><td>8,978 B</td><td><span class="tag tag-blue">NIST Cat 3</span></td></tr>
                   <tr><th scope="row">HQC-256</th><td>KEM · Code (NIST IR 8545)</td><td>7,237 B</td><td>7,333 B <span class="muted">(32 B seed)</span></td><td>14,421 B</td><td><span class="tag tag-blue">NIST Cat 5</span></td></tr>
                   <tr><th scope="row">Classic McEliece 348864</th><td>KEM · Code (Goppa)</td><td>261,120 B</td><td>6,492 B</td><td>96 B</td><td><span class="tag tag-blue">NIST Cat 1</span></td></tr>
-                  <tr><th scope="row">Ed25519 / ECDSA P-256</th><td>Sig · Elliptic Curve</td><td>32–33 B</td><td>32 B</td><td>64 B</td><td><span class="tag tag-coral">Shor-Broken</span></td></tr>
-                  <tr><th scope="row">FN-DSA-512 (Falcon)</th><td>Sig · NTRU (Draft FIPS 206)</td><td>897 B</td><td>1,281 B</td><td>~666 B</td><td><span class="tag tag-teal">NIST Cat 1</span></td></tr>
-                  <tr><th scope="row">FN-DSA-1024 (Falcon)</th><td>Sig · NTRU (Draft FIPS 206)</td><td>1,793 B</td><td>2,305 B</td><td>~1,280 B</td><td><span class="tag tag-teal">NIST Cat 5</span></td></tr>
+                  <tr><th scope="row">Ed25519</th><td>Sig · Elliptic Curve</td><td>32 B</td><td>32 B</td><td>64 B</td><td><span class="tag tag-coral">Quantum-vulnerable</span></td></tr>
+                  <tr><th scope="row">FN-DSA-512 (Falcon)</th><td>Sig · NTRU (Falcon proposal)</td><td>897 B</td><td>1,281 B</td><td>~666 B</td><td><span class="tag tag-teal">NIST Cat 1</span></td></tr>
+                  <tr><th scope="row">FN-DSA-1024 (Falcon)</th><td>Sig · NTRU (Falcon proposal)</td><td>1,793 B</td><td>2,305 B</td><td>~1,280 B</td><td><span class="tag tag-teal">NIST Cat 5</span></td></tr>
                   <tr><th scope="row">ML-DSA-44</th><td>Sig · Lattice (FIPS 204)</td><td>1,312 B</td><td>2,560 B <span class="muted">(32 B seed)</span></td><td>2,420 B</td><td><span class="tag tag-teal">NIST Cat 2</span></td></tr>
                   <tr><th scope="row">ML-DSA-65</th><td>Sig · Lattice (FIPS 204)</td><td>1,952 B</td><td>4,032 B <span class="muted">(32 B seed)</span></td><td>3,309 B</td><td><span class="tag tag-teal">NIST Cat 3</span></td></tr>
                   <tr><th scope="row">ML-DSA-87</th><td>Sig · Lattice (FIPS 204)</td><td>2,592 B</td><td>4,896 B <span class="muted">(32 B seed)</span></td><td>4,627 B</td><td><span class="tag tag-teal">NIST Cat 5</span></td></tr>
@@ -2105,62 +2084,55 @@
       <!-- CHAPTER 07: HONESTY, NUANCE & DEPLOYMENT RISKS                -->
       <!-- ============================================================= -->
       <section class="chapter" id="sec-honesty" aria-labelledby="h-honesty">
-        <p class="chapter-num">Chapter 07 · Scientific Honesty &amp; Practical Risks</p>
-        <h2 id="h-honesty">What “Quantum-Resistant” Does—and Does Not—Guarantee</h2>
-        <p>
-          Good security engineering never oversells its guarantees. Calling ML-KEM, SLH-DSA, or HQC “quantum-resistant” does <strong>not</strong> mean mathematicians have proved no future quantum—or classical!—algorithm could ever break them. Just as <code>P ≠ NP</code> remains an open problem, we have no unconditional proof of hardness for LWE, SIS, Syndrome Decoding, or SHA-256.
-        </p>
-
+        <p class="chapter-num">Chapter 07 · Migration guide · Reviewed <time datetime="2027-01-02">2 January 2027</time></p>
+        <h2 id="h-honesty">Which standards can we use, and when?</h2>
+        <p>A standard defines how to implement an algorithm. A protocol defines how parties use it together. Deployment also takes compatible software at both ends. Alice can check the negotiated key exchange and server signature separately.</p>
         <div class="grid-2">
-          <div class="card accent-amber">
-            <h3>What “Quantum-Resistant” Really Means</h3>
-            <p class="small">Decades of peer-reviewed classical and quantum cryptanalysis have found <strong>no polynomial-time quantum algorithm</strong>, and deep structural barriers (BBBV’s <code>Ω(√N)</code> search bound, non-abelian DHSP entanglement, and worst-case lattice reductions) explain why Shor’s toolkit does not carry over.</p>
-          </div>
-          <div class="card accent-coral">
-            <h3>Math Is Only Half the Battle: Side Channels</h3>
-            <p class="small">Attackers rarely break sound math when they can break sloppy code. In 2023, <strong>KyberSlash</strong> uncovered secret-dependent CPU division timing leaks in early Kyber libraries (fixed via constant-time Barrett/Montgomery arithmetic). Similarly, <strong>FN-DSA (Falcon)</strong> requires delicate IEEE-754 floating-point Gaussian sampling that is notoriously tricky to harden against timing and power analysis.</p>
-          </div>
-          <div class="card accent-violet">
-            <h3>Harvest Now, Decrypt Later (HNDL)</h3>
-            <p class="small">Why are Chrome, Cloudflare, OpenSSH, Signal, and Apple iMessage PQ3 deploying ML-KEM <em>today</em> before fault-tolerant quantum computers exist? Because encrypted traffic recorded today can be stored and decrypted years later once a CRQC arrives. Confidentiality needs PQC <strong>now</strong>; authentication mainly needs PQC before a CRQC goes live (plus long-lived firmware/roots of trust).</p>
-          </div>
           <div class="card accent-teal">
-            <h3>Hybrid Combiners &amp; Why Details Matter</h3>
-            <p class="small">Deploying <code>X25519MLKEM768</code> gives <em>disjunctive</em> security—an attacker must break <strong>both</strong> X25519 and ML-KEM-768—<strong>provided the secrets are combined safely</strong>. Naive raw concatenation (<code>SS₁ ‖ SS₂</code>) can fail IND-CCA2 if one scheme is malleable! <strong>TLS 1.3 (RFC 10024, Aug 2026)</strong> avoids that trap because HKDF folds the full handshake <em>transcript hash</em> (including both key shares and ciphertexts) into key derivation; standalone protocols use ciphertext-binding combiners like <strong>X-Wing</strong> (SHA3-256 over secrets, ciphertexts, and public keys).</p>
+            <h3>Final NIST standards</h3>
+            <p>In August 2024 the US National Institute of Standards and Technology (NIST) published three standards.</p>
+            <p><a href="https://csrc.nist.gov/pubs/fips/203/final">FIPS 203 · ML-KEM</a> establishes a shared secret. It is based on Kyber.</p>
+            <p><a href="https://csrc.nist.gov/pubs/fips/204/final">FIPS 204 · ML-DSA</a> and <a href="https://csrc.nist.gov/pubs/fips/205/final">FIPS 205 · SLH-DSA</a> specify lattice and hash signatures based on Dilithium and SPHINCS+, respectively.</p>
+          </div>
+          <div class="card accent-amber">
+            <h3>Still in development</h3>
+            <p>NIST <a href="https://csrc.nist.gov/projects/post-quantum-cryptography">selected Falcon and HQC</a> for standardization. Falcon targets compact signatures. HQC offers a code-based alternative for key establishment.</p>
+            <p>In May 2026, <a href="https://csrc.nist.gov/pubs/ir/8610/final">nine other signature candidates</a> advanced to round three of evaluation. Selection and evaluation both precede a final standard.</p>
+            <p>The <a href="../hash-based-signatures/#limited-slh">limited-use SLH-DSA draft</a> explores shorter signatures under a key lifetime cap.</p>
           </div>
         </div>
-
-        <h3>Real-World Migration Timelines: NIST IR 8547 &amp; NSA CNSA 2.0</h3>
-        <p>
-          Global PQC transition dates are no longer speculative—official government and industry deadlines are already locked in:
-        </p>
-        <div class="timeline-grid" aria-label="Post-quantum cryptography migration milestones">
+        <h3 id="transition">Reading the revised US transition schedule</h3>
+        <p>On <a href="https://csrc.nist.gov/news/2026/accelerating-cryptographic-algorithm-transition">30 December 2026</a>, NIST revised the dates in its October report, IR 8547. The <a href="https://csrc.nist.gov/projects/crypto-transitions/timelines">live table</a> takes precedence. Check the exact operation and parameters. These dates apply to NIST guidance. Bitcoin and Ethereum follow independent upgrade processes.</p>
+        <div class="timeline-grid" aria-label="Selected NIST transition milestones">
           <div class="timeline-step tl-now">
-            <div class="timeline-year c-teal">2024 – 2026 · Standardized</div>
-            <p><strong>FIPS 203, 204, 205</strong> finalized (Aug 2024); <strong>HQC</strong> selected (IR 8545, Mar 2025); <strong>RFC 10024</strong> TLS 1.3 hybrid (Aug 2026); <strong>NIST IR 8547 Final</strong> (Oct 2026). Chrome, Firefox, Cloudflare, Apple PQ3, Signal &amp; OpenSSH ship hybrids.</p>
+            <div class="timeline-year c-teal">Dec 2026</div>
+            <p>Curves below 384 bits, including P-256 and Ed25519, are deprecated. NIST recommends moving off them now.</p>
           </div>
           <div class="timeline-step tl-warn">
-            <div class="timeline-year c-amber">2030 · Deprecation &amp; NSS Cutoff</div>
-            <p><strong>NIST IR 8547</strong> deprecates RSA, DH, ECDSA, EdDSA &amp; ECDH after 2030. <strong>NSA CNSA 2.0</strong> mandates <em>exclusive</em> PQC for software/firmware signing (LMS/XMSS/ML-DSA-87) and networking equipment (ML-KEM-1024).</p>
+            <div class="timeline-year c-amber">From 2028</div>
+            <p>Those smaller curves are disallowed for new protection. Limited legacy uses remain.</p>
           </div>
           <div class="timeline-step">
-            <div class="timeline-year c-violet">2033 · Broad CNSA 2.0 Exclusive</div>
-            <p><strong>CNSA 2.0</strong> requires operating systems, web browsers, cloud services, and niche national-security devices to run exclusively on ML-KEM-1024, ML-DSA-87, AES-256, and SHA-384/512.</p>
+            <div class="timeline-year c-violet">From 2029</div>
+            <p>Other vulnerable algorithms, including RSA and P-384, enter deprecation.</p>
           </div>
           <div class="timeline-step tl-hard">
-            <div class="timeline-year c-coral">2035 · NIST Disallowed</div>
-            <p><strong>NIST IR 8547</strong> completely <em>disallows</em> quantum-vulnerable public-key algorithms across federal standards after December 31, 2035.</p>
+            <div class="timeline-year c-coral">From 2033</div>
+            <p>NIST plans to generally disallow quantum-vulnerable public-key algorithms.</p>
           </div>
         </div>
-
-        <div class="callout warn">
-          <strong>Crypto-Agility Pitfalls (Where Real Migrations Break):</strong>
-          Swapping algorithms rarely fails on math—it breaks on hidden size assumptions! Audit for <strong>fixed database columns</strong> (assuming 64-byte signatures or 32-byte keys), <strong>1,232-byte UDP DNS limits</strong>, <strong>legacy middleboxes</strong> that drop TLS <code>ClientHello</code> packets spanning two TCP segments, and <strong>key-storage formats</strong> (persisting 32/64-byte PQC seeds vs. multi-kilobyte expanded private keys).
-        </div>
+        <details class="drawer">
+          <summary>Can Alice verify an old P-256 signature in 2028?</summary>
+          <div class="drawer-body"><p>Under this schedule, yes, for qualifying data signed while the algorithm and key were allowed. That is <strong>legacy use</strong>. Generating a fresh standalone P-256 signature is a separate operation. Look up the rows for signing and verifying separately.</p></div>
+        </details>
+        <h3>What needs attention first?</h3>
+        <p><strong>Harvest now, decrypt later</strong> means someone can save encrypted traffic today and try to read it years later. If Alice’s records must stay private for decades, a delay in upgrading key establishment matters now. A firmware team faces a different clock. Its devices may need to verify new updates long after they leave the factory.</p>
+        <p>Quantum resistance is a design goal based on current knowledge. It offers no guarantee against future discoveries or implementation errors. Test reviewed libraries on real devices, including failure handling, side-channel protections and interoperability.</p>
+        <p>For a public ledger the urgent question is who may authorize a transfer. <a href="../hash-based-signatures/#sec-realworld">Compare Bitcoin spending rules with Ethereum account and validator proposals →</a></p>
 
         <div class="lab" id="lab-decision">
           <div class="lab-head">
-            <div class="lab-title">Lab 7 · Real-World PQC Migration &amp; Crypto-Agility Advisor</div>
+            <div class="lab-title">Lab 7 · Plan a migration test</div>
             <span class="tag tag-amber">Pick a Workload</span>
           </div>
           <div class="lab-body">
@@ -2171,6 +2143,7 @@
               <button type="button" class="btn btn-sm" data-scen="archive" aria-pressed="false">30-Year Encrypted Archive</button>
               <button type="button" class="btn btn-sm" data-scen="dns" aria-pressed="false">DNSSEC / Constrained UDP</button>
               <button type="button" class="btn btn-sm" data-scen="wallet" aria-pressed="false">Blockchain / Self-Custody</button>
+              <button type="button" class="btn btn-sm" id="scenarioReset">Reset</button>
             </div>
             <div class="lab-output" id="scenarioOut" aria-live="polite"></div>
           </div>
@@ -2257,25 +2230,25 @@
           </article>
 
           <article class="quiz-card" data-q="6" data-ans="2">
-            <p class="quiz-q">7. Why does TLS 1.3’s hybrid <code>X25519MLKEM768</code> (RFC 10024) remain secure when feeding <code>SS_mlkem ‖ SS_x25519</code> into HKDF, whereas naive raw secret concatenation outside a transcript-hashed protocol can be unsafe?</p>
+            <p class="quiz-q">7. Alice switches from ECDSA to ML-DSA-65 in the TLS lab. The key exchange stays fixed. Which value changes?</p>
             <div class="quiz-opts">
-              <button type="button" class="quiz-opt" data-opt="0">Because concatenating two keys always makes a scheme immune to chosen-ciphertext attacks in every protocol.</button>
-              <button type="button" class="quiz-opt" data-opt="1">Because X25519MLKEM768 discards the X25519 secret whenever ML-KEM succeeds.</button>
-              <button type="button" class="quiz-opt" data-opt="2">Because TLS 1.3’s HKDF key schedule folds the full handshake transcript hash (binding both public key shares and ciphertexts) into the derived session keys; standalone hybrid KEMs like X-Wing must explicitly hash ciphertexts and public keys inside their combiner.</button>
+              <button type="button" class="quiz-opt" data-opt="0">The size of the browser’s ML-KEM key.</button>
+              <button type="button" class="quiz-opt" data-opt="1">The length of the X25519 share.</button>
+              <button type="button" class="quiz-opt" data-opt="2">The size of the server’s certificates and handshake signature.</button>
             </div>
             <div class="quiz-feedback" hidden aria-live="polite"></div>
-            <details class="drawer" style="margin:0.65rem 0 0;"><summary>Read worked answer (no-JS friendly)</summary><div class="drawer-body"><p><strong>Answer: Option 3.</strong> Raw concatenation without ciphertext binding can break IND-CCA2 if one component is malleable (refuting Option 1), and hybrids intentionally combine <em>both</em> secrets so either unbroken primitive protects the session (refuting Option 2). TLS 1.3’s transcript hash provides the binding automatically, whereas standalone KEM combiners like X-Wing bind ciphertexts explicitly via SHA3-256.</p></div></details>
+            <details class="drawer"><summary>Worked answer</summary><div class="drawer-body"><p>Option 3. The keys and signatures used for authentication change. Both key exchange shares stay the same size.</p></div></details>
           </article>
 
           <article class="quiz-card" data-q="7" data-ans="0">
-            <p class="quiz-q">8. Why did Chrome, Firefox, and Cloudflare roll out hybrid <code>X25519MLKEM768</code> key exchange years before replacing web X.509 certificate chains with ML-DSA?</p>
+            <p class="quiz-q">8. Why might a site upgrade its key exchange before changing its certificate chain?</p>
             <div class="quiz-opts">
-              <button type="button" class="quiz-opt" data-opt="0">Confidentiality faces immediate “Harvest Now, Decrypt Later” risk today, and X25519MLKEM768 adds only ~2.3 KB—whereas multi-cert PQC X.509 chains can exceed the ~14.6 KB TCP initial window and require PKI ecosystem changes.</button>
+              <button type="button" class="quiz-opt" data-opt="0">Recorded traffic may need protection today. Changing certificates also requires support throughout the trust chain.</button>
               <button type="button" class="quiz-opt" data-opt="1">Because digital signatures like ECDSA and RSA are not vulnerable to Shor’s algorithm.</button>
               <button type="button" class="quiz-opt" data-opt="2">Because NIST has not yet standardized any post-quantum digital signature algorithm.</button>
             </div>
             <div class="quiz-feedback" hidden aria-live="polite"></div>
-            <details class="drawer" style="margin:0.65rem 0 0;"><summary>Read worked answer (no-JS friendly)</summary><div class="drawer-body"><p><strong>Answer: Option 1.</strong> ECDSA and RSA signatures <em>are</em> broken by Shor (refuting Option 2), and NIST finalized ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) in August 2024 alongside ML-KEM (refuting Option 3). Key exchange went first because HNDL threatens confidentiality <em>today</em> while fitting cleanly inside one TCP flight, whereas full PQC cert chains require wider CA/PKI updates and size mitigation like Merkle Tree Certificates.</p></div></details>
+            <details class="drawer"><summary>Worked answer</summary><div class="drawer-body"><p>Option 1. A later software update cannot protect data already recorded. Moving to a new certificate type requires support from issuers and clients too.</p></div></details>
           </article>
         </div>
 
@@ -2298,7 +2271,7 @@
           <div class="gloss-item"><dt>Fujisaki–Okamoto (FO) Transform</dt><dd>Generic conversion turning an IND-CPA noisy encryption scheme into an IND-CCA2 KEM (used by ML-KEM and HQC) via derandomized re-encryption and implicit rejection on mismatch.</dd></div>
           <div class="gloss-item"><dt>Grover’s Algorithm</dt><dd>Quantum amplitude amplification that searches an unstructured space of size <var>N</var> in <code>O(√N)</code> sequential queries—a quadratic speedup defeated by doubling symmetric key sizes.</dd></div>
           <div class="gloss-item"><dt>HNDL</dt><dd>“Harvest Now, Decrypt Later”: recording encrypted traffic today to decrypt years from now once a cryptographically relevant quantum computer exists.</dd></div>
-          <div class="gloss-item"><dt>Hybrid KEM &amp; Combiner</dt><dd>Combines a classical KEM (X25519) and a PQC KEM (ML-KEM-768) so security holds if either survives—using transcript hashing (TLS 1.3, RFC 10024) or explicit ciphertext binding (X-Wing).</dd></div>
+          <div class="gloss-item"><dt>Hybrid key exchange</dt><dd>Uses a classical method and a post-quantum method together. For example, TLS can combine the secrets from X25519 and ML-KEM-768.</dd></div>
           <div class="gloss-item"><dt>LWE / Module-LWE</dt><dd>Learning With Errors: given matrix <var>A</var> and noisy <code>b = A·s + e mod q</code>, recover secret <var>s</var>. The structured polynomial-module version underpins FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA).</dd></div>
           <div class="gloss-item"><dt>NIST Security Categories (1–5)</dt><dd>Relative quantum hardness tiers pegged to breaking AES-128 (Cat 1), SHA-256 collision (Cat 2), AES-192 (Cat 3), SHA-384 collision (Cat 4), and AES-256 (Cat 5).</dd></div>
           <div class="gloss-item"><dt>NTT (Number Theoretic Transform)</dt><dd>A finite-field analogue of the Fast Fourier Transform enabling <code>O(n log n)</code> polynomial multiplication—making ML-KEM and ML-DSA faster on CPUs than RSA-2048.</dd></div>
@@ -2325,11 +2298,11 @@
           </li>
           <li>
             <a href="https://csrc.nist.gov/pubs/ir/8545/final" target="_blank" rel="noopener noreferrer">NIST IR 8545 — Round 4 PQC Status &amp; HQC Selection (Mar 2025)</a>
-            <span>Selection of code-based HQC as standardized backup KEM to ML-KEM alongside Classic McEliece analysis.</span>
+            <span>Selection of HQC for standardization as another KEM.</span>
           </li>
           <li>
-            <a href="https://csrc.nist.gov/pubs/ir/8547/final" target="_blank" rel="noopener noreferrer">NIST IR 8547 — Transition to PQC Standards (Final, Oct 2026)</a>
-            <span>Official federal/commercial deprecation (after 2030) and disallowance (after 2035) schedule for RSA, DH, and ECC.</span>
+            <a href="https://csrc.nist.gov/projects/crypto-transitions/timelines">NIST · Cryptographic algorithm transition tables</a>
+            <span>Current status by use, with exceptions for legacy data. Replaces the dates in <a href="https://csrc.nist.gov/pubs/ir/8547/final">IR 8547</a>.</span>
           </li>
           <li>
             <a href="https://csrc.nist.gov/projects/pqc-dig-sig" target="_blank" rel="noopener noreferrer">NIST Additional Signatures &amp; IR 8610 (May 2026)</a>
@@ -2338,10 +2311,6 @@
           <li>
             <a href="https://www.rfc-editor.org/info/rfc10024" target="_blank" rel="noopener noreferrer">IETF RFC 10024 — PQ/T Hybrid Key Agreement for TLS 1.3 (Aug 2026)</a>
             <span>Standards-track specification for <code>X25519MLKEM768</code> and hybrid key-schedule integration in TLS 1.3.</span>
-          </li>
-          <li>
-            <a href="https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF" target="_blank" rel="noopener noreferrer">NSA CNSA 2.0 — Commercial National Security Algorithm Suite</a>
-            <span>National Security Systems deadlines (2030 firmware/networking, 2033 OS/browser/cloud) for ML-KEM-1024, ML-DSA-87, LMS/XMSS &amp; AES-256.</span>
           </li>
           <li>
             <a href="https://arxiv.org/abs/2505.15917" target="_blank" rel="noopener noreferrer">Gidney (May 2025) — Factoring RSA-2048 With &lt;1M Noisy Qubits</a>
@@ -2440,55 +2409,6 @@
     }
     window.addEventListener('scroll', updateScroll, { passive: true });
     updateScroll();
-
-    /* =============================================================== */
-    /* HERO INTERACTIVE FILTER CARD                                    */
-    /* =============================================================== */
-    const heroData = {
-      rsa: {
-        summary: '<strong>RSA-2048 breaks completely:</strong> factoring <code>N = p·q</code> reduces to finding the period <var>r</var> of <code>a<sup>x</sup> mod N</code>. Shor’s Quantum Fourier Transform snaps straight onto multiples of <code>1/r</code>.',
-        speedup: 'Exponential (Poly-time)',
-        speedupCls: 'c-coral',
-        structure: 'Abelian multiplicative period'
-      },
-      ecc: {
-        summary: '<strong>ECDH, ECDSA &amp; Ed25519 break completely:</strong> given <code>Q = dG</code>, the function <code>f(u,v) = uG + vQ</code> is periodic on a 2D abelian grid. Shor’s 2D QFT recovers the slope <code>d</code> in polynomial time.',
-        speedup: 'Exponential (Poly-time)',
-        speedupCls: 'c-coral',
-        structure: '2D abelian curve lattice'
-      },
-      sym: {
-        summary: '<strong>AES-256 &amp; SHA-256 survive easily:</strong> nonlinear bit-mixing has no periodic subgroup. Only Grover’s unstructured search applies—proved optimal at <code>Ω(√N)</code>—leaving ~128-bit quantum security.',
-        speedup: 'Quadratic only (√N)',
-        speedupCls: 'c-amber',
-        structure: 'Unstructured avalanche chaos'
-      },
-      lattice: {
-        summary: '<strong>ML-KEM, ML-DSA &amp; FN-DSA resist Shor:</strong> tiny noise <code>e</code> in <code>b = As + e mod q</code> shatters periodicity and linear algebra. Even the Dihedral HSP formulation is <em>non-abelian</em> with no known polynomial quantum attack.',
-        speedup: 'Modest sieve constant dip',
-        speedupCls: 'c-teal',
-        structure: 'Noisy high-D lattice (non-abelian)'
-      },
-      codehash: {
-        summary: '<strong>SLH-DSA, HQC &amp; McEliece diversify trust:</strong> pure hash preimages and binary syndrome decoding (<code>H·e = s mod 2</code>) lack abelian periods entirely—protecting systems even if lattices were ever weakened.',
-        speedup: 'Quadratic / ISD exponent dip',
-        speedupCls: 'c-teal',
-        structure: 'Chaotic hashes &amp; sparse codes'
-      }
-    };
-    const heroBtns = $$('#heroFilter .filter-row');
-    const heroDetail = $('#heroFilterDetail');
-    function renderHero(key) {
-      heroBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cipher === key)));
-      const d = heroData[key];
-      heroDetail.innerHTML =
-        '<p style="margin:0;">' + d.summary + '</p>' +
-        '<div class="filter-detail-grid">' +
-          '<div class="mini-stat"><span>Best Quantum Speedup</span><strong class="' + d.speedupCls + '">' + d.speedup + '</strong></div>' +
-          '<div class="mini-stat"><span>Hidden Structure</span><strong>' + d.structure + '</strong></div>' +
-        '</div>';
-    }
-    heroBtns.forEach(b => b.addEventListener('click', () => renderHero(b.dataset.cipher)));
 
     /* =============================================================== */
     /* LAB 1: SUPERPOSITION MYTH VS INTERFERENCE                       */
@@ -3552,28 +3472,28 @@
     /* =============================================================== */
     const sizeData = {
       kem: [
-        { name: 'X25519 (Classical)', pk: 32, ct: 32, fam: 'ECC', status: 'Broken (Shor)', cls: 'coral', note: 'Tiny, but quantum-vulnerable' },
-        { name: 'RSA-2048 (Classical)', pk: 256, ct: 256, fam: 'Factoring', status: 'Broken (Shor)', cls: 'coral', note: 'Slow keygen + quantum-vulnerable' },
+        { name: 'X25519 (Classical)', pk: 32, ct: 32, fam: 'ECC', status: 'Quantum-vulnerable', cls: 'coral', note: 'Tiny, but quantum-vulnerable' },
+        { name: 'RSA-2048 (Classical)', pk: 256, ct: 256, fam: 'Factoring', status: 'Quantum-vulnerable', cls: 'coral', note: 'Slow keygen + quantum-vulnerable' },
         { name: 'ML-KEM-512 (FIPS 203)', pk: 800, ct: 768, fam: 'Lattice', status: 'NIST Cat 1', cls: 'teal', note: 'Fastest; ~1.5 KB total flight' },
-        { name: 'ML-KEM-768 (FIPS 203)', pk: 1184, ct: 1088, fam: 'Lattice', status: 'NIST Cat 3', cls: 'teal', note: 'Recommended general-purpose PQC' },
-        { name: 'X25519 + ML-KEM-768 (Hybrid)', pk: 1216, ct: 1120, fam: 'ECC + Lattice', status: 'TLS 1.3 Default', cls: 'teal', note: 'Fits 1 TCP flight; defense in depth' },
-        { name: 'HQC-128 (NIST 2025)', pk: 2241, ct: 4433, fam: 'Code-Based', status: 'NIST Cat 1', cls: 'blue', note: 'Non-lattice backup KEM (~6.7 KB)' },
+        { name: 'ML-KEM-768 (FIPS 203)', pk: 1184, ct: 1088, fam: 'Lattice', status: 'NIST Cat 3', cls: 'teal', note: 'Used in the hybrid example' },
+        { name: 'X25519 + ML-KEM-768 (Hybrid)', pk: 1216, ct: 1120, fam: 'ECC + Lattice', status: 'RFC 10024', cls: 'teal', note: 'Two key shares in each direction' },
+        { name: 'HQC-128 (selected)', pk: 2241, ct: 4433, fam: 'Code-Based', status: 'NIST Cat 1', cls: 'blue', note: 'Selected for standardization' },
         { name: 'Classic McEliece 348864', pk: 261120, ct: 96, fam: 'Code-Based', status: 'NIST Cat 1', cls: 'blue', note: '261 KB pubkey, tiny 96 B ciphertext!' }
       ],
       sig: [
-        { name: 'Ed25519 / ECDSA P-256', pk: 32, ct: 64, fam: 'ECC', status: 'Broken (Shor)', cls: 'coral', note: '96 B total, quantum-vulnerable' },
-        { name: 'RSA-2048 PSS', pk: 256, ct: 256, fam: 'Factoring', status: 'Broken (Shor)', cls: 'coral', note: '512 B total, quantum-vulnerable' },
-        { name: 'FN-DSA-512 (Falcon)', pk: 897, ct: 666, fam: 'NTRU Lattice', status: 'NIST Cat 1', cls: 'teal', note: 'Smallest PQC sig; tricky FP signing' },
+        { name: 'Ed25519', pk: 32, ct: 64, fam: 'ECC', status: 'Quantum-vulnerable', cls: 'coral', note: '96 B total, quantum-vulnerable' },
+        { name: 'RSA-2048 PSS', pk: 256, ct: 256, fam: 'Factoring', status: 'Quantum-vulnerable', cls: 'coral', note: '512 B total, quantum-vulnerable' },
+        { name: 'FN-DSA-512 (Falcon)', pk: 897, ct: 666, fam: 'NTRU Lattice', status: 'NIST Cat 1', cls: 'teal', note: 'Candidate encoding' },
         { name: 'ML-DSA-44 (FIPS 204)', pk: 1312, ct: 2420, fam: 'Lattice', status: 'NIST Cat 2', cls: 'teal', note: 'Fast, integer-only, ~3.7 KB total' },
-        { name: 'ML-DSA-65 (FIPS 204)', pk: 1952, ct: 3309, fam: 'Lattice', status: 'NIST Cat 3', cls: 'teal', note: 'Recommended default PQC sig' },
+        { name: 'ML-DSA-65 (FIPS 204)', pk: 1952, ct: 3309, fam: 'Lattice', status: 'NIST Cat 3', cls: 'teal', note: 'Lattice signature' },
         { name: 'SLH-DSA-128s (FIPS 205)', pk: 32, ct: 7856, fam: 'Pure Hash', status: 'NIST Cat 1', cls: 'violet', note: '32 B pubkey; small-sig / slow sign' },
         { name: 'SLH-DSA-128f (FIPS 205)', pk: 32, ct: 17088, fam: 'Pure Hash', status: 'NIST Cat 1', cls: 'violet', note: '32 B pubkey; fast sign / 17 KB sig' }
       ]
     };
-    const sizeState = { mode: 'kem', scale: 'log' };
+    const sizeState = { mode: 'tls', scale: 'log' };
 
     function fmtBytes(n) {
-      return n >= 10240 ? (n / 1024).toFixed(1) + ' KB (' + n.toLocaleString() + ' B)' : n.toLocaleString() + ' B';
+      return n >= 10240 ? (n / 1024).toFixed(1) + ' KiB (' + n.toLocaleString() + ' B)' : n.toLocaleString() + ' B';
     }
 
     function renderTlsBuilder() {
@@ -3584,7 +3504,7 @@
         hqc128:    { name: 'HQC-128', pk: 2241, ct: 4433 }
       };
       const sigMap = {
-        ecdsa:    { name: 'ECDSA P-256', pk: 33, sig: 64 },
+        ecdsa:    { name: 'ECDSA P-256', pk: 65, sig: 71 }, // uncompressed point and illustrative DER signature
         fndsa512: { name: 'FN-DSA-512', pk: 897, sig: 666 },
         mldsa44:  { name: 'ML-DSA-44', pk: 1312, sig: 2420 },
         mldsa65:  { name: 'ML-DSA-65', pk: 1952, sig: 3309 },
@@ -3621,38 +3541,43 @@
       $('#tlsServerB').className = fitsIw10 ? 'c-teal' : 'c-coral';
       $('#tlsIw10').textContent = fitsIw10
         ? 'Fits 1 Flight (' + Math.round((serverFlight / iw10) * 100) + '% of IW10)'
-        : 'Exceeds IW10 (+1 RTT!)';
+        : 'Over example window';
       $('#tlsIw10').className = fitsIw10 ? 'c-green' : 'c-coral';
       $('#tlsTotalB').textContent = fmtBytes(totalCrypto);
 
       const scaleMax = Math.max(iw10 * 1.15, serverFlight * 1.05);
-      const pct = b => Math.max(0.8, (b / scaleMax) * 100).toFixed(2);
+      const pct = b => ((b / scaleMax) * 100).toFixed(2);
       const iw10Pct = ((iw10 / scaleMax) * 100).toFixed(1);
 
       $('#tlsVisualBars').innerHTML =
         '<div class="bar-item">' +
-          '<div class="bar-head"><span><strong>ClientHello Flight</strong> (' + k.name + ' key share + ~350 B TLS headers)</span><span class="tag ' + (clientTotal <= 1460 ? 'tag-teal' : 'tag-amber') + '">' + (clientTotal <= 1460 ? '1 TCP packet (≤1,460 B)' : '2+ TCP segments') + '</span></div>' +
+          '<div class="bar-head"><span><strong>ClientHello Flight</strong> (' + k.name + ' key share + ~350 B TLS headers)</span><span class="tag ' + (clientTotal <= 1460 ? 'tag-teal' : 'tag-amber') + '">' + (clientTotal <= 1460 ? '1 TCP segment (≤1,460 B)' : '2+ TCP segments') + '</span></div>' +
           '<div class="bar-track">' +
             '<div class="bar-fill teal" style="width:' + pct(clientKeyShare) + '%;" title="Client key share"></div>' +
             '<div class="bar-fill blue" style="width:' + pct(350) + '%;opacity:0.65;" title="TLS framing"></div>' +
           '</div>' +
-          '<div class="bar-meta"><span>KeyShare: ' + fmtBytes(clientKeyShare) + ' · Est. ClientHello: <strong>' + fmtBytes(clientTotal) + '</strong></span><span>Legacy middleboxes sometimes choke when ClientHello spans 2 packets</span></div>' +
+          '<div class="bar-meta"><span>KeyShare: ' + fmtBytes(clientKeyShare) + ' · Est. ClientHello: <strong>' + fmtBytes(clientTotal) + '</strong></span><span>Compare with a 1,460 B segment</span></div>' +
         '</div>' +
         '<div class="bar-item">' +
-          '<div class="bar-head"><span><strong>Server Flight</strong> (' + chainLabel + ')</span><span class="tag ' + (fitsIw10 ? 'tag-green' : 'tag-coral') + '">' + (fitsIw10 ? '≤ 14.6 KB IW10' : '> 14.6 KB · Extra RTT') + '</span></div>' +
+          '<div class="bar-head"><span><strong>Server Flight</strong> (' + chainLabel + ')</span><span class="tag ' + (fitsIw10 ? 'tag-green' : 'tag-coral') + '">' + (fitsIw10 ? '≤ 14.6 KB IW10' : 'Over 14.6 KB') + '</span></div>' +
           '<div class="bar-track" style="position:relative;">' +
-            '<div class="bar-fill teal" style="width:' + pct(k.ct) + '%;" title="KEM Ciphertext"></div>' +
+            '<div class="bar-fill teal" style="width:' + pct(k.ct) + '%;" title="Server share"></div>' +
             '<div class="bar-fill violet" style="width:' + pct(certPks) + '%;" title="Cert Public Keys / MTC Proof"></div>' +
             '<div class="bar-fill amber" style="width:' + pct(certSigs) + '%;" title="Cert + CertVerify Signatures"></div>' +
             '<div class="bar-fill blue" style="width:' + pct(baseServerFraming) + '%;opacity:0.65;" title="TLS Framing"></div>' +
             '<div style="position:absolute;top:0;bottom:0;left:' + iw10Pct + '%;width:2px;background:var(--coral);" title="14.6 KB TCP IW10 threshold"></div>' +
           '</div>' +
-          '<div class="bar-meta"><span>Teal=KEM CT (' + fmtBytes(k.ct) + ') · Violet=PubKeys (' + fmtBytes(certPks) + ') · Amber=Sigs (' + fmtBytes(certSigs) + ')</span><span>IW10 cliff = 14.6 KB (' + iw10Pct + '% of bar scale)</span></div>' +
+          '<div class="bar-meta"><span>Server share (' + fmtBytes(k.ct) + ') · Keys and proofs (' + fmtBytes(certPks) + ') · Signatures (' + fmtBytes(certSigs) + ')</span><span>Window marker = 14.6 KB (' + iw10Pct + '% of bar scale)</span></div>' +
         '</div>';
 
-      $('#sizeSummary').innerHTML = fitsIw10
-        ? '<strong>Handshake Verdict (Fits 1 Flight):</strong> This <code>' + k.name + '</code> + <code>' + s.name + '</code> combination keeps the server flight at <strong>' + fmtBytes(serverFlight) + '</strong>—fitting comfortably under the ~14.6 KB TCP IW10 window with zero extra network round-trips!'
-        : '<strong>Handshake Verdict (X.509 Cert-Chain Bloat!):</strong> Notice that <code>' + k.name + '</code> ciphertext is only ' + fmtBytes(k.ct) + ', while ' + chainLabel + ' balloons the server flight to <strong>' + fmtBytes(serverFlight) + '</strong>—crossing the ~14.6 KB TCP IW10 limit and adding an extra round-trip! Try switching Chain Structure to <strong>Merkle Tree Cert</strong> or Signature to <strong>FN-DSA-512</strong> to watch it drop back into one flight.';
+      const certificateBytes = certPks + certSigs;
+      const margin = Math.abs(iw10 - serverFlight);
+      $('#sizeSummary').innerHTML =
+        '<strong>' + k.name + ' with ' + s.name + '</strong> · ' + chainLabel +
+        '<br>The server sends ' + fmtBytes(k.ct) + ' for key establishment + ' +
+        fmtBytes(certificateBytes) + ' for authentication + 700 B framing. That is ' +
+        fmtBytes(margin) + (fitsIw10 ? ' within' : ' over') + ' the example window.' +
+        '<br>Changing only the signature leaves the client share unchanged. The certificate chain and server signature travel in the reply.';
     }
 
     function renderSizes() {
@@ -3683,7 +3608,7 @@
         const pkFrac = (item.pk / total) * pctTotal;
         const ctFrac = (item.ct / total) * pctTotal;
         const tagCls = item.cls === 'coral' ? 'tag-coral' : (item.cls === 'blue' ? 'tag-blue' : (item.cls === 'violet' ? 'tag-violet' : 'tag-teal'));
-        const mtuNote = total <= 1232 ? 'Fits 1 UDP DNS packet' : (total <= 14600 ? 'Fits 1 TCP IW10 flight' : 'Multi-packet / cache pubkey');
+        const mtuNote = total <= 1232 ? '≤ 1,232 B before framing' : 'Raw bytes before framing';
         const row = document.createElement('div');
         row.className = 'bar-item';
         row.innerHTML =
@@ -3697,8 +3622,8 @@
       });
 
       $('#sizeSummary').innerHTML = sizeState.mode === 'kem'
-        ? '<strong>KEM Takeaway:</strong> <code>X25519MLKEM768</code> (RFC 10024) adds ~2.3 KB total to a TLS 1.3 handshake—easily fitting inside a standard TCP initial congestion window (~14.6 KB). Switch to <strong>TLS 1.3 Handshake &amp; Cert-Chain Impact</strong> above to see what happens once certificate chains also migrate!'
-        : '<strong>Signature Takeaway:</strong> No single PQC signature wins every dimension. <strong>ML-DSA-65</strong> is the fast, constant-time workhorse (~5.3 KB pk+sig); <strong>FN-DSA-512</strong> squeezes down to ~1.56 KB for tight packets (like DNSSEC) at the cost of tricky Gaussian signing; <strong>SLH-DSA</strong> has a tiny 32 B public key and relies purely on hashes, making it ideal for conservative root keys and firmware!';
+        ? 'Compare the two X25519 rows. Adding ML-KEM-768 increases the shares by 1,184 B on one side and 1,088 B on the other. The bars exclude protocol framing.'
+        : 'Compare ML-DSA-65 and SLH-DSA-128s. The smaller public key comes with a larger signature. <a href="../hash-based-signatures/#sec-sphincs">See where the signature bytes go.</a>';
     }
 
     $$('#sizeModeBtns button').forEach(b => b.addEventListener('click', () => {
@@ -3710,6 +3635,13 @@
     $('#tlsKemSelect').addEventListener('change', renderTlsBuilder);
     $('#tlsSigSelect').addEventListener('change', renderTlsBuilder);
     $('#tlsChainSelect').addEventListener('change', renderTlsBuilder);
+    $$('[data-tls]').forEach(button => button.addEventListener('click', () => {
+      const preset = button.dataset.tls;
+      $('#tlsKemSelect').value = preset === 'classic' ? 'x25519' : 'hybrid';
+      $('#tlsSigSelect').value = preset === 'both' ? 'mldsa65' : 'ecdsa';
+      $('#tlsChainSelect').value = '3';
+      renderTlsBuilder();
+    }));
     renderSizes();
 
     /* =============================================================== */
@@ -3717,82 +3649,44 @@
     /* =============================================================== */
     const scenarios = {
       tls: {
-        urgency: 'High (HNDL active today)',
-        urgCls: 'tag-coral',
-        deadline: 'NIST IR 8547: 2030/2035 · CNSA 2.0: 2030/2033',
-        rec: 'Hybrid KEM: X25519MLKEM768 (RFC 10024 / FIPS 203)',
-        firstStep: 'Enable X25519MLKEM768 on TLS terminators/load balancers (OpenSSL 3.5+, BoringSSL, Go 1.24+) and monitor ClientHello drop rates.',
-        bottleneck: 'Legacy middleboxes & DPI firewalls choking on >1,460 B multi-segment ClientHello',
-        pitfall: 'Rolling your own hybrid secret concatenation outside TLS 1.3’s transcript-hashed HKDF (use RFC 10024 or X-Wing instead).',
-        why: 'Passive adversaries can record TLS traffic now and decrypt later. Hybrid key agreement is already live across Chrome, Firefox, Cloudflare, and OpenSSH with near-zero CPU penalty.'
+        question: 'Which key exchange did each client actually negotiate?',
+        test: 'Offer the RFC 10024 hybrid group on a test server. Compare the negotiated group and certificate algorithm on an older and a newer client.',
+        reason: 'A compatible client can use hybrid key establishment even while the server certificate remains classical. Check older network equipment for failures with larger opening messages.'
       },
       pki: {
-        urgency: 'Medium-High (Multi-year CA rollout)',
-        urgCls: 'tag-amber',
-        deadline: 'NIST IR 8547: 2030 dep. / 2035 disallow',
-        rec: 'ML-DSA-65 (FIPS 204) + Shorter Chains / Merkle Tree Certs',
-        firstStep: 'Inventory internal CAs, HSM firmware support, and fixed DB/schema buffer limits for X.509 certificates (20 KB+ chains).',
-        bottleneck: 'Multi-cert X.509 chains crossing 14.6 KB TCP IW10 (+1 RTT) & legacy ASN.1 size caps',
-        pitfall: 'Assuming existing 4 KB certificate buffers or 64-byte signature columns in databases and proxies will accept 3.3–4.6 KB ML-DSA signatures.',
-        why: 'Public and private PKI roots live 10–20 years. Moving to shorter hierarchies, composite/hybrid staging, or Merkle Tree Certificates avoids latency spikes when certificates become quantum-safe.'
+        question: 'Can every verifier process a new certificate chain?',
+        test: 'Build a test chain with ML-DSA in a private public key infrastructure (PKI). Check every certificate authority, proxy, trust store and client for support.',
+        reason: 'A signature can verify correctly in a library while an older client rejects its algorithm identifier or truncates a larger certificate.'
       },
       firmware: {
-        urgency: 'High (15–25 year hardware life)',
-        urgCls: 'tag-coral',
-        deadline: 'CNSA 2.0 Exclusive by 2030',
-        rec: 'Hash-based: SLH-DSA (FIPS 205) or Stateful LMS/XMSS (SP 800-208)',
-        firstStep: 'Burn a 32–64 byte hash-based root public key (or crypto-agile multi-root anchor) into new hardware boot ROMs now.',
-        bottleneck: 'Boot ROM verifier code footprint & strict monotonic state protection (if using LMS/XMSS)',
-        pitfall: 'Cloning a VM or backup of a stateful LMS/XMSS signing key—reusing a one-time leaf index twice catastrophically breaks security!',
-        why: 'Devices shipped today may still run in 2040. Hash-based signatures have tiny 32 B public keys, ultra-simple SHA-256/SHAKE verifiers, and survive even if lattices were ever surprised.'
+        question: 'Can a device sold today still verify a future update?',
+        test: 'Test the entire update and recovery process on a spare device. With a stateful signer, also simulate a restart between reserving a signing index and releasing the update.',
+        reason: 'The verification key may be fixed in hardware for years. The <a href="../hash-based-signatures/#sec-xmss">XMSS lab</a> shows why the signer must remember used indices.'
       },
       archive: {
-        urgency: 'Immediate (30-year secrecy)',
-        urgCls: 'tag-coral',
-        deadline: 'Act Now (HNDL Threat Window)',
-        rec: 'AES-256-GCM + Hybrid X25519/ML-KEM-1024 (X-Wing / HQC backup)',
-        firstStep: 'Upgrade symmetric data encryption keys (DEKs) to AES-256 and re-wrap archive key envelopes with a Category 5 hybrid KEM.',
-        bottleneck: 'KMS crypto-agility & re-encrypting/re-wrapping millions of archived key envelopes cleanly',
-        pitfall: 'Upgrading only the transport layer (TLS) while leaving static database backups wrapped under RSA-2048 OAEP keys.',
-        why: 'Long-lived medical, financial, or legal archives are prime HNDL targets. AES-256 neutralizes Grover (~2¹²⁸ sequential steps), while ML-KEM-1024 (or code-based HQC) shields wrapped keys from Shor.'
+        question: 'Which keys protect the archived copies?',
+        test: 'Trace one file from storage through backup and restore. Record how long it must stay private and how the key encrypting the file is itself protected.',
+        reason: 'A TLS upgrade helps new transfers. It leaves existing backup keys unchanged and cannot recall copies already collected.'
       },
       dns: {
-        urgency: 'Moderate (Tight UDP MTU)',
-        urgCls: 'tag-blue',
-        deadline: 'NIST IR 8547: 2030/2035',
-        rec: 'Compact Lattice: FN-DSA-512 (draft FIPS 206) or ML-DSA-44 w/ TCP fallback',
-        firstStep: 'Audit resolvers for clean EDNS0/TCP fallback above 1,232 B and track FIPS 206 fixed-point FN-DSA standardization.',
-        bottleneck: '1,232-byte UDP DNS fragmentation ceiling & side-channel hardening for FN-DSA signers',
-        pitfall: 'Deploying unhardened floating-point Falcon signing code on shared/multi-tenant servers vulnerable to cache/timing attacks.',
-        why: 'Standard 3–17 KB PQC signatures break single-packet UDP DNS. FN-DSA-512’s ~666-byte signature and fast verification fit tight packet budgets once isolated constant-time signers are ready.'
+        question: 'Does a larger signed DNS response reach the client?',
+        test: 'Measure a complete response with test data, including headers and records. Check that the resolver retries over TCP when the response is truncated.',
+        reason: 'A small public key alone says little about response size. Use standardized protocol profiles for deployment. Candidate sizes in the chart are for comparison.'
       },
       wallet: {
-        urgency: 'Protocol-dependent (Exposed pubkeys)',
-        urgCls: 'tag-violet',
-        deadline: 'Before CRQC threatens mempool / reused keys',
-        rec: 'Hash-based (SLH-DSA / XMSS) or Lattice (ML-DSA / Falcon) + Account Abstraction',
-        firstStep: 'Stop address reuse immediately (keep pubkeys hashed until spend) and adopt wallets supporting upgradeable PQ signature schemes.',
-        bottleneck: 'On-chain blockspace bloat (50×–250× larger sigs) & hardware-wallet RAM/QR payload caps',
-        pitfall: 'Exposing raw public keys on reused addresses or long-lived multisig/taproot outputs that sit visibly on-chain for years.',
-        why: 'Outputs shielded behind SHA-256/Keccak hashes resist Shor until spent—but reused addresses and slow mempool spends expose raw ECC keys! See our <a href="../hash-based-signatures/#sec-wallet">Self-Custody PQ Playbook</a> for deep protocol tradeoffs.'
+        question: 'Can the old key still authorize a transfer?',
+        test: 'Map every spending and recovery rule in a mock wallet. Include older signing methods, contract approvals and backup devices.',
+        reason: 'Consensus rules determine which signatures the network accepts. Explore <a href="../hash-based-signatures/#proposal-lab">the spending-path lab</a> with simulated funds.'
       }
     };
-    const scenBtns = $$('#scenarioBtns button');
+    const scenBtns = $$('#scenarioBtns [data-scen]');
     function renderScenario(key) {
       scenBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scen === key)));
       const s = scenarios[key];
-      $('#scenarioOut').innerHTML =
-        '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;margin-bottom:0.6rem;">' +
-          '<span class="tag ' + s.urgCls + '">Urgency: ' + s.urgency + '</span>' +
-          '<span class="tag tag-teal">' + s.rec + '</span>' +
-          '<span class="tag tag-violet">' + s.deadline + '</span>' +
-        '</div>' +
-        '<p style="margin:0 0 0.42rem;"><strong>Actionable First Step:</strong> ' + s.firstStep + '</p>' +
-        '<p style="margin:0 0 0.42rem;"><strong>Main Engineering Bottleneck:</strong> ' + s.bottleneck + '</p>' +
-        '<p style="margin:0 0 0.42rem;"><strong>Pitfall to Avoid:</strong> ' + s.pitfall + '</p>' +
-        '<p style="margin:0;"><strong>Why this architecture works:</strong> ' + s.why + '</p>';
+      $('#scenarioOut').innerHTML = '<strong>' + s.question + '</strong><p>' + s.test + '</p>' + s.reason;
     }
     scenBtns.forEach(b => b.addEventListener('click', () => renderScenario(b.dataset.scen)));
+    $('#scenarioReset').addEventListener('click', () => renderScenario('tls'));
     renderScenario('tls');
 
     /* =============================================================== */
@@ -3830,13 +3724,13 @@
         'Grover’s algorithm is a quantum algorithm that cannot run on classical GPUs, and it had nothing to do with breaking Rainbow or SIKE.'
       ],
       [
-        'Naive raw concatenation (SS₁ ‖ SS₂) WITHOUT ciphertext/transcript binding can actually break IND-CCA2 if one component is malleable!',
-        'Hybrid key exchange deliberately combines BOTH secrets so security holds as long as at least one primitive stays unbroken—it never discards X25519.',
-        'TLS 1.3’s HKDF key schedule folds the complete handshake transcript hash into the derived keys; standalone hybrid KEMs like X-Wing explicitly hash ciphertexts and public keys inside their combiner.'
+        'The ML-KEM key belongs to the unchanged key exchange.',
+        'The classical X25519 share stays at 32 bytes in both cases.',
+        'In the model the server sends the certificates and the handshake signature. Those change when the signing scheme changes.'
       ],
       [
-        'Confidentiality faces Harvest Now, Decrypt Later today and X25519MLKEM768 adds only ~2.3 KB (fitting 1 TCP flight), whereas multi-cert PQC X.509 chains can exceed the 14.6 KB IW10 window and require wider PKI/CA upgrades.',
-        'ECDSA and RSA signatures ARE completely broken by Shor’s algorithm—authentication just doesn’t suffer from retroactive HNDL decryption of past traffic.',
+        'The hybrid adds 2,272 bytes of shares across both directions. Switching certificates also requires new support throughout the trust chain.',
+        'The need to upgrade authentication remains. The risk of recorded traffic becoming readable is a separate concern.',
         'NIST finalized ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) in August 2024 on the exact same day as ML-KEM (FIPS 203).'
       ]
     ];
