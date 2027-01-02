@@ -1281,6 +1281,100 @@
     .path-steps { display: grid; gap: .65rem; align-content: center; }
     .path-steps span { border-left: 3px solid var(--violet); padding-left: .75rem; }
     #wallet-size, #wallet-budget-lab, #bitcoin, #ethereum, #limited-slh, #proposal-lab { scroll-margin-top: 6rem; }
+    #sec-realworld [id], #sec-wallet [id] { scroll-margin-top: 6rem; }
+    .chapter-links { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin: 1.2rem 0; font-size: .9rem; }
+    .fixture-value { display: block; margin: .6rem 0 1rem; padding: .65rem; overflow-wrap: anywhere; }
+    #sec-realworld, #sec-wallet { overflow-wrap: anywhere; }
+    #sec-realworld h3, #sec-wallet h3 { font-size: 1.32rem; }
+    .topic { margin: 1.8rem 0 .65rem; font-size: 1.08rem; line-height: 1.4; }
+    .route-map {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin: 1.25rem 0;
+      gap: .55rem;
+    }
+    .route-map a {
+      padding: .7rem .85rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--panel-alt);
+      font-size: .86rem;
+    }
+    .route-map strong { display: block; color: var(--ink); font-size: .92rem; }
+    .route-map a:hover { border-color: var(--teal); }
+    .route-notes { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: .8rem 1rem; }
+    .route-notes dt { font-weight: 700; color: var(--violet); }
+    .route-notes dd { margin: 0; }
+    .milestones { list-style: none; padding: 0; counter-reset: phase; }
+    .milestones li {
+      position: relative;
+      border-left: 2px solid var(--line-strong);
+      margin-left: 1rem;
+      padding: 0 0 1.1rem 1.75rem;
+      counter-increment: phase;
+    }
+    .milestones li:last-child { border-left-color: transparent; padding-bottom: 0; }
+    .milestones li::before {
+      content: counter(phase);
+      position: absolute;
+      left: -1rem;
+      top: 0;
+      border-radius: 50%;
+      padding: .36rem;
+      background: var(--raised);
+      color: var(--violet);
+      font: 700 .95rem/1.15rem var(--mono);
+      min-width: 1.88rem;
+      text-align: center;
+    }
+    .milestones strong, .drill-cells strong { display: block; }
+    .key-figure {
+      margin: 1rem 0;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel-alt);
+    }
+    .key-figure figcaption { font-size: .9rem; color: var(--ink); }
+    .key-parts, .orbit-strip, .drill-cells {
+      display: grid;
+      gap: .35rem;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      margin: 1rem 0 .3rem;
+    }
+    .key-parts span, .drill-cells div {
+      padding: .65rem .25rem;
+      font-weight: 650;
+      text-align: center;
+      border-radius: var(--radius-sm);
+      background: var(--raised);
+      border-top: 3px solid var(--line-strong);
+    }
+    .key-parts small { display: block; font-weight: 400; }
+    .key-parts span:nth-child(2), .drill-cells [data-state="Interrupted"] { border-color: var(--amber); }
+    .key-parts span:last-child, .drill-cells [data-state="Signed"] { border-color: var(--teal); }
+    .orbit-strip i { background: var(--violet); height: 1.6rem; border-radius: .25rem; }
+    .orbit-strip i:nth-child(n+13) { background: var(--teal); }
+    .key-figure p { font-size: .92rem; margin: .3rem 0 0; }
+    .drill-cells { margin-bottom: 1rem; }
+    .drill-cells div { font-size: .88rem; font-weight: 400; }
+    #exposure-lab fieldset { margin-bottom: 1rem; min-width: 0; border: 1px solid var(--line); }
+    #exposure-lab .muted, #signer-sim p { margin: .85rem 0 0; }
+    #signer-sim .interactive-only label { display: block; margin-top: .8rem; font-weight: 600; }
+    #drillMode { display: block; width: 100%; margin: .5rem 0; }
+    #caseLibrary li, #sec-realworld .drawer-body li { margin-bottom: .75rem; }
+    @media (max-width: 46rem) {
+      .route-map, .drill-cells { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .route-notes { grid-template-columns: 1fr; gap: .25rem; }
+      .route-notes dd { margin-bottom: .65rem; }
+      .key-parts { grid-auto-flow: row; }
+      .orbit-strip { gap: .18rem; }
+    }
+    @media (max-width: 22rem) {
+      .route-map { grid-template-columns: minmax(0, 1fr); }
+      .drill-cells div { font-size: .78rem; }
+    }
     /* Go Companion Code Drawers */
     details.code-drawer {
       background: var(--surface);
@@ -1496,7 +1590,7 @@
     }
   </style>
   <noscript><style>
-    #themeToggle, #calc-lab, #wallet-budget-lab, #proposal-lab fieldset,
+    .interactive-only, #themeToggle, #calc-lab, #wallet-budget-lab, #proposal-lab fieldset,
     #pathReset, #checkResetBtn, #checkStatus, #checkScore, .copy-go-btn,
     .quiz-opts, .quiz-feedback { display: none; }
   </style></noscript>
@@ -1535,6 +1629,7 @@
             <a class="btn btn-primary" href="#sec-why">Start the guide</a>
             <a class="btn" href="#wots-lab">Jump to WOTS+ chains</a>
             <a class="btn" href="#sec-realworld">Bitcoin &amp; Ethereum</a>
+            <a class="btn" href="#maintainers">Wallet maintainers</a>
           </div>
           <div class="running-banner">
             <span class="badge-pill">Companion</span>
@@ -1602,7 +1697,7 @@
         <a href="#sec-sphincs"><span>04</span> SPHINCS+ / SLH-DSA</a>
         <a href="#sec-tradeoffs"><span>05</span> Size vs. Speed</a>
         <a href="#sec-realworld"><span>06</span> Bitcoin &amp; Ethereum</a>
-        <a href="#sec-wallet"><span>07</span> Self-Custody Playbook</a>
+        <a href="#sec-wallet"><span>07</span> Wallet Engineering</a>
         <a href="#sec-checks"><span>08</span> Checks &amp; Glossary</a>
       </nav>
       <div class="rail-foot">
@@ -1625,7 +1720,7 @@
           <a href="#sec-sphincs">04 · SPHINCS+ / SLH-DSA</a>
           <a href="#sec-tradeoffs">05 · Size vs. Speed</a>
           <a href="#sec-realworld">06 · Bitcoin &amp; Ethereum</a>
-          <a href="#sec-wallet">07 · Self-Custody Playbook</a>
+          <a href="#sec-wallet">07 · Wallet Engineering</a>
           <a href="#sec-checks">08 · Checks &amp; Glossary</a>
         </nav>
       </details>
@@ -2783,6 +2878,7 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
                 <option value="xmss20">XMSS-SHA2_20_256 (RFC 8391 — Stateful)</option>
                 <option value="xmssmt40">XMSS-MT_40/2_256 (RFC 8391 — Stateful)</option>
                 <option value="slh128_24">SLH-DSA-128-24 (SP 800-230 Draft — 2²⁴ cap)</option>
+                <option value="shrincs_max">SHRINCS stateful maximum (4,615 B)</option>
                 <option value="shrincs_fb">SHRINCS stateless fallback (BIP 363 draft)</option>
                 <option value="lean">leanSPHINCS (EIP 8141 draft)</option>
                 <option value="slh128s" selected>SLH-DSA-SHA2-128s (FIPS 205 — Small)</option>
@@ -2813,10 +2909,12 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
               <tr><th>Scheme</th><th>Stateless?</th><th>Security Basis</th><th>Public Key</th><th>Signature</th><th>Typical Role</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>SHRINCS</strong> <em>(BIP-363 draft)</em></td><td>Hybrid (stateful + fallback)</td><td>Hashes only (SHA-256)</td><td class="mono">48 B</td><td class="mono">548–4,615 B / 5,777 B</td><td>Proposed Bitcoin signing modes</td></tr>
-              <tr><td><strong>XMSS-SHA2_20_256</strong></td><td>No (2<sup>20</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">2,820 B</td><td>Root CAs, HSM firmware, ETH validators (<code>leanXMSS</code>)</td></tr>
+              <tr><td><strong>SHRINCS</strong> <em>(BIP-363 draft)</em></td><td>Semi-stateful</td><td>Hashes only (SHA-256)</td><td class="mono">48 B</td><td class="mono">548–4,615 B / 5,777 B</td><td>Proposed Bitcoin signing modes</td></tr>
+              <tr><td><strong>XMSS-SHA2_20_256</strong></td><td>No (2<sup>20</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">2,820 B</td><td>Root CAs and hardware firmware</td></tr>
+              <tr><td><a href="#leanxmss">leanXMSS</a> (EIP 8483)</td><td>No</td><td>Hashes</td><td>40 B</td><td>2,264 B</td><td>Draft registration proof</td></tr>
+              <tr><td><a href="#leansphincs">leanSPHINCS</a> (EIP 8141)</td><td>Yes, capped</td><td>Hashes</td><td>40 B</td><td>6,772 B</td><td>Draft Frame verifier</td></tr>
               <tr><td><strong>SLH-DSA-128-24</strong> <em>(SP 800-230 draft)</em></td><td>Yes (2<sup>24</sup> cap)</td><td>Hashes</td><td>32 B</td><td>3,856 B</td><td>Limited-use draft</td></tr>
-              <tr><td><strong>SLH-DSA-128s</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">7,856 B</td><td>Conservative PQ fallback, BTC / ETH wallets</td></tr>
+              <tr><td><strong>SLH-DSA-128s</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">7,856 B</td><td>General-purpose stateless signature</td></tr>
               <tr><td><strong>SLH-DSA-128f</strong> <em>(FIPS 205)</em></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">32 B</td><td class="mono">17,088 B</td><td>Latency-sensitive stateless signing</td></tr>
               <tr><td><strong>SLH-DSA-192s / 192f</strong></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">48 B</td><td class="mono">16,224 / 35,664 B</td><td>NIST Category 3 (AES-192 equiv.)</td></tr>
               <tr><td><strong>SLH-DSA-256s / 256f</strong></td><td>Yes (2<sup>64</sup> sigs)</td><td>Hashes only</td><td class="mono">64 B</td><td class="mono">29,792 / 49,856 B</td><td>NIST Category 5 (max hash margin)</td></tr>
@@ -2858,13 +2956,13 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
       <section class="chapter" id="sec-realworld" aria-labelledby="h-realworld">
         <p class="chapter-num">Chapter 06 · Migration proposals · Reviewed <time datetime="2027-01-02">2 January 2027</time></p>
         <h2 id="h-realworld">What would change for Bitcoin and Ethereum?</h2>
-        <p>Alice’s wallet can now make a hash-based signature. Can it move her funds? Only if the network recognizes that signature and her funds are governed by rules that accept it. Now ask the reverse question. <strong>Can the old key still move the funds by itself?</strong></p>
+        <p>Suppose Alice’s wallet can make a post-quantum (PQ) hash-based signature. Can it move her funds? Only if the network recognizes that signature and her funds are governed by rules that accept it. Now ask the reverse question. <strong>Can the old key still move the funds by itself?</strong></p>
         <div class="hero-actions">
           <a class="btn btn-sm" href="#bitcoin">Bitcoin proposals</a>
           <a class="btn btn-sm" href="#ethereum">Ethereum roadmap</a>
-          <a class="btn btn-sm" href="#sec-wallet">Wallet tests</a>
+          <a class="btn btn-sm" href="#maintainers">Wallet maintainer guide</a>
         </div>
-        <p class="callout warn"><strong>Reading the status labels.</strong> A Bitcoin or Ethereum Improvement Proposal (BIP or EIP) describes a change. A development network (devnet) tests it. Only activated rules apply on the public network, or mainnet. The proposed post-quantum paths below are for study. Never send funds to experimental addresses or enter recovery words in a migration tool.</p>
+        <p class="callout warn"><strong>Reading the status labels.</strong> A Bitcoin or Ethereum Improvement Proposal (BIP or EIP) describes a change. A development network (devnet) tests it. A proposal can have a number while its text is still under review. Only activated rules apply on the public network, or mainnet. The proposed post-quantum paths below are for study. Never send funds to experimental addresses or enter recovery words in a migration tool.</p>
 
         <div class="sandbox" id="proposal-lab">
           <div class="sandbox-head">
@@ -2890,48 +2988,126 @@ func SLHVerify(p SLHParams, pkSeed, pkRoot, msg []byte, sig SLHSignature) bool {
         </div>
 
         <h3 id="bitcoin">Bitcoin · What does each output allow?</h3>
-        <p>Bitcoin records unspent transaction outputs (<strong>UTXOs</strong>). Each has its own spending rules. If Alice receives two payments, upgrading the wallet for the second cannot rewrite the first. Moving old funds requires satisfying the old rules.</p>
+        <p>Suppose Alice receives two payments. Bitcoin records each as a separate <strong>unspent transaction output</strong> (UTXO). Each payment keeps the spending conditions chosen by its sender. Upgrading Alice’s receive screen changes neither output. A migration transaction would have to spend the old outputs under their original rules and create new ones.</p>
+        <nav class="route-map" aria-label="Bitcoin proposal index">
+          <a href="#bip362"><strong>Inventory</strong>BIP 362 · Key exposure</a>
+          <a href="#bip360"><strong>Receive</strong>BIP 360 · P2MR</a>
+          <a href="#waystone"><strong>Verify</strong>Waystone &amp; Wayscript</a>
+          <a href="#shrincs"><strong>Sign &amp; restore</strong>BIP 363 · SHRINCS</a>
+          <a href="#bip361"><strong>Transition</strong>BIP 361 · Sunset</a>
+          <a href="#hourglass"><strong>Early coins</strong>Hourglass V2</a>
+        </nav>
+        <p class="muted">These are separate proposals. Their numbers do not specify an activation order.</p>
+
+        <h4 class="topic" id="bip362">BIP 362 · When does a key become visible?</h4>
+        <p>A key visible while a coin sits idle has <strong>long exposure</strong>. A previously hidden key may first appear when Alice broadcasts a payment, before it confirms. This is the <strong>short exposure</strong> window. The <a href="https://github.com/bitcoin/bips/pull/2294">BIP 362 submission</a> gives wallets a common way to describe the evidence on the confirmed chain.</p>
+        <div class="sandbox" id="exposure-lab">
+          <div class="sandbox-head">
+            <div class="sandbox-title"><span class="tag tag-teal">Try it</span> Two payments to the same key hash</div>
+            <button type="button" class="btn btn-sm interactive-only" id="exposureReset">Reset</button>
+          </div>
+          <p>Alice still owns payment B. Both A and B use pay-to-witness-public-key-hash (P2WPKH). Their outputs contain a hash of her key. Predict B’s label when she spends A.</p>
+          <fieldset class="interactive-only">
+            <legend>What evidence does the wallet have?</legend>
+            <label class="path-choice"><input type="checkbox" id="expHistory" checked> Complete best-chain history through the selected block</label>
+            <label class="path-choice"><input type="checkbox" id="expSpend"> Confirmed spend of A reveals the matching public key</label>
+            <label class="path-choice"><input type="checkbox" id="expShared"> Alice also shared the key off chain</label>
+          </fieldset>
+          <div class="path-steps" aria-live="polite" aria-atomic="true">
+            <strong id="expClass">EXPOSED_ON_SPEND</strong>
+            <span id="expWhy">The full scan found no publication of this public key. Spending B would reveal it.</span>
+            <span id="expLocal">Local note · No additional disclosure reported.</span>
+          </div>
+          <p class="muted">Assume no other publication on chain. A confirmed spend of A moves B to EXPOSED_AT_REST, even with partial history. With only a wallet rescan and no positive match, choose UNDETERMINED. A shared key changes the local warning alone.</p>
+        </div>
+        <details class="drawer">
+          <summary>All four labels, including the one a wallet cannot assign yet</summary>
+          <div class="drawer-body">
+            <dl class="route-notes">
+              <dt>EXPOSED_AT_REST</dt><dd>Pay-to-public-key (P2PK), bare multisignature and Taproot (P2TR) can publish a valid key directly. A previously disclosed key may also match a key hash. Other conditions such as a timelock can still restrict spending.</dd>
+              <dt>EXPOSED_ON_SPEND</dt><dd>For eligible hash outputs, the complete chain or an equivalent index establishes no earlier disclosure under the draft’s rules. Checking only the address’s history can miss another use of the same key.</dd>
+              <dt>UNDETERMINED</dt><dd>Examples include incomplete evidence, unknown templates and a revealed script without a qualifying key match. Pay-to-witness-script-hash (P2WSH) hides a whole script. Seeing the script does not by itself prove which keys it checks.</dd>
+              <dt>NOT_EXPOSED</dt><dd>Reserved for output types whose consensus rules require a PQ signature on every path. The draft lists no qualifying type, even if Alice privately knows her chosen script requires one.</dd>
+            </dl>
+            <p>Use the <a href="https://github.com/duncan0k/pubkey-exposure-classification/blob/main/bip-0362.md">draft’s ordered assignment rules</a>. Record the evaluated block and re-evaluate after a chain reorganization. Keep separate notes for unconfirmed payments, public Lightning channel announcements and shared extended public keys. Uploading a key to obtain a rating can itself disclose it.</p>
+          </div>
+        </details>
+
+        <h4 class="topic" id="bip360">BIP 360 · What if the output committed only to scripts?</h4>
         <div class="grid-2">
           <div class="card accent-violet">
-            <span class="tag tag-violet">Current · Taproot</span>
-            <h4>Payment → output key → spend</h4>
-            <p>A <a href="../pay-to-taproot/">Taproot output</a> publishes a curve public key. A signature for that key can authorize a spend even when Alice usually uses a script, a set of spending instructions.</p>
+            <span class="tag tag-violet">Live · Taproot</span>
+            <h4>Output key → key or script</h4>
+            <p>A <a href="../pay-to-taproot/">Taproot output</a> publishes a curve public key. A signature for that key satisfies the key path even if Alice normally follows a script, a small program that specifies her spending conditions.</p>
           </div>
           <div class="card accent-teal">
             <span class="tag tag-teal">Draft · P2MR</span>
-            <h4>Payment → tree root → script</h4>
-            <p><a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP 360</a> proposes Pay-to-Merkle-Root. It commits to a tree of scripts and removes the separate key path. Spending reveals the chosen script and its path to the root.</p>
+            <h4>Script root → chosen script</h4>
+            <p><a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">Pay-to-Merkle-Root</a> removes that independent key path. The sender commits to a tree of scripts. The spender reveals a leaf, proves it belongs to the tree and satisfies its conditions.</p>
           </div>
         </div>
-        <p><strong>Two exposure windows.</strong> A public key may be visible for years while funds sit idle. A pay-to-witness-public-key-hash (P2WPKH) output shows a hash. This helps while the key remains undisclosed elsewhere. A spend can reveal the key while the transaction awaits confirmation. P2MR addresses exposure at rest. A script that still accepts only a classical signature leaves the second issue open.</p>
+        <p>Two different Merkle trees can appear in one payment. The <strong>script tree</strong> selects an allowed rule, such as “two signers today” or “recovery after a delay.” A <strong>signature tree</strong> inside one of those rules authenticates a signing key. Hiding the rule until spending helps with exposure at rest. A leaf that accepts a classical signature alone still relies on that signature at spend time.</p>
+        <details class="drawer">
+          <summary>Trace a two-leaf P2MR payment, byte by byte</summary>
+          <div class="drawer-body">
+            <ol>
+              <li><strong>Prepare.</strong> Alice puts her normal script on the left and recovery on the right. Hash each versioned script and combine the two leaf hashes using the specified TapBranch ordering. The result is a 32-byte root.</li>
+              <li><strong>Receive.</strong> The proposed output uses witness version 2. Its locking script is <code>52 20</code> in hex followed by that root, 34 bytes in total. A Bech32m mainnet encoding would begin <code>bc1z</code>. A recognizable prefix says nothing about activation.</li>
+              <li><strong>Spend.</strong> Without an optional annex, the witness (spending evidence) carries the normal script’s arguments, the script and a control block. At depth one this block holds one control byte plus the recovery leaf’s 32-byte hash. Alice keeps the actual recovery script private.</li>
+              <li><strong>Verify.</strong> Rebuild the root and compare it with the output. For the draft’s Tapscript leaf, enforce its program. The control byte is <code>0xc1</code> for leaf version <code>0xc0</code>. At depth two the block grows to 1 + 2 × 32 = 65 bytes.</li>
+            </ol>
+            <p>The draft reuses Tapscript for that leaf. Adding a new signature verifier requires its own rules. Backing up the root alone also loses the scripts and paths Alice needs to spend.</p>
+          </div>
+        </details>
 
+        <h4 class="topic" id="waystone">Waystone · Which signature checks can a leaf request?</h4>
+        <p>Following the <a href="https://delvingbitcoin.org/t/joint-statement-on-post-quantum-signature-prioritization/3166">3 December 2026 priorities discussion</a>, developers proposed a <a href="https://github.com/BitcoinWaystone/bips/pull/2">root-based output called Waystone</a> and a script language called <a href="https://github.com/BitcoinWaystone/bips/pull/1">Wayscript</a>. Wayscript’s leaf version is <code>0xc2</code>. A type byte on a public key tells a signature check which verifier or combination to use.</p>
+        <p>The <a href="https://delvingbitcoin.org/t/waystone-updates/4108">30 December revision</a> permits stand-alone secp256k1. Both that curve and the proposed larger <a href="https://github.com/BitcoinWaystone/bips/pull/3">P-521 Schnorr</a> option are classical. SHRINCS supplies a hash-based option. In a hybrid check requiring both a curve signature and SHRINCS, both must verify. Putting each in its own independently spendable leaf instead gives an OR rule. <a href="#proposal-lab">Try that distinction above.</a></p>
         <details class="drawer">
-          <summary>Can wallets agree about which keys are visible?</summary>
+          <summary>Why are BIP 360, Waystone and the earlier Tripwire idea easy to mix up?</summary>
           <div class="drawer-body">
-            <p>The <a href="https://github.com/bitcoin/bips/pull/2294">BIP 362 submission</a> proposes common labels for public-key exposure using blockchain history. For example, two outputs may show the same key hash, but a previous spend may have disclosed the matching key.</p>
-            <p>Such labels describe what a wallet can observe on the chain. They cannot rule out disclosure through an exported key or an off-chain signature. Classification alone changes no spending rules.</p>
+            <p>Both output drafts use a script root. The initial Waystone draft takes the control byte directly as the leaf version and specifies Wayscript. BIP 360 reserves the low bit and uses Tapscript for its defined leaf. Matching address construction tests can therefore hide incompatible spending rules. Pin separate spend fixtures for each revision.</p>
+            <p><strong>Tripwire</strong> was an earlier plan to disable affected curve spends if a designated public challenge was met. Owners would have needed a surviving backup path. The <a href="https://delvingbitcoin.org/t/waystone-bitcoin-cryptography-upgrade-proposal/3789">17 December Waystone announcement</a> dropped that mechanism and the mandatory SHRINCS backup. A wallet cannot infer recovery from the output format.</p>
+            <p><strong>Why change the script rules?</strong> Even the smallest 548-byte SHRINCS signature exceeds Tapscript’s 520-byte stack element limit. The <a href="https://github.com/BitcoinWaystone/bips/pull/1">initial Wayscript draft</a> allows up to 6,000 bytes for an initial witness element while retaining the smaller limit for a push inside the script. Distinguish those two sizes when testing parsers.</p>
           </div>
         </details>
-        <h4>Which signatures could a script check?</h4>
-        <p>After a <a href="https://delvingbitcoin.org/t/joint-statement-on-post-quantum-signature-prioritization/3166">3 December joint statement</a> prioritizing signature work, developers proposed <a href="https://delvingbitcoin.org/t/waystone-bitcoin-cryptography-upgrade-proposal/3789">Waystone</a>. Waystone has its own draft specifications, separate from BIP 360. They pair a <a href="https://github.com/BitcoinWaystone/bips/pull/2">root-based output</a> with <a href="https://github.com/BitcoinWaystone/bips/pull/1">Wayscript</a>, which can select a signature type or require combinations. The larger P-521 curve is still classical. SHRINCS is the hash-based option.</p>
-        <p>The <a href="https://delvingbitcoin.org/t/waystone-updates/4108">30 December revision</a> would also allow today’s secp256k1 by itself. That makes adoption easier for existing wallets, but the address alone cannot tell Alice that a hash signature is required. The lab’s AND rule illustrates a combined check. A separate classical spend route changes the answer.</p>
-        <details class="drawer" open>
-          <summary>SHRINCS · What if the old phone lost its signing state?</summary>
+
+        <h4 class="topic" id="shrincs">BIP 363 · Can Alice keep one key when her phone loses its counter?</h4>
+        <p><a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS</a> (Shrunken SPHINCS) is a proposed <strong>semi-stateful</strong> hash signature. The signer can choose between two modes under a single public key. The verifier checks the corresponding root. This is different from combining a classical signature with a PQ signature.</p>
+        <figure class="key-figure">
+          <figcaption><strong>One 48-byte public key</strong> · <a href="https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md">Draft 0.2.0</a>, in wire order</figcaption>
+          <div class="key-parts"><span>Public seed<small>16 B · both modes</small></span><span>Stateless root<small>16 B · sl_root</small></span><span>Stateful root<small>16 B · sf_root</small></span></div>
+        </figure>
+        <div class="grid-2">
+          <div class="card accent-teal"><h4>Reliable state · 548–4,615 B</h4><p>Flexible XMSS (FXMSS) uses a fresh one-time key and a path to the stateful root. The path length depends on the chosen tree and leaf. Reserve that leaf durably before signing, even for a payment Alice might cancel.</p></div>
+          <div class="card accent-amber"><h4>Uncertain state · 5,777 B</h4><p>Stop using FXMSS. If the stateless mode is enabled and Alice restores its secrets, she can use a custom SLH-DSA profile with a 2<sup>40</sup> signature budget. This does not reconstruct the lost counter or undo earlier reuse.</p></div>
+        </div>
+        <p>With one public key, the smallest pair takes <strong>596 B</strong>. The stateless pair takes <strong>5,825 B</strong>. For two inputs with one pair each, restoring from backup could add 10,458 bytes over that minimum before framing. <a href="#wallet-size">Compare both modes and the largest stateful case.</a></p>
+        <details class="drawer">
+          <summary>Why choose an unbalanced tree? What happens to new addresses after restore?</summary>
           <div class="drawer-body">
-            <p>The <a href="https://github.com/bitcoin/bips/pull/2407">BIP 363 submission</a> combines two signing modes. In <a href="https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md">draft 0.2.0</a>, one 48-byte public key contains a public seed and two roots, 16 bytes each.</p>
-            <div class="grid-2">
-              <div class="card accent-teal"><h4>State reliable · 548–4,615 B</h4><p>A wallet with a reliable record of unused keys can sign with FXMSS, a stateful tree. An unbalanced tree favors early signatures. A balanced tree keeps the size fixed.</p></div>
-              <div class="card accent-amber"><h4>State uncertain · 5,777 B</h4><p>With the secret material restored but no trustworthy index, Alice can use the stateless branch. This draft uses a custom SLH-DSA parameter set with a 2<sup>40</sup> signature budget.</p></div>
-            </div>
-            <p>For the smallest stateful example, the public key and signature together take <strong>48 + 548 = 596 B</strong>. The stateless pair takes <strong>5,825 B</strong>. Compare them in the <a href="#wallet-size">wallet simulator</a>. Both routes use hashes, unlike a recovery rule that accepts the old curve key.</p>
+            <p><strong>UXMSS</strong> puts early keys near the root. Shorter paths help if Alice signs only a few times per receiving key. Later paths grow. A depth-255 example holds 256 keys. <strong>BXMSS</strong> puts all leaves at one depth. A balanced depth-eight tree also holds 256 keys, each with eight siblings. This gives predictable sizes. The verifier follows the supplied path in either case.</p>
+            <p>One wallet could deliberately use only the stateless component. Another could retain an exclusive counter on a hardware signer. The choice affects key generation, restore support and fees. Neither a list of confirmed spends nor an empty transaction history proves a leaf is unused.</p>
+            <p>A <a href="https://delvingbitcoin.org/t/shrincs-subaccounts-for-stateful-signatures-after-a-seed-restore/3666">device subaccount proposal</a> would derive a fresh branch for new receipts after a restore. The new device would use stateful signing only on keys it created, and stateless signing on older branches. The cost is discovering those branches again after another restore. Test loss of the device identifier before depending on this design.</p>
           </div>
         </details>
+
+        <h4 class="topic" id="bip361">BIP 361 · What happens if an owner never upgrades?</h4>
+        <p>The <a href="https://github.com/bitcoin/bips/blob/master/bip-0361.mediawiki">Post Quantum Migration and Legacy Signature Sunset</a> informational draft asks how Bitcoin might retire old spending rules once suitable replacements exist. Its clock would start only with activation. <strong>There is no active countdown.</strong></p>
+        <ol class="milestones">
+          <li><strong>Phase A · About 160,000 blocks after activation</strong>Roughly three years in, the proposal would restrict creation of vulnerable outputs. Alice could still spend old coins to eligible destinations. Her wallet would also need eligible change addresses and updated payment requests.</li>
+          <li><strong>Phase B · About two years later</strong>Legacy ECDSA or Schnorr authorization alone would no longer suffice. A proposed rescue would require additional evidence of prior control. Which evidence works for which coins, and who might be locked out, remain open issues.</li>
+        </ol>
+        <p>One proposed rescue would use a privacy-preserving proof that an owner knows a parent secret from which a wallet originally derived a key. Another family of ideas uses two steps, committing to a claim and revealing the supporting evidence later. A wallet that imported a standalone key may lack that history. No universal rescue is specified. <a href="https://delvingbitcoin.org/t/what-survives-an-elliptic-curve-break-ownership-recovery-and-migration-of-existing-coins/3637">Read the ownership and recovery discussion.</a></p>
+
+        <h4 class="topic" id="hourglass">Hourglass V2 · What would a rate limit accomplish?</h4>
+        <p><a href="https://delvingbitcoin.org/t/hourglass-v2-update/2246">Hourglass V2</a> targets early P2PK outputs, where a separate recovery secret may be unavailable. The <a href="https://github.com/cryptoquick/bips/blob/4587b5c5af5e1f76c0848c7b352cd92e628b0fef/bip-hourglass-v2.mediawiki">proposed rules</a> allow at most one P2PK input per block across the network. At most 1 BTC net could leave that output’s script. The proposal also restricts creation of new P2PK outputs.</p>
+        <p class="callout insight"><strong>Work it out.</strong> Ignore fees. For a 2.4 BTC P2PK coin, the first spend must send at least 1.4 BTC back to the same script. The next must return at least 0.4 BTC. Moving the full amount takes at least three blocks, possibly far longer if other owners compete. This slows all spenders equally. It provides no new evidence of ownership and would not throttle ordinary Taproot spends.</p>
         <details class="drawer">
-          <summary>Who decides what happens to unmoved coins?</summary>
+          <summary>Capacity proposals · What if everyone needs to move at once?</summary>
           <div class="drawer-body">
-            <p><a href="https://github.com/bitcoin/bips/blob/master/bip-0361.mediawiki">BIP 361</a> is a separate informational draft. It proposes first restricting new payments to vulnerable outputs, then tightening the conditions for spending legacy funds. It envisages additional evidence for recovery where available.</p>
-            <p>Another discussion, <a href="https://delvingbitcoin.org/t/hourglass-v2-update/2246">Hourglass V2</a>, focuses on early pay-to-public-key (P2PK) outputs. It proposes limiting the rate and value of their spends per block. This could slow a sudden movement of coins while also slowing legitimate withdrawals. It would give no extra evidence of ownership.</p>
-            <p>Consider an owner offline throughout a transition. A cutoff could lock out that owner. Leaving old rules in place keeps relying on old signatures. Which owners could prove an earlier claim, and how long to allow for migration, remain <a href="https://delvingbitcoin.org/t/what-is-the-shape-of-bitcoins-full-pq-migration/4135">open questions</a>. Publishing a new output design sets no deadline for old coins.</p>
+            <p>The <a href="https://delvingbitcoin.org/t/what-is-the-shape-of-bitcoins-full-pq-migration/4135">31 December discussion</a> separates several costs. Smaller signatures reduce data per input. Grouping authorization across inputs (CIGAR) could avoid repeated evidence where the policy permits it. A larger witness discount would change how Bitcoin charges for data while nodes would still receive those bytes.</p>
+            <p>Another research direction replaces many individual signature checks on chain with a proof that all passed. Someone must build the proof in time and nodes must agree on verification. The independent <a href="https://delvingbitcoin.org/t/introducing-shrincs-zk-post-quantum-bitcoin-upgrade-bip-draft-reference-implementation/4113">SHRINCS-ZK discussion</a> even proposes a different 48-byte key layout. Equal length does not make those keys compatible with BIP 363.</p>
           </div>
         </details>
         <details class="code-drawer">
@@ -2965,48 +3141,120 @@ func SHRINCSPublicKey(pkSeed, statelessRoot, statefulRoot [16]byte) [48]byte {
           </div>
         </details>
 
-        <h3 id="ethereum">Ethereum · Which part of the network is changing?</h3>
-        <p>Alice has an account with a balance. A validator votes on the chain’s history. These roles sign different things with different keys. The <a href="https://pq.ethereum.org/plan/">Ethereum Foundation’s 30 December roadmap</a> puts validator changes ahead of user transactions. Fork names below describe plans with open activation dates.</p>
-        <div class="grid-2">
-          <div class="card accent-violet">
-            <span class="tag tag-violet">Consensus · draft</span>
-            <h4>Validators sign votes</h4>
-            <p>Today’s BLS signatures can be combined into a compact result. The proposed <strong>leanXMSS</strong> signatures require state. Validators already maintain records of when they sign, but must coordinate failover to avoid key reuse.</p>
-            <p><a href="https://eips.ethereum.org/EIPS/eip-8483">EIP 8483</a> covers registering new key material. The plan pairs registration with Heze and a separate execution upgrade.</p>
-          </div>
-          <div class="card accent-teal">
-            <span class="tag tag-teal">Execution · draft</span>
-            <h4>Accounts authorize transactions</h4>
-            <p>Ordinary externally owned accounts (EOAs) rely on ECDSA. The Bogotá plan includes <a href="https://eips.ethereum.org/EIPS/eip-8141">EIP 8141</a>. It splits a transaction into steps called frames, including one that checks authorization.</p>
-            <p>The draft includes <a href="https://pq.ethereum.org/briefs/eip8141/">leanSPHINCS</a>, a stateless hash signature suited to wallets restored from backups. The draft verifier takes a 40-byte public key and a 6,772-byte signature. These parameters are under review. Users and wallets would need to opt in.</p>
-          </div>
-        </div>
-        <h4>Why is the old key still important?</h4>
-        <p><a href="https://eips.ethereum.org/EIPS/eip-7702">EIP 7702 is live</a>. It lets Alice delegate account behavior to code. The original ECDSA key can still change that delegation. Installing code that requires a hash signature therefore leaves an alternative route.</p>
-        <ol>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-7851">Draft EIP 7851</a> would let delegated code permanently disable the old key’s authority over transactions and delegation. Alice would need working recovery first.</li>
-          <li><a href="https://eips.ethereum.org/EIPS/eip-8151">Draft EIP 8151</a> addresses a different route. Contracts can use Ethereum’s built-in <code>ecRecover</code> operation to check signed approvals such as token permits. The draft would restrict that operation for affected accounts. Contracts doing their own checks need separate review.</li>
+        <div class="chapter-links"><a href="#bitcoin">↑ Bitcoin index</a><a href="#maintainers">Wallet maintainer guide →</a></div>
+        <h3 id="ethereum">Ethereum · Who is signing what?</h3>
+        <p>Alice authorizes a token transfer. Validators sign votes about the chain that includes it. A rollup may publish the transaction data in a blob, a separate packet of data. These are three different jobs. The <a href="https://pq.ethereum.org/plan/">Ethereum Foundation roadmap</a> puts validator signatures ahead of user transactions. The named upgrades below have open activation dates.</p>
+        <nav class="route-map" aria-label="Ethereum proposal index">
+          <a href="#leanxmss"><strong>Validator keys</strong>leanXMSS &amp; registration</a>
+          <a href="#orbit"><strong>Consensus</strong>PQ Orbit &amp; leanVM</a>
+          <a href="#frames"><strong>Accounts</strong>Frame transactions</a>
+          <a href="#leansphincs"><strong>Signatures</strong>leanSPHINCS &amp; limits</a>
+          <a href="#retirement"><strong>Old authority</strong>Delegation &amp; permits</a>
+          <a href="#lean-da"><strong>Other systems</strong>Blobs, rollups &amp; bridges</a>
+        </nav>
+
+        <h4 class="topic" id="leanxmss">Heze preparation · Who can register a validator key?</h4>
+        <p>Ethereum validators currently use BLS, a signature scheme that lets many signatures combine into one small result. The proposed replacement, <strong>leanXMSS</strong>, uses one-time keys beneath a Merkle root. The operator must coordinate every signing device. A validator’s <strong>withdrawal address</strong> controls its funds and has a separate role in registering the replacement key.</p>
+        <ol class="milestones">
+          <li><strong>Prepare withdrawal credentials · EIP 8365</strong>Credentials describe who can receive withdrawals. Older <code>0x00</code> credentials refer to a BLS key. <a href="https://eips.ethereum.org/EIPS/eip-8365">The draft</a> stops new deposits from creating such validators, subject to transition rules. Existing ones keep operating but need conversion to execution credentials such as <code>0x01</code> for registration.</li>
+          <li><strong>Prove control · EIP 8483</strong>The <a href="https://eips.ethereum.org/EIPS/eip-8483">registration draft</a> lets the withdrawal address submit 80 bytes of material with a signature proving possession of the new key. The first 40 bytes are the leanXMSS public key. Orbit would use the remaining 40 for a verifiable random function (VRF) root, which helps check contributions to network randomness. Block builders register just their 40-byte key through a separate contract.</li>
+          <li><strong>Confirm on both layers</strong>The execution contract can queue a request. Heze and its companion execution upgrade are intended to let consensus clients record it. A successful transaction receipt alone cannot show that the correct validator has a finalized, eligible registration.</li>
+          <li><strong>Cut over · Izar draft</strong>Registered keys replace BLS. The draft would exit unregistered validators and remove the old withdrawal conversion, potentially leaving funds on <code>0x00</code> locked. A valid consolidation can move stake to a registered target without keeping the source validator active. Deadlines and late registration remain unsettled.</li>
         </ol>
         <details class="drawer">
-          <summary>Which other account proposals are under discussion?</summary>
+          <summary>Inside a 2,264-byte leanXMSS registration proof</summary>
           <div class="drawer-body">
-            <p><a href="https://eips.ethereum.org/EIPS/eip-8586">Draft EIP 8586</a> separates an account’s application behavior from authentication. Alice could choose the code that answers calls while default account code continues checking transaction signatures.</p>
-            <p><a href="https://eips.ethereum.org/EIPS/eip-7932">Draft EIP 7932</a> proposes a registry for additional signature algorithms. Two separate drafts propose built-in verification functions, called precompiles, for <a href="https://eips.ethereum.org/EIPS/eip-8051">ML-DSA (8051)</a> and <a href="https://eips.ethereum.org/EIPS/eip-8052">Falcon (8052)</a>. A verifier lets a contract check a signature. The contract still decides what that signature authorizes.</p>
-            <p>A <a href="https://ethresear.ch/t/how-to-hard-fork-to-save-most-users-funds-in-a-quantum-emergency/18901">2024 emergency fork discussion</a> asks whether some owners could prove that they know how a key was originally derived. This contingency depends on how the account was created. It is separate from the planned upgrade path.</p>
+            <p>The 40-byte public key pairs a 20-byte public parameter with a 20-byte root. The proof signs a message bound to the chain, the existing validator and the new key. A verifier completes the one-time chains and checks a path to that root, just as in the <a href="#sec-xmss">XMSS walkthrough</a>.</p>
+            <p><strong>4 + 20 + 1,600 + 640 = 2,264 B.</strong> Read a four-byte leaf index, a 20-byte randomizer, 80 chain values of 20 bytes each and 32 sibling hashes of 20 bytes each. This is the EIP 8483 proof format. Final vote sizes can change.</p>
+            <p><strong>Which leaf comes next?</strong> <a href="https://eips.ethereum.org/EIPS/eip-8558">EIP 8558</a> describes registration at leaf 0 followed by leaf 1. EIP 8483 accepts a proof at any index. Record actual reservations. If registration used leaf 1, a hard-coded restart at 1 would reuse it. Neither the current slot nor the last vote reconstructs the signer’s history. Exits and abandoned requests count too.</p>
+            <p>A failover system needs two checks. A slashing database prevents conflicting votes. A separate durable allocation record prevents reusing a leaf, even for two perfectly legitimate messages. Require exclusive signing authority before switching machines.</p>
+          </div>
+        </details>
+
+        <h4 class="topic" id="orbit">PQ Orbit · How can votes fit before aggregation is ready?</h4>
+        <p>A validator’s vote is an <strong>attestation</strong>. A slot gives a proposer a turn to publish a block. An epoch groups 32 slots. Carrying individual hash signatures for all validators would increase traffic. <a href="https://eips.ethereum.org/EIPS/eip-8558">Draft EIP 8558</a>, chosen for Izar on 22 December 2026, would temporarily limit how many validators attest each epoch.</p>
+        <figure class="key-figure">
+          <figcaption><strong>One full epoch under provisional parameters</strong> · Each segment represents 512 attesters.</figcaption>
+          <div class="orbit-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="grid-2">
+            <div><strong>First 12 · Core · 6,144</strong><p>Ranked by effective balance, the stake the protocol counts. Entry is gradual. Core votes determine which chain to follow and when checkpoints become final, meaning settled under the protocol’s rules.</p></div>
+            <div><strong>Last 4 · Orbit · 2,048</strong><p>Sampled afresh each epoch from the rest, with equal selection chances. Their votes go into blocks and earn scaled rewards. They do not add weight toward finality.</p></div>
+          </div>
+          <figcaption>8,192 ÷ 32 = 256 attesters per slot. A proposed 1,024-signature limit fits four such slots of attestations when other limits allow. Segment widths represent headcount. Voting weight depends on stake.</figcaption>
+        </figure>
+        <p>Even a validator outside both groups can still be selected to propose a block if active and unslashed. Grouping votes for the same data saves repetition, but each signature still travels separately. The trade-off is that a narrower set of validators decides finality.</p>
+        <details class="drawer">
+          <summary>What did the devnets test? What about the January slashing pause?</summary>
+          <div class="drawer-body">
+            <p><a href="https://pq.ethereum.org/plan/">The devnet log</a> records <code>orb-devnet-1</code> on 28 December with Orbit already enabled at genesis. This exercises networking but skips the upgrade itself. On 29 December, <code>hegota-devnet-1</code> tested registration and Frames across a joint network. Later <a href="https://pq.ethereum.org/updates/">client updates</a> include transition fixtures. Always record the network and revision alongside test results.</p>
+            <p><a href="https://eips.ethereum.org/EIPS/eip-8560">EIP 8560</a> schedules a separate temporary pause beginning 7 January 2027 at 06:27:35 UTC on mainnet. Slashing penalizes certain conflicting signatures. Until Izar, updated nodes would reject blocks that include attester slashings while proposer slashings remain in force. Operators still need signing safeguards. This event does not activate PQ signatures or require users to move ETH.</p>
           </div>
         </details>
         <details class="drawer">
-          <summary>How could validators change signatures before aggregation is ready?</summary>
+          <summary>How could leanVM restore broader participation?</summary>
           <div class="drawer-body">
-            <p><a href="https://eips.ethereum.org/EIPS/eip-8558">PQ Orbit (draft EIP 8558)</a>, planned for Izar, would send individual signatures. To limit traffic, a core group’s votes would determine finality, the point at which the network treats a block as settled. A rotating sample would also vote without determining finality. This trades broad participation in finality for lower traffic.</p>
-            <p>The <a href="https://pq.ethereum.org/plan/">devnet log</a> reports that <code>orb-devnet-1</code> launched on 28 December 2026 to study networking. A separate joint test network, <code>hegota-devnet-1</code>, began testing updated signatures and registration on 29 December. The Orbit network started with the proposal active, so it did not demonstrate the transition from existing rules. A later goal is to combine signatures using compact proofs and restore full participation.</p>
+            <p>A prover would check many signatures and use <strong>leanVM</strong>, a virtual machine designed for proof generation, to produce short evidence that the checks passed. Other nodes could verify that evidence. This shifts work to provers, which must finish within the block schedule. It does not remove the signer’s one-time-key rules.</p>
+            <p><a href="https://eips.ethereum.org/EIPS/eip-8530">PQ Gasper</a> would integrate proofs into Ethereum’s vote and finality system. <a href="https://pq.ethereum.org/plan/">PQ decoupled consensus (PQ-DC)</a> is an alternative under discussion for the later return to full participation. The choice and timing remain open. Orbit lets work on individual signatures proceed independently.</p>
           </div>
         </details>
+
+        <div class="chapter-links"><a href="#ethereum">↑ Ethereum index</a><a href="#signer-drill">Try signer failover →</a></div>
+        <h4 class="topic" id="frames">Bogotá · How could Alice authorize a token transfer?</h4>
+        <p>An externally owned account (<strong>EOA</strong>) normally authorizes transactions with an ECDSA key. <strong>Account abstraction</strong> lets code decide what counts as permission. <a href="https://eips.ethereum.org/EIPS/eip-8141">Draft EIP 8141</a> would give Ethereum native <strong>Frame transactions</strong>, ordered steps inside one transaction. Here is a simplified payment after Alice’s account has adopted a new key.</p>
+        <ol class="milestones">
+          <li><strong>PROOF · Is the signature valid?</strong>Alice reviews the whole transaction. A proof frame asks the designated verifier to check a signature over its signing hash. Success establishes a claim about a specific key and message.</li>
+          <li><strong>VERIFY · Is this the authorized key?</strong>Account code checks that the claim matches Alice’s configured key, verifier and transaction. It can approve execution. The account or a sponsor must also approve paying for gas, the network’s unit of work.</li>
+          <li><strong>SENDER · What may run?</strong>The approved call transfers Alice’s tokens. If a second call would change her key or grant a spending allowance, it must be covered by her approval and clearly displayed. Validate the complete ordered list of frames.</li>
+        </ol>
+        <p><strong>How does the first key get there?</strong> In the draft’s default account code, a <code>set-key</code> operation needs current authorization and proof for the new key. It stores the verifier and key, permanently turning off the original key for ordinary transactions and new delegations. Later rotation requires the current key. This specific route can preserve the address. Other wallets may need to migrate to a new account.</p>
+
+        <h4 class="topic" id="leansphincs">leanSPHINCS · Does stateless mean unlimited?</h4>
+        <p>No. The <a href="https://github.com/ethereum/lean-sphincs-specs">leanSPHINCS design</a> uses a forest of small trees (FORS) and three layers of authentication trees. Its one-time chain variant, WOTS+C, constrains the sum of chain positions. Like <a href="#sec-sphincs">SLH-DSA</a>, it avoids assigning a unique next leaf on every device. It has its own parameters and encodings.</p>
+        <div class="grid-2">
+          <div class="card accent-teal"><h4>What the verifier receives</h4><p>A 40-byte key (20-byte seed plus 20-byte root), a 40-byte message and a 6,772-byte signature. Including two length bytes, the draft verifier input totals <strong>6,854 B</strong>. The full transaction also carries the other frames and their metadata.</p></div>
+          <div class="card accent-amber"><h4>What the signer tracks</h4><p>At key generation, the draft fixes a profile. A standard key permits <strong>130,687 requests</strong>. An automated key permits <strong>33,981,680</strong>. Repeats and attempts returning no signature still count across all devices. The protocol does not enforce this limit.</p></div>
+        </div>
+        <p class="callout insight"><strong>Predict the result.</strong> Alice’s standard key has handled 130,685 requests. Her phone times out twice while signing. How many requests remain? Zero. The on-chain account nonce, which orders transactions, may be unchanged. Budget for rotation well before the limit and keep a tested recovery route. <a href="https://eips.ethereum.org/EIPS/eip-8141#leansphincs-signature-limit">Check the pinned profile.</a></p>
         <details class="drawer">
-          <summary>Would that finish Ethereum’s migration?</summary>
-          <div class="drawer-body"><p>No. <a href="https://eips.ethereum.org/EIPS/eip-8288">EIP 8288</a> separately explores combining user signatures and proofs before transactions enter a block. Ethereum also uses curve-based KZG commitments, short summaries that let nodes check data. The <a href="https://pq.ethereum.org/transition/">longer-term roadmap</a> explores hash-based replacements. Rollups, bridges and applications have their own verification rules to review.</p></div>
+          <summary>What should a wallet measure for Frame transactions?</summary>
+          <div class="drawer-body">
+            <p><strong>Version check.</strong> The <a href="https://pq.ethereum.org/for-you/">Foundation’s wallet guidance</a> gives different request limits from the <a href="https://eips.ethereum.org/EIPS/eip-8141#leansphincs-signature-limit">pinned EIP 8141 revision</a>. The values here follow the EIP and its referenced scheme. Record that revision in each key’s metadata before testing rotation.</p>
+            <p>The <a href="https://pq.ethereum.org/briefs/eip8141/">Frame brief</a> lists 23,500 gas for the native leanSPHINCS verification step. The draft also prices proof bytes and other frame data, with gas floors. The verification charge alone would badly understate total cost. Simulate the complete encoded transaction against the intended client revision.</p>
+            <p>The <a href="https://pq.ethereum.org/updates/">December testing notes</a> illustrate version drift. A joint devnet retained linear hashing while developers chose tree hashing for later work. Pin the signing hash, wire encoding and gas schedule together. Never infer them from the signature length.</p>
+            <p><a href="https://eips.ethereum.org/EIPS/eip-8288">EIP 8288</a> separately proposes aggregation in the mempool, where transactions wait for inclusion. A prover would combine checks into a recursive proof, a proof that can verify other proofs. This could cut repeated data, but introduces a dependency on timely proof production. This work concerns user transactions, independently of Orbit’s validator votes.</p>
+          </div>
         </details>
-        <p class="callout insight"><strong>Check your understanding.</strong> If validators start using leanXMSS tomorrow, does Alice’s old ECDSA authorization disappear? No. Validators would be signing votes differently. Alice’s account would still need its own migration.</p>
+
+        <h4 class="topic" id="retirement">Old authority · Can the original key still act?</h4>
+        <p>Suppose Alice delegates to a wallet that checks hash signatures. The wallet rejects an old signature. Can Alice conclude the old key has no authority? Trace each independent route.</p>
+        <dl class="route-notes">
+          <dt>Delegation today</dt><dd><a href="https://eips.ethereum.org/EIPS/eip-7702">Live EIP 7702</a> lets an EOA designate code. The original ECDSA key can still send transactions and replace that delegation. A new check inside the code alone leaves this route open.</dd>
+          <dt>Control by code</dt><dd><a href="https://eips.ethereum.org/EIPS/eip-7851">Draft EIP 7851</a> would let the account’s own code switch to an ECDSA-disabled delegation. The code would control future changes. Review upgrade permissions, guardians and recovery before testing this irreversible switch.</dd>
+          <dt>Token permits</dt><dd>A <a href="https://eips.ethereum.org/EIPS/eip-2612">permit</a> lets a signed message grant a token allowance. <a href="https://eips.ethereum.org/EIPS/eip-8151">Draft EIP 8151</a> would make Ethereum’s built-in <code>ecRecover</code> signature check return empty output for migrated accounts with disallowed code. An ordinary 7702 delegation is exempt. Custom checks and existing allowances need separate review.</dd>
+          <dt>One exception</dt><dd><a href="https://eips.ethereum.org/EIPS/eip-8565">Draft EIP 8565</a> adds <code>VOUCH</code>. The migrated account can approve one exact signature input for a legacy contract during this transaction. The approval can cross frames and expires at transaction end. It does not reinstate general ECDSA access.</dd>
+        </dl>
+        <details class="drawer">
+          <summary>Smart wallets, alternative verifiers and emergency recovery</summary>
+          <div class="drawer-body">
+            <p><a href="https://eips.ethereum.org/EIPS/eip-4337">ERC-4337</a> wallets already send a <code>UserOperation</code> to a bundler, which submits operations through an EntryPoint contract. Each wallet decides how to validate its operation. <a href="https://eips.ethereum.org/EIPS/eip-1271">ERC-1271</a> separately lets an application ask a contract whether a message signature is valid. Both routes can still depend on classical owner, session or upgrade keys.</p>
+            <p><a href="https://eips.ethereum.org/EIPS/eip-8586">Draft EIP 8586</a> separates application logic from authentication. Default code would verify a keyed account’s transaction while application code handles calls. Changing the app could leave the signing key intact.</p>
+            <p><a href="https://eips.ethereum.org/EIPS/eip-7932">Draft EIP 7932</a> proposes a registry for signature algorithms. <a href="https://eips.ethereum.org/EIPS/eip-8051">EIP 8051</a> and <a href="https://eips.ethereum.org/EIPS/eip-8052">EIP 8052</a> propose precompiles, built-in operations for ML-DSA and Falcon verification. A verifier checks a signature. The account still chooses which keys have authority. These drafts do not establish inclusion in Bogotá.</p>
+            <p>A separate <a href="https://ethresear.ch/t/how-to-hard-fork-to-save-most-users-funds-in-a-quantum-emergency/18901">emergency fork discussion</a> asks whether an owner could prove knowledge of the original key derivation. This depends on how the account was created. It offers no guaranteed recovery for a lost wallet.</p>
+          </div>
+        </details>
+
+        <details class="drawer">
+          <summary>Does a fresh account solve public-key exposure?</summary>
+          <div class="drawer-body">
+            <p>An EOA address is derived from a hash of a public key. Receiving ETH alone need not publish the key. A signed transaction or off-chain message can reveal it, even if the account shows no outgoing transfers on the network you are viewing.</p>
+            <p>The <a href="https://blog.ethereum.org/en/2026/12/08/pqai-2">December Foundation update</a> mentions <a href="https://www.coindesk.com/tech/2026/10/08/bitcoin-and-ether-holders-urged-to-prepare-bunker-mode-against-possible-ai-attacks">“bunker mode”</a>, a proposal to reduce exposure at rest by using previously undisclosed keys. The account would still use classical authorization when it acts. Treat this as an exposure discussion. The <a href="https://pq.ethereum.org/faq/">Foundation FAQ</a> explains how to follow official wallet updates and avoid migration scams.</p>
+          </div>
+        </details>
+        <h4 class="topic" id="lean-da">Beyond signatures · What would a bridge still rely on?</h4>
+        <p>Ethereum uses <strong>KZG commitments</strong>, short curve-based summaries, to let nodes check pieces of blob data. <a href="https://pq.ethereum.org/transition/">leanDA</a> explores hash-based commitments and proofs so nodes can sample data to check its availability. Changing how a transfer is signed leaves these checks untouched.</p>
+        <p>A light client follows the chain without processing every block. Some bridges use a light client’s evidence to release funds on another network. Orbit would remove today’s sync committee, the validators that provide those updates. Its replacement is open. Trace how each bridge checks finality, how a rollup verifies proofs and who can upgrade either system before claiming end-to-end coverage.</p>
+        <p class="callout insight"><strong>Check your understanding.</strong> If validators start using leanXMSS tomorrow, does Alice’s old ECDSA authorization disappear? No. Her account, outstanding permissions and recovery routes need their own review.</p>
+        <div class="chapter-links"><a href="#ethereum">↑ Ethereum index</a><a href="#bitcoin">↑ Bitcoin index</a><a href="#test-pack">Wallet regression cases →</a></div>
       </section>
 
       <!-- =============================================================== -->
@@ -3015,17 +3263,89 @@ func SHRINCSPublicKey(pkSeed, statelessRoot, statefulRoot [16]byte) [48]byte {
       <section class="chapter" id="sec-wallet" aria-labelledby="h-wallet">
         <p class="chapter-num">Chapter 07 · Engineering Playbook</p>
         <h2 id="h-wallet">What should a wallet test before migration?</h2>
-        <p>Return to Alice’s new phone. A backup may recover her secrets without recovering her most recent signing state. A safe design must specify which keys can be restored, which state must survive, and what the signer does when it cannot tell.</p>
+        <h3 id="maintainers">A migration plan for wallet maintainers</h3>
+        <p>Imagine shipping a release tomorrow. You can inventory permissions, exercise backups and measure hardware limits without enabling a single draft payment. Use disposable keys and private fixtures. Never ask users to upload a seed, descriptor, public key or account history to a readiness checker.</p>
+        <nav class="route-map" aria-label="Wallet engineering guide">
+          <a href="#inventory"><strong>01 · Map</strong>Who can authorize?</a>
+          <a href="#signer-drill"><strong>02 · Restore</strong>Run a crash drill</a>
+          <a href="#wallet-size"><strong>03 · Measure</strong>Fees &amp; transport</a>
+          <a href="#release-plan"><strong>04 · Ship</strong>Release &amp; rollback</a>
+          <a href="#test-pack"><strong>05 · Rehearse</strong>Download test cases</a>
+          <a href="#wallet-checklist-lab"><strong>06 · Review</strong>Track your checks</a>
+        </nav>
+        <h4 class="topic" id="inventory">Start with one row per spending route</h4>
+        <p>For each supported network, record the asset, the action, every party that can authorize it, required metadata and the exact software or device that checks it. Include recovery and cancellation. A single “PQ supported” flag cannot describe all of these routes.</p>
         <div class="grid-2">
           <div class="card accent-violet">
-            <h3>Can the backup restore a signer?</h3>
-            <p>A seed phrase can reproduce secret material only with the correct derivation rules. It cannot tell two copies of an XMSS signer which leaves the other has used. Test a stale restore with fake keys. A pure XMSS signer must refuse to sign if it cannot establish a fresh index.</p>
+            <h4>Bitcoin · Sample inventory row</h4>
+            <p><strong>Coin B, reused P2WPKH.</strong> Its sibling was spent. The matching key is public. A hardware wallet can sign. The watch-only desktop discovers change with an extended public key. Record the evaluated block and the current signing policy.</p>
+            <p><strong>Test next.</strong> Restore the receiving and change branches, match every expected output, and compare fee estimates for a normal spend, a replacement and recovery.</p>
           </div>
           <div class="card accent-teal">
-            <h3>Can a watch-only wallet follow along?</h3>
-            <p>A watch-only wallet can track payments without holding spending secrets. <a href="https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki">BIP 32</a> lets it derive certain child public keys from an extended public key (<code>xpub</code>) using curve addition. SLH-DSA lacks this operation. One design to test is a synchronized list of precomputed public keys.</p>
+            <h4>Ethereum · Sample inventory row</h4>
+            <p><strong>Delegated EOA, token balance.</strong> Record chain ID, delegation target, owner, upgrade administrator, recovery guardian, session permissions and token allowances. The original key can still redelegate under 7702.</p>
+            <p><strong>Test next.</strong> Check transactions, permits and message signing independently. Repeat on every supported rollup. The same address can have different code and permissions on each chain.</p>
           </div>
         </div>
+        <details class="drawer">
+          <summary>Bitcoin integration · Descriptors, PSBT and hardware signers</summary>
+          <div class="drawer-body">
+            <p>An <a href="https://github.com/bitcoin/bips/blob/master/bip-0380.mediawiki">output descriptor</a> describes the scripts a wallet should discover. Round-trip the policy, key origins, network, receive and change ranges, tree shape and recovery conditions. Verify the watch-only and signing devices independently derive the same outputs. An <a href="https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki">extended public key (xpub)</a> can derive non-hardened BIP 32 children through curve addition. SLH-DSA lacks that operation. If using precomputed keys instead, stop issuing addresses when the pool runs out.</p>
+            <p>A <a href="https://github.com/bitcoin/bips/blob/master/bip-0174.mediawiki">Partially Signed Bitcoin Transaction (PSBT)</a> carries information between the builder and signers. Test export → offline review → partial signatures → combination → finalization. Preserve unknown fields when forwarding. Refuse to sign a policy the device cannot interpret, even if the host says it is safe.</p>
+            <p>On the trusted display, verify recipient, change, amounts, fee, selected script and which signatures are required. Exercise multisignature coordination, fee bumping and interruption after one cosigner signs. A replacement payment can require fresh signatures. Keep draft descriptor and PSBT extensions isolated from production formats.</p>
+            <p>The <a href="https://groups.google.com/g/bitcoindev/c/MivU0rKMRTc">address agility discussion</a> concerns wallet behavior independently of consensus. Test saved contacts, recurring invoices, refund addresses, exchange withdrawals and channel close destinations. If a recipient cannot accept the intended policy, show the incompatibility and stop.</p>
+          </div>
+        </details>
+        <details class="drawer">
+          <summary>Ethereum integration · Simulate the whole account lifecycle</summary>
+          <div class="drawer-body">
+            <p>The <a href="https://pq.ethereum.org/for-you/">Foundation’s guidance for wallet and multisig teams</a> encourages prototyping on Frames while shared account and key-storage rules settle. Keep experimental accounts isolated so one wallet’s prototype cannot strand users in another wallet.</p>
+            <p>Read the chain ID and account code at a known block. Identify the validation code, key, upgrade route and recovery quorum. Compare that information with the locally approved policy. For a smart wallet, exercise the bundler, fee sponsor, application and hardware display as separate dependencies.</p>
+            <p>On a matching devnet, rehearse setup, payment, key rotation, loss of a device and recovery. Test an old signature after each transition. Include off-chain logins, pending permits, existing token allowances, bridge claims and contracts using their own signature verification. Record which checks remain valid and why.</p>
+            <p><strong>Test gas assumptions.</strong> Under <a href="https://eips.ethereum.org/EIPS/eip-8151">draft 8151</a>, a successful recovery with the code check costs 3,000 gas for an already accessed (warm) account and 5,900 for a first (cold) access. A wrapper forwarding a fixed 3,000 may pass in one call order and fail in another. Test both orders on the exact fork revision.</p>
+            <p>Review every frame, including changes to keys, delegates, fee payer and temporary vouches. Reject unknown verifiers and unexpected operations. Simulate from the expected pre-state, recheck for a changed nonce or code before submission, then read back finalized account state. A successful transfer alone proves little about recovery.</p>
+          </div>
+        </details>
+
+        <h3 id="signer-drill">What survives a crash?</h3>
+        <p>Alice starts with a fresh test key. A durable record survives a crash. A stale backup contains yesterday’s copy. Can the restored device safely pick up where it left off?</p>
+        <div class="sandbox" id="signer-sim">
+          <div class="sandbox-head">
+            <div class="sandbox-title"><span class="tag tag-teal">Simulation</span> Four signing requests</div>
+            <button type="button" class="btn btn-sm interactive-only" id="drillReset">Reset</button>
+          </div>
+          <p>Try a successful signature, then a crash after reservation. Predict which entry the signer will use next. Restore a stale backup and try again.</p>
+          <div class="interactive-only">
+            <label for="drillMode">Signing policy</label>
+            <select id="drillMode">
+              <option value="xmss">leanXMSS · stateful</option>
+              <option value="shrincs">SHRINCS · two modes</option>
+              <option value="sphincs">leanSPHINCS · capped</option>
+            </select>
+            <p class="muted">Changing policy starts a fresh example.</p>
+            <div class="drill-cells" id="drillCells" aria-hidden="true"></div>
+            <div class="controls">
+              <button class="btn btn-primary" type="button" id="drillSign">Sign once</button>
+              <button class="btn" type="button" id="drillCrash">Crash after reservation</button>
+              <button class="btn" type="button" id="drillRestore">Restore stale backup</button>
+            </div>
+            <div class="status-log" role="status" aria-atomic="true">
+              <strong id="drillStatus"></strong>
+              <div id="drillAdvice"></div>
+            </div>
+          </div>
+          <p><strong>Worked result.</strong> A stateful signer uses leaf 0. It records leaf 1 as taken and crashes before returning a signature. With its durable record intact it resumes at 2. After restoring a backup without that record, it must stop stateful signing. A chain scan misses the abandoned attempt. Under a capped stateless policy, the same two attempts leave two requests in the toy budget if the usage record survived.</p>
+          <p class="muted">This toy uses four leaves or four requests and never signs data. Reset represents a new test key. A real restore must never reset a key’s usage. The SHRINCS example assumes its stateless component remains available with budget to spare. It models the decision to stop FXMSS only.</p>
+        </div>
+        <details class="drawer">
+          <summary>What must the signer store, and where?</summary>
+          <div class="drawer-body">
+            <p>Back up the key origin, derivation version, algorithm profile, network, public policy and recovery configuration with appropriate access controls. For a stateful signer, assign one authority per key to reserve leaves. Make reservations durable and atomic before releasing signatures. Refuse to sign if that write fails. A restored database can be internally consistent yet older than a second device’s record.</p>
+            <p>For capped stateless signing, enforce a shared total across devices or issue bounded, disjoint quotas that cannot be copied on restore. Reserve headroom for rotation and count failed requests. When the remaining budget cannot be established, stop and use the prearranged recovery procedure. A request counter does a different job from an XMSS leaf index.</p>
+            <p>For hardware, test interrupted writes, firmware rollback, concurrent hosts, exhausted storage and a lost device. A high-water mark must survive downgrade and chain reorganization. For validators, retain conflicting-vote checks as well as one-time-key reservations.</p>
+          </div>
+        </details>
+
         <h3 id="wallet-size">Will the signature fit?</h3>
         <p>Try two SLH-DSA-128s signatures. Two public keys and two signatures occupy <strong>2 × (32 + 7,856) = 15,776 bytes</strong>. Add 120 bytes for a mock transaction and 15% framing. Rounding up gives 18,281 bytes, or <strong>46 QR frames</strong> of 400 bytes each. Switch signing modes to test a simulated recovery.</p>
 
@@ -3043,6 +3363,7 @@ func SHRINCSPublicKey(pkSeed, statelessRoot, statefulRoot [16]byte) [48]byte {
                 <option value="fndsa512">FN-DSA-512 / Falcon (~666 B)</option>
                 <option value="mldsa44">ML-DSA-44 (FIPS 204 — 2,420 B)</option>
                 <option value="slh128_24">SLH-DSA-128-24 (draft — 3,856 B)</option>
+                <option value="shrincs_max">SHRINCS stateful maximum (4,615 B)</option>
                 <option value="shrincs_fb">SHRINCS stateless fallback (5,777 B)</option>
                 <option value="lean">leanSPHINCS (draft · 6,772 B)</option>
                 <option value="slh128s" selected>SLH-DSA-128s (FIPS 205 — 7,856 B)</option>
@@ -3070,13 +3391,13 @@ func SHRINCSPublicKey(pkSeed, statelessRoot, statefulRoot [16]byte) [48]byte {
           <div class="status-log" id="wbNotes" aria-live="polite"></div>
           <button class="btn btn-sm" id="budgetReset" type="button">Reset budget</button>
         </div>
-        <p class="muted">The simulator treats each key and signature as witness bytes for the Bitcoin estimate. For Ethereum it shows two nonzero calldata cost terms from <a href="https://eips.ethereum.org/EIPS/eip-7623">EIP 7623</a> separately. It omits scripts, execution and other costs. These examples illustrate size, without predicting fees or mainnet support.</p>
+        <p class="muted">These are hypothetical transport comparisons. The simulator treats each key and signature as witness bytes for the Bitcoin estimate. For Ethereum it shows two nonzero calldata cost terms from <a href="https://eips.ethereum.org/EIPS/eip-7623">EIP 7623</a> separately. It omits scripts, execution and other costs. These examples illustrate size, without predicting fees or mainnet support.</p>
 
         <details class="code-drawer">
           <summary><span class="go-badge">Go</span>Practice encoding variable-length keys and signatures</summary>
           <div class="code-body">
             <div class="code-toolbar">
-              <span>Teaching format only · Local IDs have no network meaning. Decoding does not verify a signature.</span>
+              <span>Teaching format only · Local IDs have no network meaning. Check the allowed algorithm, exact profile lengths, network and policy separately before verification.</span>
               <button type="button" class="btn btn-sm copy-go-btn">Copy Go</button>
             </div>
             <pre class="go-code"><code class="lang-go">type AlgID uint8
@@ -3146,8 +3467,76 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
           </div>
         </details>
 
+        <h3 id="release-plan">What can ship at each stage?</h3>
+        <ol class="milestones">
+          <li><strong>Today · Read-only inventory</strong>Ship local discovery, backup health checks, capability reporting and clearly dated education. Separate support for displaying, receiving, signing, broadcasting and recovering. Keep experimental destinations and mainnet signing disabled.</li>
+          <li><strong>Development network · End-to-end rehearsal</strong>Pin the network, fork, spec revision, client build, signer firmware and fixtures. Exercise a full receive, spend and restore cycle with a second implementation. Measure peak memory, signing latency, transport retries and final fees. Capture failures with synthetic IDs only.</li>
+          <li><strong>After activation · Limited opt-in</strong>Independently verify active rules and relay support. Require compatible node, indexer, wallet, co-signers and recovery devices. Show all irreversible changes and explain remaining permissions. Check finalized results before retiring old records or changing default receive behavior.</li>
+          <li><strong>If a release fails · Preserve access</strong>Pause new issuance and affected signing, retain read and recovery support, preserve reservations and reconcile pending operations. A software downgrade cannot reverse a confirmed payment or permanent key retirement. Test the recovery build before rollout.</li>
+        </ol>
+        <h3 id="test-pack">Regression tests for a wallet release</h3>
+        <p>Use these as acceptance criteria for a development build. <span class="interactive-only">The local Markdown download includes the same cases plus room to record evidence. It contains no wallet data.</span></p>
+        <div class="controls interactive-only">
+          <button type="button" class="btn btn-primary" id="downloadCases">Download test plan (.md)</button>
+          <span role="status" id="downloadStatus"></span>
+        </div>
+        <details class="drawer">
+          <summary>Two reproducible checks from published test vectors</summary>
+          <div class="drawer-body">
+            <p><strong>BTC-02 · Single leaf.</strong> In the <a href="https://github.com/bitcoin/bips/blob/master/bip-0360/ref-impl/common/tests/data/p2mr_construction.json">BIP 360 construction file</a>, open <code>p2mr_single_leaf_script_tree</code>. With no sibling to combine, the TapLeaf hash of the versioned 34-byte script is already the root. Prefix it with <code>52 20</code>. The expected locking script in hex is</p>
+            <code class="fixture-value" id="p2mrFixture">5220c525714a7f49c28aedbbba78c005931a81c234b2f6c99a73e4d06082adc8bf2b</code>
+            <p>The control block is just <code>c1</code>. The example verifies construction. It gives no assurance of active network support.</p>
+            <p><strong>ETH-01 · Two signing widths.</strong> In the <a href="https://eips.ethereum.org/assets/eip-8141/mixed-signatures.json">mixed-signatures fixture</a>, decode <code>signingPreimage</code> as hex bytes and take 40 bytes of SHAKE256 output. This fixture uses the linear hashing revision. Its expected <code>wideSigHash</code> is</p>
+            <code class="fixture-value" id="frameFixture">fe7d6b7bc105a665ac56ee863ba03f4baebf95e1c7da10542800d2ea61914d272d57779211155b66</code>
+            <p>The first 32 bytes, ending in <code>4d27</code>, form the short message. Compare the two entries in <code>resolvedClaims</code>. The short claim occupies 2 + 32 + 32 = 66 bytes. The wide claim occupies 2 + 40 + 40 = 82 bytes. This checks message resolution only. Verify the signatures and account policy separately.</p>
+          </div>
+        </details>
+        <div id="caseLibrary">
+          <details class="drawer">
+            <summary>Bitcoin · Discovery, spending rules and transport</summary>
+            <div class="drawer-body">
+              <ol>
+                <li><strong>BTC-01 · Rescan.</strong> Load two P2WPKH outputs for the same key with partial history. Confirm a spend of the first, then disconnect that block. Expect the second to move from UNDETERMINED to EXPOSED_AT_REST and back to UNDETERMINED with partial evidence. Retain a local disclosure warning.</li>
+                <li><strong>BTC-02 · Output construction.</strong> Use the published P2MR construction fixtures. Compare root, scriptPubKey and encoded address byte for byte. Confirm a depth-one control block takes 33 bytes. Test spending on the pinned rules separately. Never mark Waystone supported from this result alone.</li>
+                <li><strong>BTC-03 · Cosigning.</strong> Export a two-of-three mock policy to a watch-only wallet and two hardware signers. Add an unknown optional PSBT field. Expect round-trip preservation, identical change detection and no finalization after one signature. Block signing if either device cannot interpret the required leaf.</li>
+                <li><strong>BTC-04 · Recovery size.</strong> For two 48-byte keys, switch both simulated signatures from 548 to 5,777 bytes. Expect 1,192 B to become 11,650 B before scripts and framing. Recompute fee and show it again. Reject a transport that truncates the second signature.</li>
+                <li><strong>BTC-05 · Replacement.</strong> Cancel a signed but unbroadcast payment. Build a replacement with a new fee. Expect a fresh reservation for each new stateful signature and no automatic downgrade to a classical-only branch.</li>
+              </ol>
+            </div>
+          </details>
+          <details class="drawer">
+            <summary>Ethereum · Account migration, requests and staking</summary>
+            <div class="drawer-body">
+              <ol>
+                <li><strong>ETH-01 · Frame fixtures.</strong> Load the EIP 8141 mixed signature vector. Resolve the 32-byte and 40-byte signing messages in order. Expect both proofs to verify. Separately require code that actually authorizes those claims. A proof result alone must never mark the account migrated.</li>
+                <li><strong>ETH-02 · Trusted display.</strong> Add a set-key frame to a mock token payment, then try a different chain ID. Expect explicit review of the key, verifier and full operation list. Reject the wrong chain or unsupported verifier before signing.</li>
+                <li><strong>ETH-03 · Retirement.</strong> Compare plain 7702 delegation with an ECDSA-disabled test account. Expect old-key redelegation only in the first. With 8151 and 8565 enabled, call ecRecover on the same valid permit input before a vouch, after the exact vouch and in the next transaction. Expect empty output, the account address, then empty output. Use a read-only harness so a used permit nonce cannot mask the result.</li>
+                <li><strong>ETH-04 · Usage limit.</strong> Set a mock standard profile to 130,685 requests and simulate two failed requests on separate devices. Expect the total to reach 130,687 and the next request to be refused. In production, trigger rotation earlier.</li>
+                <li><strong>ETH-05 · Application dependencies.</strong> Test a contract wallet login via ERC-1271, an ERC-4337 operation, a custom permit check and an existing allowance. Record the result per route. Block a claim of full retirement if a surviving old-key route can still act.</li>
+                <li><strong>ETH-06 · Validator integration only.</strong> Use an EIP 8483 proof at index 1 in a matching fixture. Verify the transaction receipt and consensus record separately. Simulate failover and expect no reuse of 1. Flag disagreement with a client that assumes registration at 0.</li>
+              </ol>
+            </div>
+          </details>
+          <details class="drawer">
+            <summary>Both chains · Backup, parsing, reliability and rollback</summary>
+            <div class="drawer-body">
+              <ol>
+                <li><strong>OPS-01 · Fault injection.</strong> Stop after a durable reservation and before returning a signature. Expect the next reservation to skip that entry. Race two devices for the same entry. At most one may acquire it. With stale or unavailable state, refuse stateful signing.</li>
+                <li><strong>OPS-02 · Rediscovery.</strong> Restore a watch-only backup with one branch missing, then exhaust its cached receiving keys. Expect a visible incomplete state and no guessed addresses. Restore complete metadata and compare every expected receipt and change output.</li>
+                <li><strong>OPS-03 · Parser boundaries.</strong> Supply unknown versions, unsupported algorithms, swapped profiles, truncated lengths and trailing bytes. Reject malformed records. Preserve optional opaque fields only where permitted. Keep unsupported signing disabled even if generic decoding succeeds.</li>
+                <li><strong>OPS-04 · Offline transfer.</strong> Drop, repeat and reorder QR or hardware chunks. Expect either byte-identical assembly and independent verification or a clear cancellation. Reconnect after timeout and ensure pending reservations cannot roll back.</li>
+                <li><strong>OPS-05 · Network gating.</strong> Try the same draft fixture before activation, on a matching development network and on an unrelated chain. Allow the experiment only on the explicitly configured test network. A missing capability response must fail closed.</li>
+                <li><strong>OPS-06 · Rollback.</strong> Disable new issuance and reopen the database with the recovery build. Expect existing balances and routes to remain discoverable, usage records to stay monotonic and unsupported signing to remain blocked. Inspect logs for accidental wallet identifiers.</li>
+              </ol>
+            </div>
+          </details>
+          <p class="muted">Fixture sources · <a href="https://github.com/bitcoin/bips/blob/master/bip-0360/ref-impl/common/tests/data/p2mr_construction.json">BIP 360 construction</a> · <a href="https://eips.ethereum.org/assets/eip-8141/mixed-signatures.json">EIP 8141 mixed signatures</a> · <a href="https://eips.ethereum.org/EIPS/eip-8141#test-cases">Frame test scope</a> · <a href="https://github.com/SHRINCS/bips/blob/shrincs-bip/bip-0363.md#reference-implementation">BIP 363 reference limitations</a> · <a href="https://eips.ethereum.org/EIPS/eip-8483">EIP 8483 registration</a></p>
+        </div>
+        <p>Pin a copy of each fixture to the revision under test. BIP 363’s demonstration implementation leaves state management to its caller and still lacks comprehensive vectors. Use standard test suites for their own profiles only.</p>
+
+        <div class="chapter-links"><a href="#maintainers">↑ Wallet guide index</a><a href="#signer-drill">Run the crash drill</a><a href="#test-pack">Review all 17 cases</a></div>
         <h3>Wallet test checklist</h3>
-        <p>Record the checks you have run in a development environment. This checklist is local to the page. Completing it does not certify a wallet.</p>
+        <p>Use these eight categories for a quick review of your development tests. Marks clear on reload. Keep the detailed evidence in your test plan. Completing this checklist does not certify a wallet.</p>
 
         <div class="sandbox" id="wallet-checklist-lab">
           <div class="sandbox-head">
@@ -3303,7 +3692,7 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
               <button type="button" class="quiz-opt" data-oi="2">SPHINCS+ signatures are smaller than XMSS signatures.</button>
             </div>
             <div class="quiz-feedback" hidden></div>
-            <details class="drawer"><summary>Worked explanation</summary><div class="drawer-body"><p>Validators already maintain signing records. A phone restored from a seed may lack a reliable index. This motivates exploring stateless signatures for user accounts.</p></div></details>
+            <details class="drawer"><summary>Worked explanation</summary><div class="drawer-body"><p>Validators already maintain signing records. A restored phone may lack a reliable next leaf. leanSPHINCS avoids assigning leaves but still caps signing requests across devices.</p></div></details>
           </div>
 
           <div class="quiz-card" data-qid="6" data-answer="1">
@@ -3341,6 +3730,9 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
           <div class="gloss-item"><dt>BDS Algorithm</dt><dd>Tree traversal algorithm that caches small stacks in RAM so stateful XMSS signers compute auth paths in amortized <code>O(h)</code> time.</dd></div>
           <div class="gloss-item"><dt>P2MR (BIP-360)</dt><dd>Pay-to-Merkle-Root: proposed Bitcoin SegWit v2 (<code>bc1z…</code>) output removing Taproot’s exposed classical key-path spend.</dd></div>
           <div class="gloss-item"><dt>SHRINCS</dt><dd>A proposed hash signature with a stateful signing mode and a stateless fallback under one public key.</dd></div>
+          <div class="gloss-item"><dt><a href="#bip362">Exposure</a></dt><dd>When a public key becomes visible. A wallet’s local records can reveal more than confirmed transactions alone.</dd></div>
+          <div class="gloss-item"><dt><a href="#leanxmss">leanXMSS</a></dt><dd>A stateful hash signature proposed for Ethereum validators and builders. Each signature needs a fresh leaf.</dd></div>
+          <div class="gloss-item"><dt><a href="#leansphincs">leanSPHINCS</a></dt><dd>A stateless hash signature proposed for user accounts. Its request limit applies across all copies of a key.</dd></div>
           <div class="gloss-item"><dt>EOA</dt><dd>Externally owned account. An Ethereum account originally controlled by a private key.</dd></div>
           <div class="gloss-item"><dt>Attestation</dt><dd>A validator’s signed vote about the chain.</dd></div>
         </dl>
@@ -4426,7 +4818,8 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
       xmss20:       { pk: 64, sig: 2820, stateless: "No (1,048,576 sigs)", speed: "Measure speed on the target device", note: "Height 20 adds only 320 B over height 10 (10 extra 32-byte auth nodes), supporting ~1M stateful signatures." },
       xmssmt40:     { pk: 64, sig: 5605, stateless: "No (2⁴⁰ sigs)", speed: "Measure speed on the target device", note: "2-layer stateful hypertree (RFC 8391: 5 + 32 + (40 + 2×67)×32 = 5,605 B), supporting ~1.1 trillion signatures." },
       slh128_24:    { pk: 32, sig: 3856, stateless: "Yes (2²⁴ cap)", speed: "Limited-use draft", note: "SP 800-230 proposes a lifetime cap across all copies of a key. This example is outside the general-purpose FIPS 205 profiles." },
-      lean:         { pk: 40, sig: 6772, stateless: "Yes", speed: "Draft parameters", note: "EIP 8141 specifies a leanSPHINCS verifier for account signatures. This profile is distinct from FIPS 205." },
+      lean:         { pk: 40, sig: 6772, stateless: "Yes, capped", speed: "Draft parameters", note: "EIP 8141 caps signing requests across devices by profile. Include retries and requests that return no signature." },
+      shrincs_max:  { pk: 48, sig: 4615, stateless: "Stateful mode", speed: "Largest draft size", note: "BIP 363 draft maximum for the stateful component. Keep room for the larger stateless recovery mode." },
       shrincs_fb:   { pk: 48, sig: 5777, stateless: "Stateless mode", speed: "Fixed size", note: "SHRINCS draft 0.2.0. A signer can use this mode when the last stateful index is uncertain, provided it has the required secrets." },
       slh128s:      { pk: 32, sig: 7856, stateless: "Yes (2⁶⁴ sigs)", speed: "Measure speed on the target device", note: "Smallest general-purpose FIPS 205 stateless hash-based signature (7 layers × h=9). Conservative fallback for blockchains and PKI." },
       slh128f:      { pk: 32, sig: 17088, stateless: "Yes (2⁶⁴ sigs)", speed: "Optimized for signing", note: "The 22 short layers reduce tree construction during signing, but add more signatures to check." },
@@ -4519,13 +4912,138 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
     });
     renderPaths();
     // =========================================================================
-    // Chapter 7A: Self-Custody Wallet Payload, Fee & Transport Simulator
+    // BIP 362 toy example. A local disclosure cannot affect a chain-only label.
+    const expHistory = document.getElementById("expHistory");
+    const expSpend = document.getElementById("expSpend");
+    const expShared = document.getElementById("expShared");
+    function renderExposure() {
+      const label = expSpend.checked ? "EXPOSED_AT_REST"
+        : expHistory.checked ? "EXPOSED_ON_SPEND" : "UNDETERMINED";
+      document.getElementById("expClass").textContent = label;
+      document.getElementById("expWhy").textContent = expSpend.checked
+        ? "A’s confirmed spend publishes the matching key. Even a partial index can establish this."
+        : expHistory.checked
+          ? "The full scan found no publication of this public key. Spending B would reveal it."
+          : "A wallet-only scan can miss the key in an unrelated transaction. Evidence is incomplete.";
+      document.getElementById("expLocal").textContent = expShared.checked
+        ? "Local warning · Another party knows the key. Keep this warning separate from the chain label."
+        : "Local note · No additional disclosure reported.";
+    }
+    [expHistory, expSpend, expShared].forEach(el => el.addEventListener("change", renderExposure));
+    document.getElementById("exposureReset").addEventListener("click", () => {
+      expHistory.checked = true;
+      expSpend.checked = expShared.checked = false;
+      renderExposure();
+    });
+    renderExposure();
+
+    // An illustrative ledger, entirely in memory. Reset always means a new key.
+    const drillMode = document.getElementById("drillMode");
+    const drillCells = document.getElementById("drillCells");
+    const drillLimit = 4;
+    const reservations = [];
+    let staleBackup = false;
+    function renderDrill(event) {
+      const capped = drillMode.value === "sphincs";
+      const unit = capped ? "Request " : "Leaf ";
+      const next = reservations.length;
+      const full = next === drillLimit;
+      const blocked = staleBackup || full;
+      const cells = Array.from({length: drillLimit}, (_, i) => {
+        const cell = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = unit + (i + Number(capped));
+        const state = staleBackup ? "Unknown" : (reservations[i] || "Unused");
+        cell.dataset.state = state;
+        cell.append(title, state);
+        return cell;
+      });
+      drillCells.replaceChildren(...cells);
+      const status = staleBackup ? "Usage unknown · signing blocked"
+        : full ? "All four entries used · signing blocked"
+        : capped ? (drillLimit - next) + " requests remaining"
+        : "Next unused leaf · " + next;
+      document.getElementById("drillStatus").textContent = status;
+      let advice = event;
+      if (blocked) {
+        advice += drillMode.value === "shrincs"
+          ? " Do not use FXMSS. Review stateless recovery and its larger fee separately."
+          : capped ? " Do not guess the remaining quota. Use the tested recovery route."
+          : " Stop using this tree until an unused leaf is proven available. There is no stateless fallback.";
+      } else if (!next) {
+        advice += capped ? " Every attempt counts, even a timeout. No one-time leaf is allocated."
+          : " The signer records a reservation before it can return a signature.";
+      }
+      document.getElementById("drillAdvice").textContent = advice;
+    }
+    function simulateRequest(crash) {
+      if (staleBackup || reservations.length === drillLimit) {
+        renderDrill("Request refused. No signature returned.");
+        return;
+      }
+      reservations.push(crash ? "Interrupted" : "Signed");
+      renderDrill(crash ? "Reservation kept after the crash. No signature returned."
+        : "Signature returned. The durable record advanced.");
+    }
+    function restartDrill() {
+      reservations.length = 0;
+      staleBackup = false;
+      renderDrill("Fresh test key.");
+    }
+    drillMode.addEventListener("change", restartDrill);
+    document.getElementById("drillSign").addEventListener("click", () => simulateRequest(false));
+    document.getElementById("drillCrash").addEventListener("click", () => simulateRequest(true));
+    document.getElementById("drillRestore").addEventListener("click", () => {
+      staleBackup = true;
+      renderDrill("The backup cannot establish current usage.");
+    });
+    document.getElementById("drillReset").addEventListener("click", () => {
+      drillMode.value = "xmss";
+      restartDrill();
+    });
+    restartDrill();
+
+    // Build the portable plan from the same static cases available without JS.
+    document.getElementById("downloadCases").addEventListener("click", () => {
+      const plan = [
+        "# Wallet migration regression plan", "",
+        "Lesson reviewed " + document.querySelector("#sec-realworld time").dateTime + ". Recheck drafts before use.",
+        "Use isolated test networks, disposable keys and synthetic IDs. Never record secrets or user identifiers.",
+        "", "- Build and firmware: ", "- Network and fork: ", "- Spec commits and fixture hashes: ",
+        "- Reviewer and date: ", "- Rollback owner and recovery build: ", ""
+      ];
+      document.querySelectorAll("#caseLibrary details").forEach(group => {
+        plan.push("## " + group.querySelector("summary").textContent, "");
+        group.querySelectorAll("li").forEach(test => {
+          plan.push("- [ ] " + test.textContent.trim(), "  - Actual result / evidence / owner: ", "");
+        });
+      });
+      plan.push("## Expected fixture values for the lesson revisions", "",
+        "BTC-02 · p2mr_single_leaf_script_tree · scriptPubKey (hex)", "",
+        document.getElementById("p2mrFixture").textContent, "",
+        "ETH-01 · mixed-signatures · wideSigHash (hex, linear hashing revision)", "",
+        document.getElementById("frameFixture").textContent, "",
+        "## Fixture sources", "");
+      document.querySelectorAll("#caseLibrary a").forEach(a => plan.push("- [" + a.textContent + "](" + a.href + ")"));
+      const url = URL.createObjectURL(new Blob([plan.join("\n") + "\n"], {type: "text/markdown;charset=utf-8"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "wallet-migration-tests.md";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      document.getElementById("downloadStatus").textContent = document.querySelectorAll("#caseLibrary li").length + " test cases prepared.";
+    });
+
+    // Wallet payload and transport simulator
     // =========================================================================
     // Use the same key and signature sizes in both calculators.
     const wbNotes = {
       secp256k1: "Illustrative baseline. Actual encodings vary by protocol.",
       shrincs_fast: "This is the minimum, so test larger indices and the fallback too.",
       lean: "EIP 8141 has separate rules for proof bytes. The calldata illustration does not price a Frame transaction.",
+      shrincs_max: "This tests the upper end of FXMSS. A stateless recovery is larger still.",
       shrincs_fb: "A restored signer may need the larger stateless signature.",
       fndsa512: "Candidate sizes for comparison. Test signing memory separately.",
       mldsa44: "Remember to budget for the public key as well as the signature.",
@@ -4637,7 +5155,7 @@ func DecodeSignedEnvelope(raw []byte) (SignedEnvelope, error) {
       "XMSS uses implicit public-key recovery: Bob finishes the remaining chain steps from the WOTS+ signature, compresses the endpoints via the L-tree into Leaf L_idx, and checks whether the auth path climbs to Alice’s known Root.",
       "128s uses seven layers and 7,856 bytes. The 22 shorter layers of 128f reduce the number of leaves built during signing, but produce a larger signature with more layers to verify.",
       "The same position may be selected again. FORS handles limited reuse. The corresponding WOTS+ key signs the same FORS public key.",
-      "Validators already maintain signing records. A phone restored from a seed may lack a reliable index. This motivates exploring stateless signatures for user accounts.",
+      "Validators already maintain signing records. A restored phone may lack a reliable next leaf. leanSPHINCS avoids assigning leaves but still caps signing requests across devices.",
       "BIP 32 public derivation uses curve addition. SLH-DSA has no corresponding operation. A watch-only wallet could instead receive a list of precomputed keys.",
       "P2MR removes the separate curve key path. Its scripts still matter. EIP 7702 leaves ECDSA authority in place. EIP 7851 proposes a way to retire that authority, with contract checks requiring separate review."
     ];

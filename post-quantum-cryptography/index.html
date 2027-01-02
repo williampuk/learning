@@ -2128,7 +2128,19 @@
         <h3>What needs attention first?</h3>
         <p><strong>Harvest now, decrypt later</strong> means someone can save encrypted traffic today and try to read it years later. If Alice’s records must stay private for decades, a delay in upgrading key establishment matters now. A firmware team faces a different clock. Its devices may need to verify new updates long after they leave the factory.</p>
         <p>Quantum resistance is a design goal based on current knowledge. It offers no guarantee against future discoveries or implementation errors. Test reviewed libraries on real devices, including failure handling, side-channel protections and interoperability.</p>
-        <p>For a public ledger the urgent question is who may authorize a transfer. <a href="../hash-based-signatures/#sec-realworld">Compare Bitcoin spending rules with Ethereum account and validator proposals →</a></p>
+        <h3 id="wallet-migration">Which rules still authorize a payment?</h3>
+        <p>A signature standard defines how to check a signature. A network upgrade determines where that check can run. A wallet still has to move each asset or update its permissions. Start with the <a href="../hash-based-signatures/#sec-realworld">Bitcoin and Ethereum migration guide</a>, or follow one question below.</p>
+        <div class="grid-2">
+          <div class="card accent-violet">
+            <h4>Bitcoin · What happens to a coin I already own?</h4>
+            <p>Trace a reused key through <a href="../hash-based-signatures/#bip362">BIP 362</a>, compare <a href="../hash-based-signatures/#bip360">P2MR and Waystone</a>, and follow a <a href="../hash-based-signatures/#shrincs">SHRINCS restore</a>. Then consider <a href="../hash-based-signatures/#bip361">sunset and Hourglass proposals</a> for unmoved coins.</p>
+          </div>
+          <div class="card accent-teal">
+            <h4>Ethereum · Who signed the vote and the payment?</h4>
+            <p>Separate <a href="../hash-based-signatures/#leanxmss">leanXMSS registration</a> and <a href="../hash-based-signatures/#orbit">PQ Orbit</a> from <a href="../hash-based-signatures/#frames">Frames and leanSPHINCS</a>. Check whether <a href="../hash-based-signatures/#retirement">the original account key still works</a>.</p>
+          </div>
+        </div>
+        <p><strong>Maintaining a wallet?</strong> <a href="../hash-based-signatures/#maintainers">Map the signing routes</a>, <a href="../hash-based-signatures/#signer-drill">simulate a crash</a> or <a href="../hash-based-signatures/#test-pack">download the regression test plan</a>.</p>
 
         <div class="lab" id="lab-decision">
           <div class="lab-head">
@@ -3676,7 +3688,7 @@
       wallet: {
         question: 'Can the old key still authorize a transfer?',
         test: 'Map every spending and recovery rule in a mock wallet. Include older signing methods, contract approvals and backup devices.',
-        reason: 'Consensus rules determine which signatures the network accepts. Explore <a href="../hash-based-signatures/#proposal-lab">the spending-path lab</a> with simulated funds.'
+        reason: 'Consensus rules determine which signatures the network accepts. Explore <a href="../hash-based-signatures/#proposal-lab">the spending-path lab</a> and <a href="../hash-based-signatures/#test-pack">wallet regression tests</a> with simulated funds.'
       }
     };
     const scenBtns = $$('#scenarioBtns [data-scen]');
