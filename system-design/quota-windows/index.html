@@ -1,0 +1,2870 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="description" content="A visual system design guide to quota windows, resets, rate-limiting strategies, multi-tier atomic admission, streaming reservations, and scaling global resets to a billion accounts.">
+  <title>Quota Windows &amp; Resets — A Visual System Design Guide</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%232e3b52' stroke-width='2.6'/%3E%3Cpath d='M16 5a11 11 0 1 1-11 11' fill='none' stroke='%236be8c6' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M16 10v6l4.5 2.8' fill='none' stroke='%23f2f6fd' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../breadcrumb.css">
+  <style>
+    :root,
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --bg-deep: #080b12;
+      --surface: #121825;
+      --raised: #192233;
+      --inset: #0d131f;
+      --line: #283449;
+      --line-strong: #3d4e6b;
+      --ink: #f2f6fd;
+      --text: #ced9ea;
+      --muted: #98a8c0;
+      --mint: #6be8c6;
+      --mint-bg: rgba(107, 232, 198, 0.13);
+      --mint-border: #398977;
+      --on-mint: #06211a;
+      --blue: #8ab8ff;
+      --blue-bg: rgba(138, 184, 255, 0.14);
+      --blue-border: #4d78ba;
+      --gold: #ffc978;
+      --gold-bg: rgba(255, 201, 120, 0.14);
+      --gold-border: #9a7230;
+      --on-gold: #261600;
+      --coral: #ff8c9a;
+      --coral-bg: rgba(255, 140, 154, 0.14);
+      --coral-border: #a34c5a;
+      --on-coral: #26060b;
+      --violet: #c2b2ff;
+      --violet-bg: rgba(194, 178, 255, 0.14);
+      --violet-border: #6f5da8;
+      --code-bg: #090e16;
+      --code-fg: #dce8fa;
+      --syn-kw: #b8a6ff;
+      --syn-ty: #73e0c8;
+      --syn-fn: #8ab8ff;
+      --syn-str: #9ae3a1;
+      --syn-num: #ffc978;
+      --syn-cm: #91a4be;
+      --hatch: repeating-linear-gradient(125deg, #1b2535 0 2px, #111824 2px 7px);
+      --shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+      --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --radius: 15px;
+      --radius-sm: 9px;
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f7fb;
+      --bg-deep: #e9eef6;
+      --surface: #ffffff;
+      --raised: #edf2f8;
+      --inset: #f3f6fb;
+      --line: #d3dce8;
+      --line-strong: #9fb0c8;
+      --ink: #111827;
+      --text: #273244;
+      --muted: #4b5a70;
+      --mint: #0a755d;
+      --mint-bg: rgba(10, 117, 93, 0.10);
+      --mint-border: #5da693;
+      --on-mint: #ffffff;
+      --blue: #1559b7;
+      --blue-bg: rgba(21, 89, 183, 0.10);
+      --blue-border: #76a2dc;
+      --gold: #945400;
+      --gold-bg: rgba(148, 84, 0, 0.10);
+      --gold-border: #d19d49;
+      --on-gold: #ffffff;
+      --coral: #bd2037;
+      --coral-bg: rgba(189, 32, 55, 0.10);
+      --coral-border: #dc8390;
+      --on-coral: #ffffff;
+      --violet: #5835c2;
+      --violet-bg: rgba(88, 53, 194, 0.10);
+      --violet-border: #9f8ae0;
+      --code-bg: #f1f5fb;
+      --code-fg: #182334;
+      --syn-kw: #5835c2;
+      --syn-ty: #0a755d;
+      --syn-fn: #1559b7;
+      --syn-str: #17693a;
+      --syn-num: #945400;
+      --syn-cm: #526278;
+      --hatch: repeating-linear-gradient(125deg, #e1e8f2 0 2px, #eff3f9 2px 7px);
+      --shadow: 0 10px 26px rgba(17, 24, 39, 0.08);
+    }
+
+    * { box-sizing: border-box; min-width: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 6rem; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.66 var(--sans);
+      overflow-wrap: break-word;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .skip {
+      position: fixed;
+      top: -10rem;
+      left: 1rem;
+      z-index: 120;
+      padding: .65rem 1rem;
+      border-radius: 8px;
+      background: var(--mint);
+      color: var(--on-mint);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .skip:focus { top: 1rem; }
+
+    .shell {
+      width: min(1100px, calc(100% - 2rem));
+      margin-inline: auto;
+    }
+
+    a { color: var(--mint); text-underline-offset: .22em; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+    h1, h2, h3, h4, strong, b, th, summary { color: var(--ink); }
+    h1, h2, h3, h4, p { margin: 0; }
+    h1, h2, h3 { line-height: 1.14; letter-spacing: -.035em; }
+    h1 { font-size: clamp(2.15rem, 5vw, 3.6rem); margin: .65rem 0 1rem; }
+    h2 { font-size: clamp(1.65rem, 3.2vw, 2.35rem); margin: .45rem 0 .85rem; }
+    h3 { font-size: 1.28rem; letter-spacing: -.02em; margin: 1.8rem 0 .65rem; }
+    h4 { font-size: 1.04rem; line-height: 1.3; }
+    p { max-width: 76ch; margin: .7rem 0; }
+    .lead { font-size: 1.08rem; line-height: 1.58; color: var(--text); max-width: 70ch; }
+    .note { font-size: .9rem; line-height: 1.55; color: var(--muted); }
+    .mono { font-family: var(--mono); }
+    .mint { color: var(--mint); }
+    .blue { color: var(--blue); }
+    .gold { color: var(--gold); }
+    .coral { color: var(--coral); }
+    .violet { color: var(--violet); }
+
+    code.inline {
+      font: .88em var(--mono);
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: .08em .38em;
+      color: var(--ink);
+    }
+
+    /* Breadcrumb fallback (mirrors ../../breadcrumb.css) */
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .25rem .6rem;
+      min-width: 0;
+      padding-block: .35rem;
+      color: var(--muted);
+      font-size: .85rem;
+      line-height: 1.45;
+    }
+    .breadcrumb a { color: var(--ink); font-weight: 600; text-decoration: none; }
+    .breadcrumb a:hover, .breadcrumb a:focus-visible { text-decoration: underline; }
+
+    /* Sticky Header */
+    header.site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .45rem 1rem;
+      padding-block: .5rem;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      flex: none;
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      flex-wrap: wrap;
+    }
+    nav.chapter-nav {
+      display: flex;
+      align-items: center;
+      gap: .25rem;
+      flex-wrap: wrap;
+    }
+    nav.chapter-nav a {
+      font-size: .82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-decoration: none;
+      padding: .28rem .55rem;
+      border-radius: 7px;
+      transition: background .15s, color .15s;
+    }
+    nav.chapter-nav a:hover { background: var(--raised); color: var(--ink); }
+    nav.chapter-nav a.active { background: var(--mint-bg); color: var(--mint); }
+    .theme-btn,
+    .theme-btn[aria-pressed="true"] {
+      min-height: 34px;
+      padding: .32rem .72rem;
+      font-size: .8rem;
+      border-radius: 999px;
+      background: var(--raised);
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      flex: none;
+    }
+    .theme-btn:hover,
+    .theme-btn[aria-pressed="true"]:hover { border-color: var(--mint); }
+    #progress {
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      height: 2.5px;
+      width: 0;
+      background: linear-gradient(90deg, var(--mint), var(--blue));
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 2rem;
+      align-items: center;
+      padding: clamp(2.2rem, 5vw, 3.8rem) 0 2rem;
+    }
+    .eyebrow, .num, .tag, .stamp {
+      font: 700 .74rem/1.35 var(--mono);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--mint);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .6rem;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 26px;
+      height: 2px;
+      background: currentColor;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-top: 1.15rem;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      font: 600 .78rem/1.3 var(--mono);
+      padding: .28rem .65rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .pill strong { color: var(--ink); }
+    .hero-art {
+      width: 100%;
+      max-width: 260px;
+      margin-inline: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem;
+      box-shadow: var(--shadow);
+    }
+    .hero-art svg { width: 100%; height: auto; display: block; }
+    .hero-art figcaption {
+      margin-top: .5rem;
+      text-align: center;
+      font: 600 .75rem/1.4 var(--mono);
+      color: var(--muted);
+    }
+
+    .prereq-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .85rem;
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      margin-bottom: 1.5rem;
+    }
+    .prereq-strip div { font-size: .88rem; color: var(--muted); }
+    .prereq-strip > div > strong:first-child { display: block; color: var(--ink); font-size: .8rem; font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; margin-bottom: .25rem; }
+
+    /* Sections & Cards */
+    section {
+      padding: clamp(2.4rem, 5vw, 3.8rem) 0;
+      border-top: 1px solid var(--line);
+    }
+    section:first-of-type { border-top: none; padding-top: 1rem; }
+
+    .box {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: var(--radius);
+      margin: 1.4rem 0;
+      padding: 1.45rem;
+      box-shadow: var(--shadow);
+    }
+    .box h3 { margin: 0 0 .5rem; }
+    .box > p:first-child { margin-top: 0; }
+    .box > p:last-child { margin-bottom: 0; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1.2rem 0;
+    }
+    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid .box { margin: 0; padding: 1.2rem; box-shadow: none; }
+    .grid h4 { margin: .4rem 0 .35rem; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      flex-wrap: wrap;
+    }
+    .controls, .legend {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+      flex-wrap: wrap;
+    }
+    .legend { gap: .95rem; font-size: .82rem; color: var(--muted); margin: .75rem 0; }
+    .legend span { display: inline-flex; align-items: center; gap: .42rem; }
+    .swatch {
+      display: inline-block;
+      width: 13px;
+      height: 10px;
+      border-radius: 3px;
+      background: var(--blue);
+    }
+    .swatch.second { background: var(--mint); }
+    .swatch.skipped { background: transparent; border: 1.5px dashed var(--muted); }
+    .swatch.gap { background: var(--hatch); border: 1px solid var(--line-strong); }
+    .swatch.coral { background: var(--coral); }
+    .swatch.gold { background: var(--gold); }
+
+    /* Controls */
+    button, select {
+      font: 600 .88rem/1.3 var(--sans);
+      background: var(--raised);
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      padding: .56rem .88rem;
+      min-height: 40px;
+      cursor: pointer;
+      transition: border-color .15s, background .15s, color .15s;
+    }
+    button:hover:not(:disabled), select:hover { border-color: var(--mint); }
+    button:disabled { opacity: .42; cursor: default; }
+    button.primary, button[aria-pressed="true"] {
+      background: var(--mint);
+      color: var(--on-mint);
+      border-color: var(--mint);
+    }
+    button.preset {
+      font-size: .82rem;
+      padding: .42rem .75rem;
+      min-height: 35px;
+    }
+    button.link {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: .3rem .55rem;
+      min-height: 34px;
+    }
+    button.link:hover { color: var(--ink); border-color: var(--line); }
+
+    .slider-card {
+      border-radius: 11px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      padding: .85rem 1rem;
+      font-size: .88rem;
+      display: block;
+    }
+    .slider-card output {
+      font: 700 .86rem var(--mono);
+      color: var(--gold);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+      margin: .65rem 0 .1rem;
+      cursor: pointer;
+    }
+
+    /* Callouts & Badges */
+    .annotation {
+      border-left: 3.5px solid var(--mint);
+      padding: .85rem 1.1rem;
+      font-size: .94rem;
+      color: var(--text);
+      background: var(--mint-bg);
+      margin: 1.15rem 0 0;
+      border-radius: 0 10px 10px 0;
+    }
+    .annotation.amber { border-color: var(--gold); background: var(--gold-bg); }
+    .annotation.coral { border-color: var(--coral); background: var(--coral-bg); }
+    .annotation.blue { border-color: var(--blue); background: var(--blue-bg); }
+
+    .badge {
+      display: inline-block;
+      font: 700 .72rem/1.2 var(--mono);
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      padding: .22rem .52rem;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--raised);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .badge.ok { background: var(--mint-bg); border-color: var(--mint-border); color: var(--mint); }
+    .badge.warn { background: var(--gold-bg); border-color: var(--gold-border); color: var(--gold); }
+    .badge.bad { background: var(--coral-bg); border-color: var(--coral-border); color: var(--coral); }
+    .badge.info { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue); }
+
+    /* Details / Progressive Disclosure */
+    details {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--inset);
+      margin-top: 1rem;
+      padding: .2rem 1.1rem;
+    }
+    summary {
+      cursor: pointer;
+      padding: .85rem 0;
+      font-weight: 680;
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      list-style: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before {
+      content: "+";
+      font: 700 1.15rem/1 var(--mono);
+      color: var(--mint);
+      width: 1.1rem;
+      text-align: center;
+      flex: none;
+    }
+    details[open] summary::before { content: "−"; }
+    details > :last-child { margin-bottom: .9rem; }
+
+    ul, ol { padding-left: 1.35rem; margin: .65rem 0; }
+    li { margin: .45rem 0; }
+    li::marker { color: var(--mint); }
+
+    /* Tables */
+    .table-scroll {
+      overflow-x: auto;
+      max-width: 100%;
+      margin: 1rem 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: .9rem;
+      text-align: left;
+    }
+    th, td {
+      padding: .75rem .9rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      font: 700 .78rem/1.3 var(--mono);
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--raised);
+    }
+    td:first-child { color: var(--ink); font-weight: 640; }
+
+    /* SVG figures */
+    .svg-wrap {
+      margin: 1rem 0 .4rem;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--inset);
+      padding: .8rem;
+      overflow-x: auto;
+    }
+    .svg-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Lab 2: Algorithm Comparator */
+    .algo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .9rem;
+      margin-top: 1rem;
+    }
+    .algo-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--inset);
+      padding: .95rem 1rem;
+    }
+    .algo-card.highlight-bad { border-color: var(--coral-border); }
+    .algo-card.highlight-ok { border-color: var(--mint-border); }
+    .algo-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: .5rem;
+      margin-bottom: .35rem;
+    }
+    .algo-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem .85rem;
+      font: 600 .8rem/1.4 var(--mono);
+      color: var(--muted);
+      margin-bottom: .55rem;
+    }
+    .algo-metrics strong { color: var(--ink); }
+    .algo-strip {
+      cursor: crosshair;
+      border-radius: 6px;
+    }
+    .algo-state {
+      margin-top: .45rem;
+      font: .78rem/1.45 var(--mono);
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: .45rem .6rem;
+    }
+
+    /* Lab 3: Two-layer Simulator */
+    .steps {
+      display: flex;
+      gap: .35rem;
+      flex-wrap: wrap;
+      margin: 1rem 0 .85rem;
+    }
+    .steps button {
+      flex: 1 1 36px;
+      min-height: 36px;
+      padding: .35rem .5rem;
+      font: 700 .82rem var(--mono);
+    }
+    .steps button.past { border-color: var(--mint-border); color: var(--mint); }
+    .scene {
+      background: var(--inset);
+      border: 1px solid var(--line);
+      padding: 1.1rem 1.2rem;
+      border-radius: 12px;
+      min-height: 132px;
+      margin-bottom: .9rem;
+    }
+    .scene h3 { margin: .45rem 0 .35rem; font-size: 1.18rem; }
+    .people {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1rem 0 .9rem;
+    }
+    .person {
+      border: 1px solid var(--line-strong);
+      border-radius: 13px;
+      background: var(--inset);
+      padding: 1rem 1.05rem;
+    }
+    .meter {
+      height: 9px;
+      background: var(--line);
+      border-radius: 99px;
+      margin: .45rem 0 .35rem;
+      overflow: hidden;
+    }
+    .meter i {
+      display: block;
+      height: 100%;
+      border-radius: 99px;
+      background: var(--mint);
+      transition: width .25s ease;
+    }
+    .meter.hour i { background: var(--blue); }
+    .meter.low i { background: var(--coral); }
+    .stat { margin: .85rem 0; font-size: .88rem; }
+    .stat strong { font: 700 .86rem var(--mono); }
+    .db-layer {
+      margin-top: .85rem;
+      padding: .65rem .8rem;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px dashed var(--line-strong);
+      font: .79rem/1.55 var(--mono);
+      color: var(--muted);
+    }
+    .db-layer .db-label {
+      display: inline-block;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: .15rem;
+    }
+    .write-bar {
+      padding: .7rem .95rem;
+      border-radius: 9px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      font-size: .88rem;
+      color: var(--text);
+    }
+
+    /* Code blocks */
+    .codeblock {
+      margin: 1rem 0;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: var(--code-bg);
+    }
+    .codeblock-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .6rem;
+      padding: .4rem .9rem;
+      background: var(--raised);
+      border-bottom: 1px solid var(--line);
+      font: 600 .82rem var(--mono);
+      color: var(--blue);
+    }
+    pre {
+      overflow-x: auto;
+      max-width: 100%;
+      font: .86rem/1.62 var(--mono);
+      margin: 0;
+      padding: 1rem 1.15rem;
+      color: var(--code-fg);
+      tab-size: 4;
+    }
+    .kw { color: var(--syn-kw); font-weight: 600; }
+    .ty { color: var(--syn-ty); }
+    .fn { color: var(--syn-fn); }
+    .str { color: var(--syn-str); }
+    .num-lit { color: var(--syn-num); }
+    .cm { color: var(--syn-cm); font-style: italic; }
+
+    /* Worked Formula Card */
+    .formula-box {
+      font: 600 .88rem/1.55 var(--mono);
+      background: var(--inset);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: .65rem .85rem;
+      color: var(--blue);
+      margin-top: .7rem;
+      overflow-x: auto;
+    }
+
+    /* Quiz */
+    .quiz-item {
+      padding: 1.15rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .quiz-item:last-child { border-bottom: none; }
+    .quiz-item h4 { margin-bottom: .75rem; font-size: 1rem; }
+    .quiz-answer {
+      margin-top: .7rem;
+      font-size: .92rem;
+      line-height: 1.55;
+    }
+    .quiz-answer:empty { display: none; }
+
+    /* Footer */
+    footer {
+      padding: 2rem 0 3.5rem;
+      border-top: 1px solid var(--line);
+    }
+    footer ol { margin: 1rem 0 1.25rem; }
+    footer li { margin: .65rem 0; }
+    .footer-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem 1.25rem;
+      font-size: .9rem;
+    }
+
+    /* No-JS fallback */
+    .noscript-card {
+      margin-top: .8rem;
+      padding: .9rem 1rem;
+      border: 1px dashed var(--line-strong);
+      border-radius: 10px;
+      background: var(--inset);
+      font-size: .9rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 880px) {
+      .hero { grid-template-columns: 1fr; gap: 1.25rem; }
+      .hero-art { max-width: 300px; }
+      .prereq-strip, .grid.three, .grid.four, .algo-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .shell { width: calc(100% - 1.5rem); }
+      .grid, .people { grid-template-columns: 1fr; }
+      .box { padding: 1.05rem; }
+      .topbar { gap: .3rem .6rem; padding-block: .4rem; }
+      .topbar-left { flex: 1 1 auto; }
+      .nav-right { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: .45rem; }
+      nav.chapter-nav {
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        gap: .2rem;
+        padding-bottom: 2px;
+      }
+      nav.chapter-nav::-webkit-scrollbar { display: none; }
+      nav.chapter-nav a { font-size: .78rem; padding: .24rem .48rem; white-space: nowrap; flex: none; }
+      button, select { font-size: .84rem; padding: .5rem .72rem; }
+      th, td { padding: .6rem .65rem; font-size: .84rem; }
+      html { scroll-padding-top: 6.4rem; }
+    }
+    @media print {
+      header, button, input, select { display: none; }
+      * { print-color-adjust: exact; }
+      section { break-before: auto; }
+      .box, pre, .person { break-inside: avoid; }
+      pre { white-space: pre-wrap; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to guide content</a>
+
+  <header class="site-header">
+    <div class="shell topbar">
+      <div class="topbar-left">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="12" fill="none" stroke="var(--line-strong)" stroke-width="3"/>
+          <path d="M16 4a12 12 0 1 1-12 12" fill="none" stroke="var(--mint)" stroke-width="3" stroke-linecap="round"/>
+          <path d="M16 9v7l5 3" fill="none" stroke="var(--ink)" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="../../">Interactive Learning</a>
+          <span aria-hidden="true">/</span>
+          <a href="../">System Design</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Quota Windows &amp; Resets</span>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <nav class="chapter-nav" aria-label="Guide sections">
+          <a href="#sec-clock">1. Clocks</a>
+          <a href="#sec-algorithms">2. Burst &amp; Limits</a>
+          <a href="#sec-resets">3. Resets</a>
+          <a href="#sec-sim">4. Simulator</a>
+          <a href="#sec-code">5. Code &amp; SQL</a>
+          <a href="#sec-scale">6. Scale</a>
+          <a href="#sec-cheatsheet">7. Cheatsheet</a>
+          <a href="#sec-quiz">8. Quiz</a>
+        </nav>
+        <button type="button" class="theme-btn" id="themeToggle" aria-label="Switch to light mode" aria-pressed="false">
+          <span id="themeIcon" aria-hidden="true">☀️</span>
+          <span id="themeLabel">Light</span>
+        </button>
+      </div>
+    </div>
+    <div id="progress" aria-hidden="true"></div>
+  </header>
+
+  <main id="main" class="shell" tabindex="-1">
+    <!-- HERO -->
+    <div class="hero">
+      <div>
+        <div class="eyebrow">System Design &nbsp;/&nbsp; Quotas &amp; Rate Limiting</div>
+        <h1>When does your<br>quota <span class="mint">reset?</span></h1>
+        <p class="lead">
+          Alice subscribes on <strong>Friday at 10:00 UTC</strong> and sends her first API request on <strong>Sunday at 15:00 UTC</strong>. Which day ends her weekly allowance—and how do you reset a billion accounts in an instant without losing active charges?
+        </p>
+        <div class="hero-meta">
+          <span class="pill"><strong>5</strong> Interactive Labs</span>
+          <span class="pill"><strong>Go + SQL</strong> Audited Patterns</span>
+          <span class="pill"><strong>6</strong> Intuition Checks</span>
+        </div>
+      </div>
+
+      <figure class="hero-art">
+        <svg viewBox="0 0 240 220" role="img" aria-label="Two concentric quota clocks: outer 7-day weekly window at 75 percent and inner 5-hour burst window at 40 percent">
+          <g transform="translate(120 110) rotate(-90)" fill="none">
+            <circle r="96" stroke="var(--line-strong)" stroke-width="6" stroke-dasharray="1.5 5.2"/>
+            <circle r="80" stroke="var(--mint-bg)" stroke-width="10"/>
+            <circle r="80" stroke="var(--mint)" stroke-width="10" stroke-dasharray="377 503" stroke-linecap="round"/>
+            <circle r="56" stroke="var(--blue-bg)" stroke-width="9"/>
+            <circle r="56" stroke="var(--blue)" stroke-width="9" stroke-dasharray="141 352" stroke-linecap="round"/>
+            <circle r="37" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="2 5"/>
+          </g>
+          <g text-anchor="middle" font-family="ui-monospace,monospace" font-weight="700">
+            <text x="120" y="106" font-size="16" fill="var(--mint)">7 DAYS</text>
+            <text x="120" y="128" font-size="15" fill="var(--blue)">5 HRS</text>
+          </g>
+        </svg>
+        <figcaption>Independent clocks on one account</figcaption>
+      </figure>
+    </div>
+
+    <div class="prereq-strip" role="region" aria-label="Learning overview">
+      <div>
+        <strong>What you’ll master</strong>
+        Fixed vs. sliding vs. token-bucket windows, multi-tier atomic admission, banked/global resets, and distributed epoch fencing.
+      </div>
+      <div>
+        <strong>Prerequisites</strong>
+        Basic comfort with HTTP APIs, UTC timestamps, and SQL transactions. Every term (<em>anchor</em>, <em>epoch</em>, <em>GCRA</em>, <em>fencing</em>) is defined on first use.
+      </div>
+      <div>
+        <strong>Running example</strong>
+        Alice &amp; Bob on a dual-limit plan: <strong>100 units / 5 hours</strong> (burst) + <strong>500 units / 7 days</strong> (weekly), all timestamps in January 2027 UTC.
+      </div>
+    </div>
+
+    <!-- CHAPTER 1 -->
+    <section id="sec-clock">
+      <div class="num">01 &nbsp;/&nbsp; The Clock</div>
+      <h2>Two decisions define every fixed quota schedule</h2>
+      <p class="lead">
+        A fixed quota window gives an account a budget for a duration <code class="inline">D</code> (here, 7 days = 168 elapsed hours). Before writing a line of code, two product choices completely determine when the clock resets:
+      </p>
+
+      <div class="grid">
+        <div class="box">
+          <span class="tag blue">Decision 1 · Initial anchor</span>
+          <h4>When does Window 1 begin?</h4>
+          <p>The <strong>anchor</strong> is the instant a window starts. Under <strong>subscription anchoring</strong>, waiting two days after subscribing leaves five days in week 1. Under <strong>first-use anchoring</strong>, Alice’s first accepted request opens a full 168-hour week.</p>
+          <div class="formula-box">Subscription: start₁ = sub_time<br>First-use:    start₁ = first_accepted_req</div>
+        </div>
+        <div class="box">
+          <span class="tag">Decision 2 · Renewal rule</span>
+          <h4>What happens while Alice is away?</h4>
+          <p>A <strong>recurring</strong> cadence keeps ticking on its original grid—even across empty weeks. <strong>First-use renewal</strong> pauses idle after expiry until the next accepted request arrives (merely checking a balance never opens a clock).</p>
+          <div class="formula-box">Recurring: start = anchor + ⌊(now − anchor) / D⌋ × D<br>First-use: end   = accepted_request_time + D</div>
+        </div>
+      </div>
+
+      <p>
+        Notice the interval convention: use <strong>half-open intervals <code class="inline">[start, end)</code></strong> (<code class="inline">start &le; t &lt; end</code>). A request arriving at <em>exact</em> timestamp <code class="inline">t == end</code> belongs to the next period. Adjacent windows <code class="inline">[0, 168)</code> and <code class="inline">[168, 336)</code> tile time with zero overlap and zero 1-millisecond gap.
+      </p>
+
+      <!-- LAB 1 -->
+      <div class="box" id="lab-windows">
+        <div class="row">
+          <div>
+            <div class="tag">Lab 1 &nbsp;/&nbsp; Four-schedule timeline explorer</div>
+            <h3>Same two requests, four different deadlines</h3>
+          </div>
+          <button type="button" class="link" id="winDefaults">↺ Restore default dates</button>
+        </div>
+        <p class="note">
+          Alice subscribes <strong>Fri Jan 1 · 10:00 UTC</strong> (<code class="inline">D = 168 h</code>). Drag either request or pick an edge-case preset to see how schedules A–D diverge—including skipped recurring weeks and the exact <code class="inline">t == end</code> boundary.
+        </p>
+
+        <div class="controls" style="margin:.8rem 0 1rem" role="group" aria-label="Window schedule presets">
+          <button type="button" class="preset" data-win-preset="default">Weekend delay (default)</button>
+          <button type="button" class="preset" data-win-preset="boundary">Exact boundary (t == end)</button>
+          <button type="button" class="preset" data-win-preset="vacation">10-day vacation (skipped cycle)</button>
+          <button type="button" class="preset" data-win-preset="same">Still inside Window 1</button>
+          <button type="button" class="preset" data-win-preset="immediate">Instant start (Day 0)</button>
+        </div>
+
+        <div class="grid">
+          <label class="slider-card">
+            <span class="row"><b>Request 1 (first use)</b><output id="firstDate" for="first"></output></span>
+            <input id="first" type="range" min="0" max="96" step="1" value="53">
+          </label>
+          <label class="slider-card">
+            <span class="row"><b>Request 2 (return visit)</b><output id="backDate" for="back"></output></span>
+            <input id="back" type="range" min="168" max="456" step="1" value="264">
+          </label>
+        </div>
+
+        <div class="legend" aria-hidden="true">
+          <span><i class="swatch"></i>Window 1 (7d)</span>
+          <span><i class="swatch skipped"></i>Skipped recurring cycle</span>
+          <span><i class="swatch second"></i>Active next window (7d)</span>
+          <span><i class="swatch gap"></i>Idle (no clock)</span>
+          <span><i class="swatch gold"></i>Accepted requests</span>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="winSvg" viewBox="0 0 920 264" role="img" aria-label="Four-row timeline comparing schedules A, B, C, and D across 28 days"></svg>
+        </div>
+
+        <div class="annotation" id="winFinding" aria-live="polite"></div>
+
+        <noscript>
+          <div class="noscript-card">
+            <strong>Worked numeric example (no JS):</strong> Subscription = Jan 1 10:00, Request 1 = Jan 3 15:00 (+53h), Request 2 = Jan 12 10:00 (+264h).
+            <ul>
+              <li><strong>A (Subscription + Recurring):</strong> Window 1 = [Jan 1 10:00, Jan 8 10:00). Request 2 lands in [Jan 8 10:00, Jan 15 10:00) → expires <strong>Jan 15 10:00</strong>.</li>
+              <li><strong>B (Subscription + First-use):</strong> Window 1 ends Jan 8 10:00, idle 4 days, Request 2 opens [Jan 12 10:00, Jan 19 10:00) → expires <strong>Jan 19 10:00</strong>.</li>
+              <li><strong>C (First-use + Recurring):</strong> Window 1 = [Jan 3 15:00, Jan 10 15:00). Request 2 lands in [Jan 10 15:00, Jan 17 15:00) → expires <strong>Jan 17 15:00</strong>.</li>
+              <li><strong>D (First-use + First-use):</strong> Window 1 ends Jan 10 15:00, idle 43 hours, Request 2 opens [Jan 12 10:00, Jan 19 10:00) → expires <strong>Jan 19 10:00</strong>.</li>
+            </ul>
+          </div>
+        </noscript>
+      </div>
+
+      <details>
+        <summary>Edge cases: calendar months, daylight saving time, and probing a live account</summary>
+        <ul>
+          <li><strong>Fixed elapsed hours vs. calendar months:</strong> Storing <code class="inline">D = 168h</code> (UTC) is immune to Daylight Saving Time shifts (23-hour and 25-hour local days). Monthly billing cycles ("resets on the 31st") require explicit clamping rules (e.g., Jan 31 → Feb 28 → Mar 31) anchored to the original billing day, not repeatedly adding 30 days.</li>
+          <li><strong>How to test renewal behavior on a live product:</strong> Record the displayed weekly reset timestamp, wait cleanly past it (for example, 6 hours with zero background/shared usage), send one small request, and compare the new deadline. Exactly +7 days from the <em>old</em> deadline indicates recurring renewal; +7 days from your <em>new request</em> indicates first-use renewal. UI rounding and promotional resets can obscure single observations, so log UTC timestamps and verify twice.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- CHAPTER 2 -->
+    <section id="sec-algorithms">
+      <div class="num">02 &nbsp;/&nbsp; Burst vs. Sustained Load</div>
+      <h2>The 2× boundary spike—and how rate limiters fix it</h2>
+      <p class="lead">
+        Even a first-use window is still a <strong>fixed window</strong>: all spent units unlock at once when <code class="inline">now &ge; end</code>. That creates a classic failure mode when traffic clusters around the boundary.
+      </p>
+
+      <div class="annotation coral">
+        <strong>Concrete boundary-spike math:</strong> Suppose your API allows <strong>100 requests per hour</strong> using a fixed window. Alice sends <strong>100 requests at 00:59</strong> (accepted—hits limit) and another <strong>100 requests at 01:01</strong> (accepted—new window!). Your backend just absorbed <strong>200 requests in 2 minutes</strong>—double the intended hourly rate, concentrated into a 30× spike.
+      </div>
+
+      <!-- LAB 2 -->
+      <div class="box" id="lab-algos">
+        <div class="row">
+          <div>
+            <div class="tag">Lab 2 &nbsp;/&nbsp; Rate-limit strategy comparator</div>
+            <h3>Run the exact same traffic through four algorithms</h3>
+          </div>
+          <button type="button" class="link" id="algoReset">↺ Reset to boundary spike</button>
+        </div>
+        <p class="note">
+          Policy: <strong>10 requests per 60-second window</strong> across a 120-second timeline (<code class="inline">[0s, 60s)</code> and <code class="inline">[60s, 120s)</code>). Pick a realistic workload or click inside the request strip to add/remove traffic and inspect each algorithm’s live memory state.
+        </p>
+
+        <div class="controls" style="margin:.8rem 0" role="group" aria-label="Traffic workload presets">
+          <button type="button" class="preset" data-algo-preset="boundary" aria-pressed="true">Window-boundary spike (2×)</button>
+          <button type="button" class="preset" data-algo-preset="steady">Sustained steady load</button>
+          <button type="button" class="preset" data-algo-preset="early">Early burst + false-reject trap</button>
+          <button type="button" class="preset" data-algo-preset="retry">Retry storm at reset</button>
+        </div>
+
+        <div class="grid" style="margin:.8rem 0">
+          <label class="slider-card">
+            <span class="row"><b>Token Bucket / GCRA burst cap (B)</b><output id="burstOut" for="burstCap">5 reqs</output></span>
+            <input id="burstCap" type="range" min="2" max="10" step="1" value="5">
+          </label>
+          <div class="slider-card" style="display:flex;flex-direction:column;justify-content:space-between">
+            <span class="row"><b>Inject custom request</b><span class="note mono" id="customTimeLabel">at t = 65s</span></span>
+            <div class="controls" style="margin-top:.45rem">
+              <input id="customTime" type="range" min="0" max="119" step="1" value="65" aria-label="Custom request timestamp in seconds" style="flex:1;margin:0">
+              <button type="button" class="preset primary" id="addReqBtn">+ Add req</button>
+              <button type="button" class="preset" id="clearReqsBtn">Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="legend" aria-hidden="true">
+          <span><i class="swatch second"></i>Accepted request</span>
+          <span><i class="swatch coral"></i>Rejected (HTTP 429)</span>
+          <span><i class="swatch gold"></i>Window boundary (t = 60s)</span>
+        </div>
+
+        <div class="algo-grid" id="algoCards"></div>
+        <div class="annotation blue" id="algoFinding" aria-live="polite"></div>
+
+        <noscript>
+          <div class="noscript-card">
+            <strong>Boundary spike comparison (10 req / 60s; 10 sent at t=50..59s + 10 sent at t=61..70s):</strong>
+            Fixed Window accepts <strong>20/20</strong> (peak 60s = 20, 2× limit). Sliding Window Counter accepts <strong>11/20</strong> (weighted approximation allows +1 at t=66s). Sliding Window Log accepts exactly <strong>10/20</strong> (stores all timestamps). Token Bucket / GCRA (B=5, 1 req/6s) accepts <strong>7/20</strong>, capping initial burst to 5 and pacing recovery cleanly.
+          </div>
+        </noscript>
+      </div>
+
+      <details>
+        <summary>Why fixed windows still power billing &amp; AI product quotas (while GCRA protects API gateways)</summary>
+        <p>
+          <strong>Sliding logs</strong> store every request timestamp—<code class="inline">O(N)</code> memory per user, painful at 100k requests/week. <strong>Token buckets / GCRA</strong> (Generic Cell Rate Algorithm, storing a single <em>Theoretical Arrival Time</em> <code class="inline">TAT</code>) are ideal for smooth ingress protection, because they enforce a strict burst ceiling <code class="inline">B</code> and refill continuously in <code class="inline">O(1)</code> memory.
+        </p>
+        <p>
+          Yet user-facing product plans (like weekly AI usage caps) still favor <strong>fixed windows</strong>—usually paired with a shorter burst window (e.g., 5 hours + 7 days)—because users understand <em>"resets Tuesday at 10:00 UTC"</em>, and promotional resets or banked grants cleanly wipe a discrete counter instead of rewriting continuous refill history.
+        </p>
+      </details>
+    </section>
+
+    <!-- CHAPTER 3 -->
+    <section id="sec-resets">
+      <div class="num">03 &nbsp;/&nbsp; Multi-Tier Product Rules</div>
+      <h2>Three ways to get a fresh allowance</h2>
+      <p class="lead">
+        Production quota systems separate <strong>entitlement</strong> (your subscription plan) from <strong>consumption</strong> (one independent window per limit tier). On a dual-limit plan, the same request deducts from both the <strong>5-hour burst tier</strong> and the <strong>7-day weekly tier</strong> atomically.
+      </p>
+
+      <div class="grid three">
+        <div class="box">
+          <div class="tag blue">01 &nbsp; Scheduled</div>
+          <h4>The window expires</h4>
+          <p>When <code class="inline">now &ge; end</code>, old usage stops counting. Each tier expires independently—your weekly clock can reset while an active 5-hour clock keeps ticking.</p>
+        </div>
+        <div class="box">
+          <div class="tag gold">02 &nbsp; Banked grant</div>
+          <h4>The user redeems a reset</h4>
+          <p>Holding a grant changes nothing. Redeeming refreshes every covered tier that is below 100% full—leaving any already-full tier on its existing schedule.</p>
+        </div>
+        <div class="box">
+          <div class="tag">03 &nbsp; Automatic promotion</div>
+          <h4>An offer advances the epoch</h4>
+          <p>A global or targeted promotion refreshes selected tiers for eligible accounts. It leaves unused banked grants intact, and never refunds an already-spent grant.</p>
+        </div>
+      </div>
+
+      <p>
+        OpenAI documents these exact user-facing distinctions in its <a href="#sec-sources">Codex reset guide [1]</a>: a usage reset can move a usage window without shifting the subscription billing date, and banked grants have explicit eligibility thresholds (e.g., at least one covered tier under 80% remaining) so users don’t waste a grant when nearly full.
+      </p>
+
+      <div class="annotation amber">
+        <strong>Toy model vs. real product boundary:</strong> Public documentation intentionally allows estimated refresh times and does not specify one universal anchor rule, renewal policy, or database layout. The data model and simulations below illustrate clean, production-grade architectures—not a prediction of any specific vendor’s private clock.
+      </div>
+
+      <h3>What records belong in storage?</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Table / Entity</th>
+              <th>Key fields</th>
+              <th>Question it answers</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Subscription</td>
+              <td><code class="inline">account_id, plan_id, billing_cycle</code></td>
+              <td>Which tiers and limits apply to this account?</td>
+            </tr>
+            <tr>
+              <td>Allowance Window</td>
+              <td><code class="inline">account_id, quota_type, window_id, used, limit, end_at, epoch</code></td>
+              <td>Can this request fit, and which promotions are already applied?</td>
+            </tr>
+            <tr>
+              <td>Reset Grant</td>
+              <td><code class="inline">grant_id, owner_id, tiers[], expires_at, spent_at</code></td>
+              <td>Can Alice redeem this one-time reset right now?</td>
+            </tr>
+            <tr>
+              <td>Promotion Event</td>
+              <td><code class="inline">epoch, effective_at, audience_rule, tiers[], restart_policy</code></td>
+              <td>Which earlier usage is obsolete without rewriting every row?</td>
+            </tr>
+            <tr>
+              <td>Request Receipt</td>
+              <td><code class="inline">account_id, request_id, payload_hash, window_ids, outcome</code></td>
+              <td>Did we already charge this retry—and which window owns a late settlement?</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Notice <code class="inline">window_id</code>: keeping one row per <code class="inline">(account_id, quota_type)</code> with a monotonic <code class="inline">window_id</code> lets two tiers expire independently <em>and</em> prevents an in-flight streaming settlement from accidentally deducting from a newly reset window.
+      </p>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section id="sec-sim">
+      <div class="num">04 &nbsp;/&nbsp; Two-Layer State Simulator</div>
+      <h2>Watch effective balances run ahead of storage</h2>
+      <p class="lead">
+        Here is the central trick of scalable quota systems: <strong>reads compute fresh state lazily; writes persist it</strong>. Even after a window expires or a global promotion fires, the database row can stay untouched until the account’s next accepted mutation.
+      </p>
+
+      <!-- LAB 3 -->
+      <div class="box" id="lab-sim">
+        <div class="grid" style="margin-top:0">
+          <label class="slider-card">
+            <span class="tag" style="display:block;margin-bottom:.35rem">Scenario</span>
+            <select id="scenario" style="width:100%">
+              <option value="0">1. Banked reset, then global promotion</option>
+              <option value="1">2. Global promotion, then redemption attempt</option>
+              <option value="2">3. Independent clocks: only one tier needs reset</option>
+              <option value="3">4. Multi-tier all-or-nothing blocking</option>
+              <option value="4">5. Mid-stream reservation across a global reset</option>
+            </select>
+          </label>
+          <label class="slider-card">
+            <span class="tag blue" style="display:block;margin-bottom:.35rem">Restart policy (promotions &amp; redemptions)</span>
+            <select id="restart" style="width:100%">
+              <option value="immediate">At the reset event timestamp (immediate)</option>
+              <option value="next">On next accepted request (lazy)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="steps" class="steps" role="group" aria-label="Jump to simulation step"></div>
+        <div id="scene" class="scene" aria-live="polite"></div>
+
+        <div class="row">
+          <div class="controls">
+            <button type="button" class="link" id="rewind">↺ Start</button>
+            <button type="button" id="prev">← Back</button>
+            <button type="button" id="next" class="primary">Next →</button>
+          </div>
+          <button type="button" id="play">▶ Play</button>
+        </div>
+
+        <div class="people" id="people"></div>
+        <div class="write-bar" id="write"></div>
+
+        <noscript>
+          <div class="noscript-card">
+            <strong>Worked trace (Scenario 1, immediate restart):</strong>
+            Jan 6 10:00: Alice has 80/100 short &amp; 450/500 weekly (epoch 42), 1 banked grant. Jan 6 11:00: Alice redeems grant → both tiers reset to 0, bank = 0. Jan 7 09:00: Global promotion advances epoch 42 → 43 (<strong>0 account rows updated</strong>). Bob’s DB row still holds 300 weekly at epoch 42, while his effective balance is 500/500. When Bob spends 20 on Jan 9 13:00, his row catches up to epoch 43 and commits 20/500 ending Jan 14 09:00 (under immediate restart) or Jan 16 13:00 (under lazy restart—a 52-hour difference!).
+          </div>
+        </noscript>
+      </div>
+
+      <p class="annotation">
+        <strong>Try this experiment:</strong> In <em>Scenario 1</em>, jump to <strong>Step 6 (Bob returns Jan 9 13:00)</strong> and toggle the <em>Restart policy</em> dropdown. Bob’s charge stays 20 units, yet his weekly deadline jumps by <strong>52 hours</strong> (Jan 14 09:00 vs. Jan 16 13:00). Then try <em>Scenario 5</em> to see why pinning reservations to <code class="inline">window_id</code> stops an old streaming job from poisoning a fresh post-reset balance.
+      </p>
+
+      <details>
+        <summary>Exact rules &amp; simplifications in this simulator</summary>
+        <ul>
+          <li>All timestamps are January 2027 UTC. Limits: <strong>100 units / 5 hours</strong> (short) and <strong>500 units / 7 days</strong> (weekly). Natural expiry uses first-use renewal.</li>
+          <li><strong>Banked grant eligibility:</strong> Following the standard usage threshold in [1], at least one covered tier must have <em>strictly under 80% remaining</em> (<code class="inline">short.used &gt; 20</code> or <code class="inline">weekly.used &gt; 100</code>) to redeem. A valid redemption resets every covered tier with <code class="inline">used &gt; 0</code>; an already-full tier keeps its clock. A declined redemption preserves the grant.</li>
+          <li><strong>Global promotion (epoch 42 → 43):</strong> Covers the weekly tier only and applies to both Alice and Bob, refreshing even full weekly windows under the selected restart rule.</li>
+          <li><strong>Simplifications:</strong> Events and mutations are serialized with zero replication lag. Chapter 5 &amp; 6 add concurrency locks, retry receipts, and distributed shard fencing.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section id="sec-code">
+      <div class="num">05 &nbsp;/&nbsp; Atomic Implementation</div>
+      <h2>Make one all-or-nothing decision across every tier</h2>
+      <p class="lead">
+        Suppose Alice requests <strong>20 units</strong> when she has <strong>70 weekly units</strong> left but only <strong>15 short-window units</strong> left. The system must reject the request <em>without</em> deducting weekly units and <em>without</em> starting an idle clock.
+      </p>
+
+      <!-- Inline SVG Pipeline Diagram -->
+      <div class="svg-wrap">
+        <svg viewBox="0 0 920 116" role="img" aria-label="Four-step atomic admission pipeline: 1 Lock account and check retry ID, 2 Reconcile due events, 3 Check all tiers, 4 Commit charges and receipt">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M1 1l8 4-8 4z" fill="var(--mint)"/>
+            </marker>
+          </defs>
+          <g font-family="system-ui,sans-serif">
+            <rect x="8" y="14" width="204" height="86" rx="11" fill="var(--surface)" stroke="var(--blue-border)" stroke-width="1.6"/>
+            <text x="24" y="38" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--blue)">STEP 1 · SERIALIZE</text>
+            <text x="24" y="61" font-size="14" font-weight="700" fill="var(--ink)">Lock account &amp; receipt</text>
+            <text x="24" y="81" font-size="12" fill="var(--muted)">Deduplicate retries first</text>
+
+            <line x1="212" y1="57" x2="238" y2="57" stroke="var(--mint)" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="242" y="14" width="204" height="86" rx="11" fill="var(--surface)" stroke="var(--gold-border)" stroke-width="1.6"/>
+            <text x="258" y="38" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--gold)">STEP 2 · RECONCILE</text>
+            <text x="258" y="61" font-size="14" font-weight="700" fill="var(--ink)">Replay due events</text>
+            <text x="258" y="81" font-size="12" fill="var(--muted)">Use one trusted shard clock</text>
+
+            <line x1="446" y1="57" x2="472" y2="57" stroke="var(--mint)" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="476" y="14" width="204" height="86" rx="11" fill="var(--surface)" stroke="var(--violet-border)" stroke-width="1.6"/>
+            <text x="492" y="38" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--violet)">STEP 3 · VALIDATE</text>
+            <text x="492" y="61" font-size="14" font-weight="700" fill="var(--ink)">Test ALL active tiers</text>
+            <text x="492" y="81" font-size="12" fill="var(--muted)">Reject cleanly if any fails</text>
+
+            <line x1="680" y1="57" x2="706" y2="57" stroke="var(--mint)" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="710" y="14" width="202" height="86" rx="11" fill="var(--surface)" stroke="var(--mint-border)" stroke-width="1.6"/>
+            <text x="726" y="38" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--mint)">STEP 4 · COMMIT</text>
+            <text x="726" y="61" font-size="14" font-weight="700" fill="var(--ink)">Persist all or none</text>
+            <text x="726" y="81" font-size="12" fill="var(--muted)">Write rows + retry receipt</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- LAB 4: CONCURRENCY & IDEMPOTENCY -->
+      <h3>PostgreSQL · Protect the last unit (and retries!)</h3>
+      <p>
+        Two browser tabs read <code class="inline">499 / 500</code> at the same instant. Or one client times out and retries the exact same <code class="inline">request_id</code>. Test how each concurrency defense behaves under three realistic contention scenarios:
+      </p>
+
+      <div class="box" id="lab-race">
+        <div class="grid" style="margin-top:0">
+          <div>
+            <span class="tag blue" style="display:block;margin-bottom:.45rem">1. Contention scenario</span>
+            <div class="controls" role="group" aria-label="Contention scenario">
+              <button type="button" class="preset" data-race-case="last1" aria-pressed="true">Last 1 unit (499/500, cost=1)</button>
+              <button type="button" class="preset" data-race-case="multi10" aria-pressed="false">Multi-unit (495/500, cost=10)</button>
+              <button type="button" class="preset" data-race-case="retry" aria-pressed="false">Network retry (same req ID)</button>
+            </div>
+          </div>
+          <div>
+            <span class="tag" style="display:block;margin-bottom:.45rem">2. Database protection</span>
+            <div class="controls" role="group" aria-label="Database protection level">
+              <button type="button" class="preset" data-race-mode="unsafe" aria-pressed="true">Read-then-write (unsafe)</button>
+              <button type="button" class="preset" data-race-mode="atomic" aria-pressed="false">Atomic conditional UPDATE</button>
+              <button type="button" class="preset" data-race-mode="tx" aria-pressed="false">Tx + idempotency receipt</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="raceOut" aria-live="polite" style="margin-top:1rem"></div>
+
+        <noscript>
+          <div class="noscript-card">
+            <strong>Last-unit race (499/500, cost=1):</strong> Read-then-write lets both tabs see 499 and commit 501 (overcharged). An atomic conditional <code class="inline">UPDATE ... WHERE $3 &lt;= quota_limit - used</code> locks the row; Tab A commits 500, Tab B wakes and rechecks <code class="inline">1 &lt;= 500 - 500</code> (<code class="inline">1 &lt;= 0</code>, false) → 0 rows returned, declined safely. For network retries of the same request ID, pair the transaction with a unique <code class="inline">(account_id, request_id)</code> receipt table.
+          </div>
+        </noscript>
+      </div>
+
+      <div class="codeblock">
+        <div class="codeblock-head">
+          <span>PostgreSQL · Atomic single-window conditional update</span>
+          <button type="button" class="link copy">Copy</button>
+        </div>
+<pre><code><span class="kw">UPDATE</span> quota_window
+<span class="kw">SET</span> used = used + <span class="num-lit">$3</span>
+<span class="kw">WHERE</span> account_id = <span class="num-lit">$1</span>
+  <span class="kw">AND</span> window_id  = <span class="num-lit">$2</span>
+  <span class="kw">AND</span> <span class="num-lit">$3</span> &gt; <span class="num-lit">0</span>
+  <span class="kw">AND</span> <span class="num-lit">$3</span> &lt;= quota_limit - used  <span class="cm">-- subtraction avoids integer overflow &amp; handles plan downgrades</span>
+<span class="kw">RETURNING</span> used;</code></pre>
+      </div>
+
+      <p class="note">
+        Under PostgreSQL <strong>Read Committed</strong>, a competing <code class="inline">UPDATE</code> blocks on the row lock, then re-evaluates its <code class="inline">WHERE</code> predicate against the newly committed version [2]. <strong>Subtle pitfall:</strong> zero returned rows can mean <em>three</em> different things—(1) quota exceeded, (2) <code class="inline">window_id</code> is stale after a reset/expiry, or (3) no row exists yet. Never blindly map 0 rows to HTTP 429 without reconciling the current window first!
+      </p>
+
+      <h3>Go · Pure value-semantics domain logic</h3>
+      <p>
+        Passing <code class="inline">Window</code> structs by value guarantees that a rejected admission leaves the original state untouched. Notice <code class="inline">Reconcile</code>: it replays unseen promotions in effective-time order—advancing natural expirations up to each event—so a sleeping account never misses an older targeted promotion.
+      </p>
+
+      <details open>
+        <summary>Inspect audited Go implementation (quota.go)</summary>
+        <div class="codeblock">
+          <div class="codeblock-head">
+            <span>quota.go · View, Reconcile, and Atomic Multi-Tier Admit</span>
+            <button type="button" class="link copy">Copy</button>
+          </div>
+<pre><code><span class="kw">package</span> quota
+
+<span class="kw">import</span> <span class="str">"time"</span>
+
+<span class="kw">type</span> <span class="ty">Window</span> <span class="kw">struct</span> {
+    WindowID <span class="ty">int64</span>         <span class="cm">// Monotonic ID pins streaming settlements to their origin window.</span>
+    Limit    <span class="ty">int64</span>
+    Used     <span class="ty">int64</span>
+    Duration <span class="ty">time.Duration</span> <span class="cm">// Must be &gt; 0.</span>
+    End      <span class="ty">time.Time</span>     <span class="cm">// Zero value means idle (awaiting first accepted use).</span>
+    Epoch    <span class="ty">int64</span>         <span class="cm">// Last promotion revision accounted for on this row.</span>
+}
+
+<span class="kw">type</span> <span class="ty">ResetEvent</span> <span class="kw">struct</span> {
+    Epoch       <span class="ty">int64</span>
+    EffectiveAt <span class="ty">time.Time</span>
+    Immediate   <span class="ty">bool</span>
+    Eligible    <span class="ty">bool</span> <span class="cm">// Evaluated against membership at EffectiveAt, not now.</span>
+}
+
+<span class="cm">// View computes effective state at time t without mutating storage.</span>
+<span class="cm">// Half-open [start, End): t == End (!t.Before(End)) starts a fresh idle state.</span>
+<span class="kw">func</span> (w <span class="ty">Window</span>) <span class="fn">View</span>(t <span class="ty">time.Time</span>) <span class="ty">Window</span> {
+    <span class="kw">if</span> !w.End.<span class="fn">IsZero</span>() &amp;&amp; !t.<span class="fn">Before</span>(w.End) {
+        w.Used = <span class="num-lit">0</span>
+        w.End = <span class="ty">time.Time</span>{}
+    }
+    <span class="kw">return</span> w
+}
+
+<span class="cm">// Reconcile replays ordered due events (Epoch &gt; w.Epoch &amp;&amp; EffectiveAt &lt;= now).</span>
+<span class="kw">func</span> (w <span class="ty">Window</span>) <span class="fn">Reconcile</span>(now <span class="ty">time.Time</span>, events []<span class="ty">ResetEvent</span>) <span class="ty">Window</span> {
+    <span class="kw">for</span> _, ev := <span class="kw">range</span> events {
+        <span class="kw">if</span> ev.Epoch &lt;= w.Epoch || ev.EffectiveAt.<span class="fn">After</span>(now) {
+            <span class="kw">continue</span> <span class="cm">// Never skip ahead past future scheduled events.</span>
+        }
+        w = w.<span class="fn">View</span>(ev.EffectiveAt)
+        <span class="kw">if</span> ev.Eligible {
+            w.Used = <span class="num-lit">0</span>
+            w.WindowID++
+            <span class="kw">if</span> ev.Immediate {
+                w.End = ev.EffectiveAt.<span class="fn">Add</span>(w.Duration)
+            } <span class="kw">else</span> {
+                w.End = <span class="ty">time.Time</span>{}
+            }
+        }
+        w.Epoch = ev.Epoch
+    }
+    <span class="kw">return</span> w.<span class="fn">View</span>(now)
+}
+
+<span class="cm">// Admit checks both limits atomically using one trusted decision timestamp.</span>
+<span class="cm">// Caller runs inside a per-account transaction after reconciling events.</span>
+<span class="kw">func</span> <span class="fn">Admit</span>(short, week <span class="ty">Window</span>, now <span class="ty">time.Time</span>, cost <span class="ty">int64</span>) (<span class="ty">Window</span>, <span class="ty">Window</span>, <span class="ty">bool</span>) {
+    <span class="kw">if</span> cost &lt;= <span class="num-lit">0</span> || short.Duration &lt;= <span class="num-lit">0</span> || week.Duration &lt;= <span class="num-lit">0</span> {
+        <span class="kw">return</span> short, week, <span class="kw">false</span>
+    }
+    a, b := short.<span class="fn">View</span>(now), week.<span class="fn">View</span>(now)
+    <span class="cm">// Checking cost &gt; Limit-Used prevents int64 overflow and safely rejects</span>
+    <span class="cm">// when Used &gt; Limit after a mid-window plan downgrade.</span>
+    <span class="kw">if</span> cost &gt; a.Limit-a.Used || cost &gt; b.Limit-b.Used {
+        <span class="kw">return</span> short, week, <span class="kw">false</span>
+    }
+    <span class="kw">for</span> _, w := <span class="kw">range</span> []*<span class="ty">Window</span>{&amp;a, &amp;b} {
+        <span class="kw">if</span> w.End.<span class="fn">IsZero</span>() {
+            w.WindowID++
+            w.End = now.<span class="fn">Add</span>(w.Duration)
+        }
+        w.Used += cost
+    }
+    <span class="kw">return</span> a, b, <span class="kw">true</span>
+}</code></pre>
+        </div>
+      </details>
+
+      <details>
+        <summary>Full multi-limit PostgreSQL transaction sketch (locks, retries &amp; grant redemptions)</summary>
+        <p>Lock the parent account row first as a per-account mutex (solving the "two simultaneous first-ever requests" race), then lock existing windows in deterministic <code class="inline">ORDER BY quota_type</code> order to prevent deadlocks [3].</p>
+        <div class="codeblock">
+          <div class="codeblock-head">
+            <span>PostgreSQL · Serialized per-account admission transaction</span>
+            <button type="button" class="link copy">Copy</button>
+          </div>
+<pre><code><span class="kw">BEGIN</span>;
+<span class="cm">-- 1. Per-account mutex (serializes even first-ever window creation)</span>
+<span class="kw">SELECT</span> id <span class="kw">FROM</span> account <span class="kw">WHERE</span> id = <span class="num-lit">$1</span> <span class="kw">FOR UPDATE</span>;
+
+<span class="cm">-- 2. Idempotency check: return cached outcome for matching (account_id, request_id);</span>
+<span class="cm">--    reject if same request_id was reused with a different payload_hash.</span>
+<span class="kw">SELECT</span> payload_hash, outcome <span class="kw">FROM</span> request_receipt
+<span class="kw">WHERE</span> account_id = <span class="num-lit">$1</span> <span class="kw">AND</span> request_id = <span class="num-lit">$2</span>;
+
+<span class="cm">-- 3. Lock all tier rows in consistent order (prevents A/B lock-order deadlocks)</span>
+<span class="kw">SELECT</span> quota_type, window_id, used, quota_limit, end_at, epoch
+<span class="kw">FROM</span> quota_window
+<span class="kw">WHERE</span> account_id = <span class="num-lit">$1</span>
+<span class="kw">ORDER BY</span> quota_type <span class="kw">FOR UPDATE</span>;
+
+<span class="cm">-- 4. Capture ONE authoritative database timestamp: SELECT now();</span>
+<span class="cm">-- 5. Read shard's committed promotion events where epoch &gt; row.epoch &amp;&amp; effective_at &lt;= now.</span>
+<span class="cm">-- 6. Run Reconcile() + Admit() (or validate unspent grant for redemption).</span>
+<span class="cm">-- 7. Upsert updated quota_window rows + INSERT request_receipt.</span>
+<span class="kw">COMMIT</span>;</code></pre>
+        </div>
+        <p class="note">Keep transactions short (milliseconds). Never hold a database lock while waiting on an upstream API call or streaming LLM output.</p>
+      </details>
+
+      <details>
+        <summary>Streaming / unknown final cost: Reserve → Stream → Settle (with worked numbers)</summary>
+        <p>When a request’s true cost (e.g., generated LLM tokens) isn’t known until streaming ends, split admission into two tiny transactions—never hold locks across inference:</p>
+        <ol>
+          <li><strong>Reserve (before streaming):</strong> Allowance = <code class="inline">10,000</code> units on <code class="inline">window_id = W7</code>. Reserve bounded worst-case <code class="inline">8,000</code> units → <code class="inline">2,000</code> remain available for concurrent tabs. Record <code class="inline">(request_id, W7, reserved=8000)</code>.</li>
+          <li><strong>Stream (no DB locks):</strong> Enforce the <code class="inline">8,000</code> ceiling while streaming (or extend atomically before exceeding it). Suppose generation stops at <code class="inline">4,500</code> actual units.</li>
+          <li><strong>Settle once (after streaming):</strong> Look up the receipt’s original <code class="inline">W7</code>. If <code class="inline">W7</code> is still current, release unused <code class="inline">3,500</code> → <code class="inline">5,500</code> left. If a reset moved the account to <code class="inline">W8</code> mid-flight, settle against <code class="inline">W7</code>’s archive only—leaving <code class="inline">W8</code> untouched at <code class="inline">10,000 / 10,000</code>!</li>
+        </ol>
+        <p class="note">Run a background sweeper with a lease timeout to settle or release abandoned reservations after worker crashes—only after verifying the worker stopped generating.</p>
+      </details>
+    </section>
+
+    <!-- CHAPTER 6 -->
+    <section id="sec-scale">
+      <div class="num">06 &nbsp;/&nbsp; Scaling to a Billion Accounts</div>
+      <h2>What does the global reset button actually write?</h2>
+      <p class="lead">
+        At a hypothetical 1,000,000 row updates/sec, synchronously rewriting <strong>1.2 billion accounts</strong> takes <strong>1,200 seconds (20 minutes)</strong> of replication lag and dead-tuple vacuum pressure. Instead, write <strong>one compact event</strong> and reconcile active accounts lazily.
+      </p>
+
+      <div class="grid">
+        <div class="codeblock" style="margin:0">
+          <div class="codeblock-head">
+            <span>Promotion event · O(1) publish</span>
+            <button type="button" class="link copy">Copy</button>
+          </div>
+<pre><code>{
+  <span class="str">"epoch"</span>: <span class="num-lit">43</span>,
+  <span class="str">"effective_at"</span>: <span class="str">"2027-01-07T09:00:00Z"</span>,
+  <span class="str">"audience"</span>: <span class="str">"plan == 'plus' at effective_at"</span>,
+  <span class="str">"quota_type"</span>: <span class="str">"weekly"</span>,
+  <span class="str">"restart"</span>: <span class="str">"immediate"</span>
+}</code></pre>
+        </div>
+        <div class="table-scroll" style="margin:0">
+          <table>
+            <thead>
+              <tr><th>Strategy</th><th>Work at reset</th><th>Work later / trade-off</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Bulk UPDATE</td>
+                <td><code class="inline">O(N)</code> writes immediately</td>
+                <td>Replication lag, WAL spikes, vacuum bloat.</td>
+              </tr>
+              <tr>
+                <td>Batched backfill</td>
+                <td>Still <code class="inline">O(N)</code> total writes</td>
+                <td>Partial visibility; accounts see inconsistent cutover.</td>
+              </tr>
+              <tr>
+                <td>Epoch + lazy replay</td>
+                <td><code class="inline">O(1)</code> event + <code class="inline">O(S)</code> shards</td>
+                <td><code class="inline">O(K)</code> missed events replayed per active user; compact old log.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- LAB 5: DISTRIBUTED EDGE CASES -->
+      <h3>Distributed edge cases: stale caches &amp; clock skew</h3>
+      <p>
+        Lazy epoch resets unlock massive write savings, but introduce two dangerous distributed bugs: <strong>stale-server usage erasure</strong> and <strong>multi-node boundary clock skew</strong>. Step through both failures and their fixes below:
+      </p>
+
+      <div class="box" id="lab-dist">
+        <div class="grid" style="margin-top:0">
+          <div>
+            <span class="tag blue" style="display:block;margin-bottom:.45rem">1. Distributed hazard</span>
+            <div class="controls" role="group" aria-label="Distributed hazard scenario">
+              <button type="button" class="preset" data-dist-case="stale" aria-pressed="true">Stale cache erases valid charge</button>
+              <button type="button" class="preset" data-dist-case="skew" aria-pressed="false">Clock skew across edge nodes (±3s)</button>
+            </div>
+          </div>
+          <div>
+            <span class="tag" style="display:block;margin-bottom:.45rem">2. Coordination protocol</span>
+            <div class="controls" role="group" aria-label="Coordination protocol">
+              <button type="button" class="preset" data-dist-mode="broken" aria-pressed="true">Unfenced / local clock (bug)</button>
+              <button type="button" class="preset" data-dist-mode="fenced" aria-pressed="false">Authoritative shard fencing (safe)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="distSvg" viewBox="0 0 920 225" role="img" aria-label="Distributed nodes interacting with authoritative quota shard"></svg>
+        </div>
+
+        <div class="row" style="margin-top:.85rem">
+          <div class="controls">
+            <button type="button" id="distPrev">← Prev step</button>
+            <button type="button" id="distNext" class="primary">Next step →</button>
+            <button type="button" class="link" id="distReset">↺ Restart</button>
+          </div>
+          <span class="stamp" id="distStepLabel">Step 1 / 4</span>
+        </div>
+
+        <div class="annotation" id="distExplain" aria-live="polite"></div>
+
+        <noscript>
+          <div class="noscript-card">
+            <strong>Stale-server erasure:</strong> 09:00 rev 43 fires; Server A (stale rev 42) adds 10 to old 450 → 460 at 09:01; Server B (rev 43) wipes old row to 0 at 09:02 → <strong>10 valid units vanish</strong>. Fix: install rev 43 marker at the authoritative shard first, reject writes carrying <code class="inline">expected_epoch &lt; 43</code> with <code class="inline">STALE_EPOCH</code>, refresh, and retry. For clock skew, evaluate <code class="inline">now</code> once on the shard inside the commit transaction—never on edge nodes.
+          </div>
+        </noscript>
+      </div>
+
+      <h3>Three more production traps to design around</h3>
+      <div class="grid three">
+        <div class="box">
+          <span class="tag gold">Trap 1 · Overlapping offers</span>
+          <h4>Never store only the latest event</h4>
+          <p>Suppose epoch <strong>43</strong> resets Plus weekly quotas and epoch <strong>44</strong> resets Pro 5-hour quotas. A sleeping Plus user waking at 44 still needs 43! Keep an <strong>ordered event log</strong> (or per-tier watermark) and replay all unseen eligible events in effective order—never advancing past future scheduled offers.</p>
+        </div>
+        <div class="box">
+          <span class="tag coral">Trap 2 · Thundering herds</span>
+          <h4>Midnight UTC causes retry storms</h4>
+          <p>If 50M accounts all reset at <code class="inline">00:00:00 UTC</code>, clients honoring <code class="inline">Retry-After</code> stampede simultaneously. Stagger anchors per account (first-use or hashed subscription offset), return <code class="inline">Retry-After</code> with bounded jitter, and require idempotency keys on retries [4].</p>
+        </div>
+        <div class="box">
+          <span class="tag blue">Trap 3 · Multi-region latency</span>
+          <h4>Leased local batches</h4>
+          <p>If US-East and EU-West both serve Alice (500-unit quota), a cross-region lock adds ~100ms to every call. Instead, each region <strong>leases a small credit batch</strong> (e.g., 25 units) from Alice’s home shard—keeping local checks &lt;5ms while bounding worst-case overshoot under partition to the active lease size.</p>
+        </div>
+      </div>
+
+      <details>
+        <summary>Deep dive: Redis versioned keys, SQL identity ordering, and what “O(1)” really costs</summary>
+        <ul>
+          <li><strong>Why Redis versioned keys aren’t enough alone:</strong> Naming a key <code class="inline">quota:{alice}:weekly:43:w7</code> makes an unconditional reset look instant, and TTL cleans up expired keys. But LRU/memory <strong>eviction</strong> looks identical to a missing key—silently granting a free reset unless durable state backs it. Eligibility at <code class="inline">effective_at</code>, cross-window atomic checks, and retry receipts still need an authoritative store.</li>
+          <li><strong>SQL auto-increment / sequence cursor bug:</strong> Two concurrent transactions allocate IDs 43 and 44; transaction 44 commits 10ms before transaction 43. A reader seeing max ID 44 advances its cursor to 44 and permanently skips 43! Publish events through a strictly ordered commit log (or single-writer sequencer) and insert scheduled offers only when effective.</li>
+          <li><strong>Honest Big-O accounting:</strong> Publishing a compact rule is <code class="inline">O(1)</code> relative to user count <code class="inline">N</code>, propagating markers to <code class="inline">S</code> shards is <code class="inline">O(S)</code>, and a returning user replays <code class="inline">O(K)</code> unseen events. The win is eliminating synchronous <code class="inline">O(N)</code> table rewrites across inactive accounts.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- CHAPTER 7 -->
+    <section id="sec-cheatsheet">
+      <div class="num">07 &nbsp;/&nbsp; Cheatsheet</div>
+      <h2>Pick the right quota mechanism for the job</h2>
+      <p class="lead">
+        No single algorithm wins everywhere. Many production platforms pair <strong>GCRA / Token Bucket</strong> at the API gateway (anti-spike protection) with <strong>Fixed Windows + Epoch Reconciliation</strong> in the billing/entitlement layer (predictable product resets).
+      </p>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th>Memory / account</th>
+              <th>Boundary burst risk</th>
+              <th>Human-clear reset time?</th>
+              <th>Best used for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Fixed Window (Recurring)</td>
+              <td><code class="inline">O(1)</code> (2 fields)</td>
+              <td><span class="badge bad">High (up to 2×)</span></td>
+              <td>Yes — fixed schedule</td>
+              <td>Monthly/weekly billing cycles, simple quotas.</td>
+            </tr>
+            <tr>
+              <td>Fixed Window (First-use)</td>
+              <td><code class="inline">O(1)</code> (3 fields)</td>
+              <td><span class="badge bad">High (up to 2×)</span></td>
+              <td>Yes — exact countdown</td>
+              <td>AI usage plans, naturally staggered user resets.</td>
+            </tr>
+            <tr>
+              <td>Sliding Window Counter</td>
+              <td><code class="inline">O(1)</code> (2 buckets)</td>
+              <td><span class="badge warn">Low (approx. ±1–5%)</span></td>
+              <td>Gradual (estimated)</td>
+              <td>High-volume API gateways needing low memory.</td>
+            </tr>
+            <tr>
+              <td>Sliding Window Log</td>
+              <td><code class="inline">O(N)</code> timestamps</td>
+              <td><span class="badge ok">None (exact)</span></td>
+              <td>Per-request aging</td>
+              <td>Low-rate strict limits (e.g., 5 logins / 15 min).</td>
+            </tr>
+            <tr>
+              <td>Token Bucket / GCRA</td>
+              <td><code class="inline">O(1)</code> (1 <code class="inline">TAT</code>)</td>
+              <td><span class="badge ok">Bounded by B</span></td>
+              <td>Continuous refill</td>
+              <td>API rate limiting, traffic shaping, Stripe-style ingress [5].</td>
+            </tr>
+            <tr>
+              <td>Epoch + Lazy Replay</td>
+              <td><code class="inline">O(1)</code> + event log</td>
+              <td>Inherits base window</td>
+              <td>Instant global refresh</td>
+              <td>Billion-user promotional resets &amp; incident grants.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="annotation">
+        <strong>One-sentence design rule:</strong> Make explicit (1) what anchors a window, (2) what events can reset it, (3) which single clock and shard orders charges against resets, and (4) which <code class="inline">window_id</code> owns late settlements—then any account’s true balance can be computed lazily without waking the rest of the world.
+      </div>
+    </section>
+
+    <!-- CHAPTER 8 -->
+    <section id="sec-quiz">
+      <div class="num">08 &nbsp;/&nbsp; Intuition Check</div>
+      <div class="row">
+        <div>
+          <h2>Predict the next state</h2>
+          <p class="lead">Test your mental model on six real quota design edge cases.</p>
+        </div>
+        <div class="controls">
+          <span class="badge info" id="quizScore">0 / 6 answered</span>
+          <button type="button" class="link" id="quizReset">↺ Reset quiz</button>
+        </div>
+      </div>
+
+      <div class="box" id="questions"></div>
+
+      <noscript>
+        <div class="noscript-card">
+          <strong>Self-check answers:</strong> (1) First-use renewal returning Jan 13 → Jan 20. (2) Full weekly + 10% left short + banked redeem → only 5-hour resets. (3) Immediate reset at 09:00 processed at 13:00 → anchored at 09:00. (4) Fixed window 100/hr allows 200 requests across 00:59–01:01. (5) Mid-stream settlement after global reset settles against the archived old <code class="inline">window_id</code>, leaving the new window untouched. (6) Stale server charging before newer server clears loses the valid post-reset charge unless fenced at the authoritative shard.
+        </div>
+      </noscript>
+    </section>
+  </main>
+
+  <footer id="sec-sources" class="shell">
+    <div class="row">
+      <h3 style="margin:0">Primary sources &amp; further reading</h3>
+      <div class="footer-nav">
+        <a href="../../">← All topics</a>
+        <a href="../">System Design hub</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </div>
+    <ol>
+      <li>
+        <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex" target="_blank" rel="noopener noreferrer">OpenAI Help Center · How resets work in Codex ↗</a><br>
+        <span class="note">Product taxonomy for scheduled resets, banked grants, eligibility thresholds, and automatic promotional resets.</span>
+      </li>
+      <li>
+        <a href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener noreferrer">PostgreSQL Documentation · Transaction Isolation ↗</a><br>
+        <span class="note">Read Committed locking and re-evaluation of conditional <code class="inline">UPDATE ... WHERE</code> predicates.</span>
+      </li>
+      <li>
+        <a href="https://www.postgresql.org/docs/current/explicit-locking.html" target="_blank" rel="noopener noreferrer">PostgreSQL Documentation · Explicit Locking ↗</a><br>
+        <span class="note">Row-level <code class="inline">FOR UPDATE</code> locks, deterministic lock ordering, and deadlock avoidance.</span>
+      </li>
+      <li>
+        <a href="https://www.rfc-editor.org/rfc/rfc6585" target="_blank" rel="noopener noreferrer">RFC 6585 · Additional HTTP Status Codes (429 Too Many Requests) ↗</a><br>
+        <span class="note">Standardized HTTP 429 semantics and <code class="inline">Retry-After</code> signaling for rate-limited clients.</span>
+      </li>
+      <li>
+        <a href="https://stripe.com/blog/rate-limiters" target="_blank" rel="noopener noreferrer">Stripe Engineering · Scaling your API with rate limiters ↗</a><br>
+        <span class="note">Production patterns for token buckets, concurrency limiters, and load shedding at high throughput.</span>
+      </li>
+    </ol>
+    <p class="note">All simulations run locally in your browser with synthetic data. External references open only when clicked.</p>
+  </footer>
+
+  <script>
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  /* ==================== THEME TOGGLE ==================== */
+  (function initTheme() {
+    const root = document.documentElement;
+    const btn = $('themeToggle');
+    const icon = $('themeIcon');
+    const label = $('themeLabel');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+
+    function apply(theme) {
+      root.setAttribute('data-theme', theme);
+      const isLight = theme === 'light';
+      icon.textContent = isLight ? '🌙' : '☀️';
+      label.textContent = isLight ? 'Dark' : 'Light';
+      btn.setAttribute('aria-pressed', String(isLight));
+      btn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+      if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f4f7fb' : '#0b0f17');
+      try { localStorage.setItem('il-quota-theme', theme); } catch {}
+    }
+
+    let saved = null;
+    try { saved = localStorage.getItem('il-quota-theme'); } catch {}
+    if (saved === 'light' || saved === 'dark') {
+      apply(saved);
+    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+      apply('dark'); // Default dark matching repo directory; toggle switches cleanly.
+    }
+
+    btn.addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      apply(next);
+    });
+  })();
+
+  /* ==================== TIME HELPERS ==================== */
+  const HOUR_MS = 3600000;
+  const ORIGIN = Date.UTC(2027, 0, 1, 10); // Fri Jan 1 2027 10:00 UTC
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  function fmtDate(h, withDay = false) {
+    if (h == null) return 'On first use';
+    const d = new Date(ORIGIN + h * HOUR_MS);
+    const base = 'Jan ' + d.getUTCDate() + ' ' + d.toISOString().slice(11, 16);
+    return withDay ? DAYS[d.getUTCDay()] + ' ' + base : base;
+  }
+
+  function fmtDur(hours) {
+    const abs = Math.abs(hours);
+    const d = Math.floor(abs / 24);
+    const h = abs % 24;
+    if (d && h) return d + 'd ' + h + 'h';
+    if (d) return d + 'd';
+    return h + 'h';
+  }
+
+  /* ==================== LAB 1: FOUR-SCHEDULE SVG EXPLORER ==================== */
+  (function initWindowExplorer() {
+    const firstEl = $('first');
+    const backEl = $('back');
+    const svg = $('winSvg');
+    const D = 168;
+    const TOTAL = 672; // 28 days: Jan 1 10:00 to Jan 29 10:00
+
+    const presets = {
+      default:   [53, 264],
+      boundary:  [53, 221], // exact a + 168
+      vacation:  [24, 408], // skips an entire recurring cycle in A & C
+      same:      [72, 200], // after A/B expiry (168), still inside C/D first window (72..240)
+      immediate: [0, 264]
+    };
+
+    function render() {
+      const a = +firstEl.value;
+      const b = +backEl.value;
+      $('firstDate').value = fmtDate(a, true);
+      $('backDate').value = fmtDate(b, true);
+      firstEl.setAttribute('aria-valuetext', fmtDate(a, true));
+      backEl.setAttribute('aria-valuetext', fmtDate(b, true));
+
+      const leftX = 185;
+      const trackW = 585;
+      const rightColX = 786;
+      const xOf = h => leftX + (Math.min(TOTAL, Math.max(0, h)) / TOTAL) * trackW;
+      const wOf = h => (h / TOTAL) * trackW;
+
+      let out = '<defs><pattern id="idlePat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--line)" stroke-width="2"/></pattern></defs>';
+      // Axis header
+      out += '<g font-family="ui-monospace,monospace" font-size="11" fill="var(--muted)">';
+      out += '<text x="10" y="20" font-weight="700">SCHEDULE / RENEWAL</text>';
+      out += '<text x="' + (rightColX + 124) + '" y="20" text-anchor="end" font-weight="700">ACTIVE EXPIRY</text>';
+      for (let d = 0; d <= 28; d += 7) {
+        const tx = xOf(d * 24);
+        out += '<line x1="' + tx.toFixed(1) + '" y1="30" x2="' + tx.toFixed(1) + '" y2="252" stroke="var(--line)" stroke-dasharray="3 4"/>';
+        out += '<text x="' + tx.toFixed(1) + '" y="20" text-anchor="' + (d === 0 ? 'start' : d === 28 ? 'end' : 'middle') + '">Jan ' + (1 + d) + '</text>';
+      }
+      out += '</g>';
+
+      const rows = [
+        { code: 'A · Subscription', rule: 'Recurring', anchor: 0, recurring: true },
+        { code: 'B · Subscription', rule: 'First-use renewal', anchor: 0, recurring: false },
+        { code: 'C · First use',    rule: 'Recurring', anchor: a, recurring: true },
+        { code: 'D · First use',    rule: 'First-use renewal', anchor: a, recurring: false }
+      ];
+
+      const results = [];
+      let barLabels = '';
+      rows.forEach((r, idx) => {
+        const y = 42 + idx * 54;
+        const trackY = y + 6;
+        const trackH = 28;
+
+        // Track divider
+        if (idx > 0) {
+          out += '<line x1="8" y1="' + (y - 6) + '" x2="912" y2="' + (y - 6) + '" stroke="var(--line)" stroke-opacity="0.6"/>';
+        }
+
+        // Row label
+        out += '<text x="10" y="' + (y + 16) + '" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--ink)">' + r.code + '</text>';
+        out += '<text x="10" y="' + (y + 33) + '" font-family="ui-monospace,monospace" font-size="11" fill="var(--muted)">' + r.rule + '</text>';
+
+        // Base idle track
+        out += '<rect x="' + leftX + '" y="' + trackY + '" width="' + trackW + '" height="' + trackH + '" rx="6" fill="url(#idlePat)" stroke="var(--line)"/>';
+
+        const w1Start = r.anchor;
+        const w1End = r.anchor + D;
+        let activeEnd = w1End;
+        let inSameWindow = b < w1End;
+        let skippedCycles = 0;
+
+        // Window 1 bar
+        out += '<rect x="' + xOf(w1Start).toFixed(1) + '" y="' + trackY + '" width="' + wOf(D).toFixed(1) + '" height="' + trackH + '" rx="5" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.5"/>';
+        barLabels += '<text x="' + (xOf(w1Start) + wOf(D) / 2).toFixed(1) + '" y="' + (trackY + 18) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="var(--blue)" style="paint-order:stroke;stroke:var(--inset);stroke-width:3px">W1 · 7d</text>';
+
+        if (!inSameWindow) {
+          let w2Start;
+          if (r.recurring) {
+            const k = Math.floor((b - r.anchor) / D);
+            skippedCycles = Math.max(0, k - 1);
+            for (let j = 1; j < k; j++) {
+              const skS = r.anchor + j * D;
+              out += '<rect x="' + xOf(skS).toFixed(1) + '" y="' + trackY + '" width="' + wOf(D).toFixed(1) + '" height="' + trackH + '" rx="5" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 3"/>';
+              barLabels += '<text x="' + (xOf(skS) + wOf(D) / 2).toFixed(1) + '" y="' + (trackY + 18) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="var(--muted)">skipped</text>';
+            }
+            w2Start = r.anchor + k * D;
+          } else {
+            w2Start = b;
+          }
+          activeEnd = w2Start + D;
+          const visibleW = Math.min(D, Math.max(0, TOTAL - w2Start));
+          out += '<rect x="' + xOf(w2Start).toFixed(1) + '" y="' + trackY + '" width="' + wOf(visibleW).toFixed(1) + '" height="' + trackH + '" rx="5" fill="var(--mint-bg)" stroke="var(--mint)" stroke-width="1.6"/>';
+          barLabels += '<text x="' + (xOf(w2Start) + wOf(visibleW) / 2).toFixed(1) + '" y="' + (trackY + 18) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="var(--mint)" style="paint-order:stroke;stroke:var(--inset);stroke-width:3px">' + (skippedCycles ? 'W' + (skippedCycles + 2) : 'W2') + ' · 7d</text>';
+        }
+
+        // Right-hand expiry readout
+        out += '<text x="' + (rightColX + 124) + '" y="' + (y + 18) + '" text-anchor="end" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700" fill="' + (inSameWindow ? 'var(--blue)' : 'var(--mint)') + '">' + fmtDate(activeEnd) + '</text>';
+        out += '<text x="' + (rightColX + 124) + '" y="' + (y + 33) + '" text-anchor="end" font-family="ui-monospace,monospace" font-size="10.5" fill="var(--muted)">' + (inSameWindow ? 'still in W1' : skippedCycles ? 'skipped ' + skippedCycles + ' empty wk' : 'new window') + '</text>';
+
+        results.push({ activeEnd, inSameWindow, skippedCycles });
+      });
+
+      // Vertical request marker lines behind bar labels for crisp legibility
+      [
+        { h: a, label: 'Req 1' },
+        { h: b, label: 'Req 2' }
+      ].forEach(m => {
+        const mx = xOf(m.h);
+        out += '<line x1="' + mx.toFixed(1) + '" y1="32" x2="' + mx.toFixed(1) + '" y2="246" stroke="var(--gold)" stroke-width="2" stroke-opacity="0.88"/>';
+        out += '<circle cx="' + mx.toFixed(1) + '" cy="36" r="4" fill="var(--gold)"/>';
+        out += '<rect x="' + (mx - 22).toFixed(1) + '" y="246" width="44" height="16" rx="4" fill="var(--gold)"/>';
+        out += '<text x="' + mx.toFixed(1) + '" y="257.5" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="var(--on-gold)">' + m.label + '</text>';
+      });
+      out += barLabels;
+
+      svg.innerHTML = out;
+
+      // Dynamic finding callout
+      const diffC = b - (a + D);
+      let msg = '';
+      if (diffC < 0) {
+        msg = '<strong>Notice the split:</strong> At ' + fmtDate(b) + ', subscription-anchored schedules (A &amp; B) already expired on Jan 8 10:00 and entered Window 2—whereas first-use schedules (C &amp; D) are <strong>still inside Window 1</strong> (which runs until ' + fmtDate(a + D) + ', ' + fmtDur(-diffC) + ' away).';
+      } else if (diffC === 0) {
+        msg = '<strong>Half-open boundary <code class="inline">[start, end)</code>:</strong> Request 2 arrives at <em>exact</em> expiry (' + fmtDate(a + D) + '). Because the endpoint is exclusive (<code class="inline">now &ge; end</code>), it opens a brand-new window—and C &amp; D give the exact same deadline (' + fmtDate(b + D) + ').';
+      } else if (results[0].skippedCycles > 0 || results[2].skippedCycles > 0) {
+        msg = '<strong>Skipped recurring cycle:</strong> Alice was gone long enough that recurring schedule A jumped straight over ' + results[0].skippedCycles + ' unused week(s) via <code class="inline">floor((now − anchor) / 168)</code>. Under D (first-use renewal), she still gets a full 168 hours ending <strong>' + fmtDate(results[3].activeEnd) + '</strong>.';
+      } else {
+        msg = '<strong>Compare C vs. D:</strong> Both first windows end <strong>' + fmtDate(a + D) + '</strong>. Alice returns <strong>' + fmtDur(diffC) + '</strong> later. Under C (recurring), those ' + fmtDur(diffC) + ' already came out of her next week (expires ' + fmtDate(results[2].activeEnd) + '). Under D (first-use renewal), she gets a full 168 hours (expires <strong>' + fmtDate(results[3].activeEnd) + '</strong>).';
+      }
+      $('winFinding').innerHTML = msg;
+    }
+
+    function clearWinPresets() {
+      document.querySelectorAll('[data-win-preset]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    }
+    firstEl.addEventListener('input', () => { clearWinPresets(); render(); });
+    backEl.addEventListener('input', () => { clearWinPresets(); render(); });
+    $('winDefaults').addEventListener('click', () => {
+      document.querySelector('[data-win-preset="default"]').click();
+    });
+    document.querySelectorAll('[data-win-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-win-preset]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        const [a, b] = presets[btn.dataset.winPreset];
+        firstEl.value = a;
+        backEl.value = b;
+        render();
+      });
+    });
+    document.querySelector('[data-win-preset="default"]').setAttribute('aria-pressed', 'true');
+    render();
+  })();
+
+  /* ==================== LAB 2: RATE-LIMIT ALGORITHM COMPARATOR ==================== */
+  (function initAlgoComparator() {
+    const W = 60;
+    const L = 10;
+    const HORIZON = 120;
+
+    const PRESETS = {
+      boundary: {
+        name: 'Window-boundary spike',
+        reqs: [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70],
+        burst: 5
+      },
+      steady: {
+        name: 'Sustained steady load',
+        reqs: [2, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116],
+        burst: 5
+      },
+      early: {
+        name: 'Early burst + false-reject trap',
+        reqs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75],
+        burst: 10
+      },
+      retry: {
+        name: 'Retry storm at t = 60s',
+        reqs: [5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 28, 35, 45, 60, 60, 60, 60, 60, 60, 61, 61, 61, 61, 62, 62],
+        burst: 4
+      }
+    };
+
+    let currentReqs = [...PRESETS.boundary.reqs];
+    const burstEl = $('burstCap');
+    const customTimeEl = $('customTime');
+
+    function maxSliding60(acceptedTimes) {
+      let best = 0, left = 0;
+      for (let right = 0; right < acceptedTimes.length; right++) {
+        while (acceptedTimes[right] - acceptedTimes[left] >= W) left++;
+        if (right - left + 1 > best) best = right - left + 1;
+      }
+      return best;
+    }
+
+    function runFixed(reqs) {
+      let bucket = -1, count = 0;
+      const out = [];
+      for (const t of reqs) {
+        const b = Math.floor(t / W);
+        if (b !== bucket) { bucket = b; count = 0; }
+        const ok = count < L;
+        if (ok) count++;
+        out.push({ t, ok });
+      }
+      return {
+        id: 'fixed',
+        title: 'Fixed Window',
+        mem: 'O(1) · 2 fields',
+        events: out,
+        state: 'Final bucket=' + Math.max(0, bucket) + ', count=' + count + '/' + L + '. Resets abruptly at t=60s.'
+      };
+    }
+
+    function runSlidingCounter(reqs) {
+      let bucket = 0, prev = 0, curr = 0, lastEst = 0;
+      const out = [];
+      for (const t of reqs) {
+        const b = Math.floor(t / W);
+        if (b === bucket + 1) { prev = curr; curr = 0; bucket = b; }
+        else if (b > bucket + 1) { prev = 0; curr = 0; bucket = b; }
+        const elapsed = (t - bucket * W) / W;
+        const weight = 1 - elapsed;
+        const est = prev * weight + curr;
+        lastEst = est;
+        const ok = est + 1 <= L + 1e-9;
+        if (ok) curr++;
+        out.push({ t, ok });
+      }
+      return {
+        id: 'counter',
+        title: 'Sliding Window Counter',
+        mem: 'O(1) · 2 buckets',
+        events: out,
+        state: 'prev=' + prev + ', curr=' + curr + ', last weighted est=' + lastEst.toFixed(2) + ' (assumes uniform prior bucket).'
+      };
+    }
+
+    function runSlidingLog(reqs) {
+      const log = [];
+      const out = [];
+      for (const t of reqs) {
+        while (log.length && log[0] <= t - W) log.shift();
+        const ok = log.length < L;
+        if (ok) log.push(t);
+        out.push({ t, ok });
+      }
+      return {
+        id: 'log',
+        title: 'Sliding Window Log',
+        mem: 'O(N) · exact timestamps',
+        events: out,
+        state: 'Stored log size=' + log.length + ' timestamps [' + log.slice(0, 6).join(', ') + (log.length > 6 ? ', …' : '') + ']. Exact 60s enforcement.'
+      };
+    }
+
+    function runGCRA(reqs, B) {
+      const tau = W / L; // 6s per request
+      let tat = 0;
+      const out = [];
+      for (const t of reqs) {
+        const allowAt = tat - (B - 1) * tau;
+        const ok = t + 1e-9 >= allowAt;
+        if (ok) {
+          tat = Math.max(t, tat) + tau;
+        }
+        out.push({ t, ok });
+      }
+      return {
+        id: 'gcra',
+        title: 'Token Bucket / GCRA (B=' + B + ')',
+        mem: 'O(1) · 1 timestamp (TAT)',
+        events: out,
+        state: 'Emission interval τ=' + tau + 's, burst cap B=' + B + ', final TAT=' + tat.toFixed(1) + 's.'
+      };
+    }
+
+    function renderMiniSvg(events) {
+      const padL = 12, padR = 12, w = 420, h = 62;
+      const xOf = t => padL + (t / HORIZON) * (w - padL - padR);
+      const midX = xOf(60);
+      let s = '<svg class="algo-strip" data-algo-strip="1" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Timeline of accepted and rejected requests from 0s to 120s. Click to inject a request."><title>Click anywhere along 0s–120s to inject a request</title>';
+      s += '<rect x="' + padL + '" y="10" width="' + (midX - padL).toFixed(1) + '" height="34" fill="var(--blue-bg)" opacity="0.55"/>';
+      s += '<rect x="' + midX.toFixed(1) + '" y="10" width="' + (w - padR - midX).toFixed(1) + '" height="34" fill="var(--mint-bg)" opacity="0.45"/>';
+      s += '<line x1="' + padL + '" y1="44" x2="' + (w - padR) + '" y2="44" stroke="var(--line-strong)"/>';
+      s += '<line x1="' + midX.toFixed(1) + '" y1="6" x2="' + midX.toFixed(1) + '" y2="48" stroke="var(--gold)" stroke-width="1.8" stroke-dasharray="3 2"/>';
+
+      // Stack duplicate timestamps vertically so retry storms are clearly visible
+      const seen = {};
+      events.forEach(ev => {
+        const key = Math.round(ev.t);
+        const stack = seen[key] || 0;
+        seen[key] = stack + 1;
+        const cx = xOf(ev.t);
+        const cy = 38 - Math.min(stack, 5) * 5.2;
+        if (ev.ok) {
+          s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.4" fill="var(--mint)"/>';
+        } else {
+          s += '<path d="M' + (cx - 3).toFixed(1) + ' ' + (cy - 3).toFixed(1) + ' L' + (cx + 3).toFixed(1) + ' ' + (cy + 3).toFixed(1) + ' M' + (cx + 3).toFixed(1) + ' ' + (cy - 3).toFixed(1) + ' L' + (cx - 3).toFixed(1) + ' ' + (cy + 3).toFixed(1) + '" stroke="var(--coral)" stroke-width="1.7" stroke-linecap="round"/>';
+        }
+      });
+
+      s += '<g font-family="ui-monospace,monospace" font-size="9.5" fill="var(--muted)">';
+      s += '<text x="' + padL + '" y="58">0s</text>';
+      s += '<text x="' + xOf(30).toFixed(1) + '" y="58" text-anchor="middle">30s</text>';
+      s += '<text x="' + midX.toFixed(1) + '" y="58" text-anchor="middle" fill="var(--gold)" font-weight="700">60s</text>';
+      s += '<text x="' + xOf(90).toFixed(1) + '" y="58" text-anchor="middle">90s</text>';
+      s += '<text x="' + (w - padR) + '" y="58" text-anchor="end">120s</text>';
+      s += '</g></svg>';
+      return s;
+    }
+
+    function render() {
+      const B = +burstEl.value;
+      $('burstOut').value = B + ' req' + (B === 1 ? '' : 's');
+      $('customTimeLabel').textContent = 'at t = ' + customTimeEl.value + 's';
+
+      const sorted = [...currentReqs].sort((a, b) => a - b);
+      const algos = [
+        runFixed(sorted),
+        runSlidingCounter(sorted),
+        runSlidingLog(sorted),
+        runGCRA(sorted, B)
+      ];
+
+      const summary = {};
+      $('algoCards').innerHTML = algos.map(a => {
+        const acc = a.events.filter(e => e.ok).map(e => e.t);
+        const rej = a.events.length - acc.length;
+        const peak = maxSliding60(acc);
+        summary[a.id] = { acc: acc.length, rej, peak };
+        const spikeClass = peak > L ? 'highlight-bad' : 'highlight-ok';
+        const peakBadge = peak > L
+          ? '<span class="badge bad">Peak 60s: ' + peak + ' (' + (peak / L).toFixed(1) + '×)</span>'
+          : '<span class="badge ok">Peak 60s: ' + peak + ' / ' + L + '</span>';
+        return '<div class="algo-card ' + spikeClass + '">' +
+          '<div class="algo-head"><h4>' + a.title + '</h4>' + peakBadge + '</div>' +
+          '<div class="algo-metrics"><span>Accepted: <strong class="mint">' + acc.length + '</strong></span><span>Rejected: <strong class="coral">' + rej + '</strong></span><span>' + a.mem + '</span></div>' +
+          renderMiniSvg(a.events) +
+          '<div class="algo-state">' + a.state + '</div>' +
+        '</div>';
+      }).join('');
+
+      let note = '';
+      if (sorted.length === 0) {
+        note = '<strong>Empty stream:</strong> Add requests with the slider above or select a workload preset to compare how each algorithm reacts.';
+      } else if (summary.fixed.peak > L && summary.log.peak <= L) {
+        note = '<strong>Boundary spike caught:</strong> Fixed Window let <strong>' + summary.fixed.peak + ' requests</strong> slip through inside a single 60-second span (limit = ' + L + '). Sliding Log stayed exact at <strong>' + summary.log.peak + '</strong>, Sliding Counter hit <strong>' + summary.counter.peak + '</strong> (showing its uniform-bucket approximation), and GCRA paced bursts using only 1 timestamp.';
+      } else if (summary.log.acc > summary.counter.acc + 3) {
+        note = '<strong>Uniformity approximation trap:</strong> All 10 early requests (t=1..10s) had <em>already aged out</em> by t=66s, so exact Sliding Log accepted <strong>' + summary.log.acc + '</strong> requests. Sliding Counter assumed those 10 requests were spread evenly across [0, 60s) and falsely rejected most of the second wave (only <strong>' + summary.counter.acc + '</strong> accepted)!';
+      } else {
+        note = '<strong>Comparison:</strong> Out of ' + sorted.length + ' requests—Fixed accepted ' + summary.fixed.acc + ', Sliding Counter accepted ' + summary.counter.acc + ', Sliding Log accepted ' + summary.log.acc + ', and Token Bucket / GCRA (B=' + B + ') accepted ' + summary.gcra.acc + '.';
+      }
+      $('algoFinding').innerHTML = note;
+    }
+
+    document.querySelectorAll('[data-algo-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-algo-preset]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        const p = PRESETS[btn.dataset.algoPreset];
+        currentReqs = [...p.reqs];
+        burstEl.value = p.burst;
+        render();
+      });
+    });
+
+    burstEl.addEventListener('input', render);
+    customTimeEl.addEventListener('input', () => {
+      $('customTimeLabel').textContent = 'at t = ' + customTimeEl.value + 's';
+    });
+    $('addReqBtn').addEventListener('click', () => {
+      currentReqs.push(+customTimeEl.value);
+      document.querySelectorAll('[data-algo-preset]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      render();
+    });
+    $('clearReqsBtn').addEventListener('click', () => {
+      currentReqs = [];
+      document.querySelectorAll('[data-algo-preset]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      render();
+    });
+    $('algoCards').addEventListener('click', e => {
+      const strip = e.target.closest('svg[data-algo-strip]');
+      if (!strip) return;
+      const rect = strip.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      const padFrac = 12 / 420;
+      const norm = Math.max(0, Math.min(1, (relX - padFrac) / (1 - 2 * padFrac)));
+      const t = Math.min(119, Math.max(0, Math.round(norm * HORIZON)));
+      currentReqs.push(t);
+      customTimeEl.value = t;
+      document.querySelectorAll('[data-algo-preset]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      render();
+    });
+    $('algoReset').addEventListener('click', () => {
+      document.querySelector('[data-algo-preset="boundary"]').click();
+    });
+    render();
+  })();
+
+  /* ==================== LAB 3: TWO-LAYER DATABASE SIMULATOR ==================== */
+  (function initSimulator() {
+    const at = (d, h) => 24 * (d - 1) + h - 10;
+    const cases = [
+      // 0: Banked reset, then global promotion
+      [
+        [6, 10, 'start'],
+        [6, 11, 'redeem'],
+        [6, 15, 'charge', 0, 30],
+        [7, 9,  'global'],
+        [7, 10, 'charge', 0, 10],
+        [9, 13, 'charge', 1, 20],
+        [17, 18, 'charge', 1, 5]
+      ],
+      // 1: Global promotion, then redemption attempt
+      [
+        [6, 10, 'start'],
+        [7, 9,  'global'],
+        [7, 10, 'redeem'],
+        [7, 11, 'charge', 0, 40],
+        [7, 12, 'redeem'],
+        [7, 13, 'charge', 0, 10]
+      ],
+      // 2: Independent clocks: only one tier needs reset
+      [
+        [6, 10, 'start'],
+        [6, 11, 'expire'],
+        [6, 12, 'redeem'],
+        [6, 13, 'charge', 0, 20]
+      ],
+      // 3: Multi-tier all-or-nothing blocking
+      [
+        [6, 10, 'start'],
+        [6, 11, 'charge', 0, 20],
+        [6, 12, 'charge', 0, 10],
+        [6, 14, 'charge', 0, 20],
+        [6, 15, 'charge', 0, 40],
+        [8, 10, 'charge', 0, 20]
+      ],
+      // 4: Mid-stream reservation across a global promotion reset
+      [
+        [6, 10, 'start'],
+        [7, 8,  'reserve', 0, 80],
+        [7, 9,  'global'],
+        [7, 9.25, 'settle', 0, 45],
+        [7, 10, 'charge', 0, 25]
+      ]
+    ];
+
+    let pos = 0, timer = null;
+    const viewWin = (w, t) => (w.end !== null && t >= w.end)
+      ? { used: 0, end: null, wid: w.wid, needsBump: true }
+      : { ...w, needsBump: Boolean(w.needsBump) };
+
+    function simulate(k, n, immediate) {
+      const users = [
+        {
+          name: 'Alice',
+          bank: k === 4 ? 0 : 1,
+          s: { used: k === 3 ? 85 : (k === 4 ? 10 : 80), end: k === 4 ? at(7, 12) : at(6, 14), wid: 12 },
+          w: { used: k === 3 ? 430 : (k === 4 ? 380 : 450), end: k === 2 ? at(6, 11) : at(8, 10), wid: 7 },
+          rev: 42,
+          res: null
+        },
+        {
+          name: 'Bob',
+          bank: 0,
+          s: { used: 20, end: at(6, 16), wid: 9 },
+          w: { used: 300, end: at(10, 15), wid: 5 },
+          rev: 42,
+          res: null
+        }
+      ];
+
+      let eventTime = null, rev = 42, t = at(6, 10), title = '', explain = '', write = '', statusBadge = { cls: 'info', text: 'INITIAL' };
+      const fresh = (when, dur, oldWid) => ({ used: 0, end: immediate ? when + dur : null, wid: oldWid + 1, needsBump: false });
+
+      function read(u) {
+        const w = u.rev < rev ? fresh(eventTime, 168, u.w.wid) : u.w;
+        return { ...u, s: viewWin(u.s, t), w: viewWin(w, t), rev };
+      }
+
+      for (let j = 0; j <= n; j++) {
+        const step = cases[k][j];
+        const [d, h, op, i = 0, cost = 0] = step;
+        t = at(d, h);
+        let u = read(users[i]);
+        write = '0 account rows written.';
+
+        if (op === 'start') {
+          statusBadge = { cls: 'info', text: 'SNAPSHOT' };
+          title = [
+            'Alice holds one banked reset grant',
+            'What if the global promotion arrives first?',
+            'Two independent clocks on one account',
+            'One request must satisfy both tiers atomically',
+            'Streaming job: reserve, reset mid-flight, settle'
+          ][k];
+          explain = [
+            'Alice has 10% (50/500) of her weekly quota left and 1 unspent banked grant covering both tiers. Bob’s clocks are independent.',
+            'Alice has a saved grant. At Jan 7 09:00, a global promotion will refresh weekly limits only. Watch what happens when she tries to redeem right after.',
+            'Alice’s weekly clock expires in 1 hour (Jan 6 11:00), while her 5-hour clock still has 3 hours left.',
+            'Alice has 15 short-window units and 70 weekly units remaining. Watch what happens when she requests 20 units.',
+            'Alice has 90 short and 120 weekly units left (weekly window W7). She is about to start a streaming LLM generation with unknown final token cost.'
+          ][k];
+        }
+
+        if (op === 'expire') {
+          statusBadge = { cls: 'ok', text: 'NATURAL EXPIRY' };
+          title = 'Weekly window reaches its exact deadline (11:00)';
+          explain = 'Effective weekly balance jumps to 500/500 even though storage still holds 450 used! Her short window still has only 20/100 left, and no new weekly clock has started yet.';
+        }
+
+        if (op === 'global') {
+          rev++;
+          eventTime = t;
+          statusBadge = { cls: 'warn', text: 'EPOCH 42 → 43' };
+          title = 'Global weekly promotion takes effect';
+          explain = 'One shared event advances policy epoch 42 → 43. Every eligible account’s effective weekly balance becomes 500/500 immediately (window ID increments to W8/W6), while stored rows stay untouched until next write.';
+          write = '1 promotion event written. 0 account rows touched!';
+        }
+
+        if (op === 'redeem') {
+          if (u.bank > 0 && (u.s.used > 20 || u.w.used > 100)) {
+            const both = u.s.used > 0 && u.w.used > 0;
+            if (u.s.used > 0) u.s = fresh(t, 5, u.s.wid);
+            if (u.w.used > 0) u.w = fresh(t, 168, u.w.wid);
+            u.bank--;
+            users[i] = u;
+            statusBadge = { cls: 'ok', text: 'GRANT REDEEMED' };
+            title = both ? 'Alice redeems grant → both tiers refresh' : 'Only the short tier restarts';
+            explain = (both
+              ? 'Both tiers were below 100% full (and at least one was under 80% remaining), so both refresh. '
+              : 'Her weekly tier was already full (500/500), so redemption refreshes only the short tier and leaves weekly untouched. '
+            ) + (immediate ? 'Under immediate policy, refreshed clocks start now.' : 'Under lazy policy, refreshed clocks stay idle until next accepted request.');
+            write = '1 transaction: grant marked spent + Alice’s reconciled rows committed.';
+          } else {
+            statusBadge = { cls: 'warn', text: 'DECLINED · SAVED' };
+            title = 'Redemption declined — grant preserved';
+            explain = 'After reconciling epoch 43 and overnight short-window expiry, Alice is already at 100% on both tiers. Reconciling before checking eligibility protects her from wasting her grant!';
+          }
+        }
+
+        if (op === 'reserve') {
+          u.s.end ??= t + 5;
+          u.w.end ??= t + 168;
+          u.s.used += cost;
+          u.w.used += cost;
+          u.res = { reserved: cost, shortWid: u.s.wid, weekWid: u.w.wid };
+          users[i] = u;
+          statusBadge = { cls: 'info', text: 'RESERVED ' + cost };
+          title = 'Alice reserves ' + cost + ' units before streaming (pinned to W' + u.w.wid + ')';
+          explain = 'Before inference begins, Alice reserves worst-case ' + cost + ' units against short (W' + u.s.wid + ') and weekly (W' + u.w.wid + '). Database locks release immediately while tokens stream.';
+          write = '1 transaction: reservation receipt (pinned to W' + u.s.wid + '/W' + u.w.wid + ') + counters updated.';
+        }
+
+        if (op === 'settle') {
+          const res = u.res;
+          const refund = res.reserved - cost;
+          // Short window still matches res.shortWid -> refund directly!
+          if (u.s.wid === res.shortWid) {
+            u.s.used = Math.max(0, u.s.used - refund);
+          }
+          // Weekly window changed from W7 -> W8 during global reset!
+          const weekMoved = u.w.wid !== res.weekWid;
+          if (!weekMoved) {
+            u.w.used = Math.max(0, u.w.used - refund);
+          }
+          u.res = null;
+          users[i] = u;
+          statusBadge = { cls: 'ok', text: 'SETTLED ' + cost };
+          title = 'Streaming ends at ' + cost + ' actual units (refunds ' + refund + ')';
+          explain = 'Short window is still W' + res.shortWid + ', so unused ' + refund + ' units return immediately (leaving ' + (100 - u.s.used) + '/100). Weekly moved from W' + res.weekWid + ' → W' + u.w.wid + ' during the promotion, so the ' + cost + '-unit charge settles against archived W' + res.weekWid + '—never leaking into fresh W' + u.w.wid + ' (still 500/500)!';
+          write = '1 transaction: receipt settled against W' + res.shortWid + ' & archived W' + res.weekWid + '; fresh W' + u.w.wid + ' untouched.';
+        }
+
+        if (op === 'charge') {
+          const ok = cost <= 100 - u.s.used && cost <= 500 - u.w.used;
+          if (ok) {
+            const synced = users[i].rev !== rev;
+            const idleW = u.w.end === null;
+            if (u.s.end === null) { if (u.s.needsBump) u.s.wid++; u.s.needsBump = false; u.s.end = t + 5; }
+            if (u.w.end === null) { if (u.w.needsBump) u.w.wid++; u.w.needsBump = false; u.w.end = t + 168; }
+            u.s.used += cost;
+            u.w.used += cost;
+            users[i] = u;
+            statusBadge = { cls: 'ok', text: 'ACCEPTED · −' + cost };
+            title = u.name + ' requests ' + cost + ' units · accepted';
+            explain = (synced ? 'Reconciles storage from epoch 42 → 43 first. ' : '') +
+              (idleW ? 'Weekly clock was idle, so this accepted request opens a new 7-day window. ' : 'Weekly clock keeps its active deadline. ') +
+              'Both tiers spend ' + cost + ' units atomically.' +
+              (k === 3 && d === 6 && h === 14 ? ' Because intervals are half-open [start, 14:00), the old 5-hour window expired at exactly 14:00!' : '');
+            write = '1 transaction: both of ' + u.name + '’s tier rows committed atomically.';
+          } else {
+            statusBadge = { cls: 'bad', text: 'DECLINED · 0 CHARGED' };
+            title = u.name + ' requests ' + cost + ' units · declined';
+            const blocker = cost > 100 - u.s.used ? '5-hour short' : 'weekly';
+            explain = 'Only ' + (100 - u.s.used) + ' short and ' + (500 - u.w.used) + ' weekly units remain. The ' + blocker + ' limit blocks the entire request—zero units charged on either tier, and no idle window opens.';
+          }
+        }
+      }
+
+      return { users, visible: users.map(read), title, explain, write, t, rev, statusBadge };
+    }
+
+    const caseId = () => +$('scenario').value;
+
+    function draw() {
+      const k = caseId();
+      const len = cases[k].length;
+      const r = simulate(k, pos, $('restart').value === 'immediate');
+
+      $('steps').innerHTML = cases[k].map((e, i) =>
+        '<button type="button" aria-label="Step ' + (i + 1) + '" data-step="' + i + '" class="' + (i < pos ? 'past' : '') + '" aria-pressed="' + (i === pos) + '">' + (i + 1) + '</button>'
+      ).join('');
+
+      $('scene').innerHTML =
+        '<div class="row">' +
+          '<span class="stamp gold">' + fmtDate(r.t, true) + ' UTC</span>' +
+          '<div class="controls"><span class="badge ' + r.statusBadge.cls + '">' + r.statusBadge.text + '</span><span class="stamp">Policy Epoch ' + r.rev + '</span></div>' +
+        '</div>' +
+        '<h3>' + r.title + '</h3>' +
+        '<p>' + r.explain + '</p>';
+
+      $('people').innerHTML = r.visible.map((u, idx) => {
+        const db = r.users[idx];
+        function metric(w, limit, label, cls) {
+          const left = limit - w.used;
+          const pct = Math.max(0, Math.min(100, (left * 100) / limit));
+          const low = pct < 20 ? ' low' : '';
+          const stateText = w.end === null ? 'Idle · awaits accepted use' : 'Ends ' + fmtDate(w.end) + ' (W' + w.wid + ')';
+          return '<div class="stat">' +
+            '<div class="row"><b>' + label + '</b><strong>' + left + ' / ' + limit + ' left (' + Math.round(pct) + '%)</strong></div>' +
+            '<div class="meter ' + cls + low + '"><i style="width:' + pct + '%"></i></div>' +
+            '<div class="note">' + stateText + '</div>' +
+          '</div>';
+        }
+        const stale = db.rev < r.rev;
+        const dbExpired = (db.w.end !== null && r.t >= db.w.end) || (db.s.end !== null && r.t >= db.s.end);
+        const syncTag = stale
+          ? '<span class="badge warn">STALE · epoch ' + db.rev + ' → ' + r.rev + ' pending</span>'
+          : dbExpired
+            ? '<span class="badge info">LAZY · expired on read</span>'
+            : '<span class="badge ok">IN SYNC · epoch ' + db.rev + '</span>';
+        const resLine = db.res ? '<br><span class="gold">In-flight reservation: ' + db.res.reserved + ' pinned to W' + db.res.weekWid + '</span>' : '';
+        return '<div class="person">' +
+          '<div class="row"><h4>' + u.name + '</h4><span class="badge ' + (u.bank ? 'warn' : '') + '">' + u.bank + ' banked grant' + (u.bank === 1 ? '' : 's') + '</span></div>' +
+          metric(u.s, 100, 'Effective · 5-hour burst', 'hour') +
+          metric(u.w, 500, 'Effective · 7-day weekly', '') +
+          '<div class="db-layer"><span class="db-label">Stored DB Row</span> ' + syncTag +
+            '<br>used: ' + db.s.used + ' short (W' + db.s.wid + ') / ' + db.w.used + ' weekly (W' + db.w.wid + ')' + resLine +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      $('write').innerHTML = '<strong>Storage write impact:</strong> ' + r.write;
+      $('prev').disabled = pos === 0;
+      $('next').disabled = pos === len - 1;
+      $('play').textContent = timer ? '⏸ Pause' : pos === len - 1 ? '↻ Replay' : '▶ Play';
+    }
+
+    function stop() { clearInterval(timer); timer = null; }
+    function jump(n) { stop(); pos = n; draw(); }
+
+    $('steps').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-step]');
+      if (!btn) return;
+      jump(+btn.dataset.step);
+      $('steps').children[pos]?.focus({ preventScroll: true });
+    });
+    $('rewind').addEventListener('click', () => jump(0));
+    $('scenario').addEventListener('change', () => jump(0));
+    $('restart').addEventListener('change', () => jump(pos));
+    $('prev').addEventListener('click', () => jump(Math.max(0, pos - 1)));
+    $('next').addEventListener('click', () => jump(Math.min(cases[caseId()].length - 1, pos + 1)));
+    $('play').addEventListener('click', () => {
+      if (timer) { stop(); draw(); return; }
+      if (pos === cases[caseId()].length - 1) pos = 0;
+      timer = setInterval(() => {
+        pos++;
+        if (pos >= cases[caseId()].length - 1) stop();
+        draw();
+      }, 4200);
+      draw();
+    });
+    draw();
+  })();
+
+  /* ==================== LAB 4: CONCURRENCY & IDEMPOTENCY ==================== */
+  (function initRaceLab() {
+    let curCase = 'last1';
+    let curMode = 'unsafe';
+
+    const MATRIX = {
+      last1: {
+        unsafe: {
+          cols: ['Tab A (cost=1)', 'Tab B (cost=1)', 'DB used / 500'],
+          rows: [
+            ['SELECT used → reads 499 (passes)', 'SELECT used → reads 499 (passes)', '499'],
+            ['UPDATE SET used = used + 1 → commits', 'Still acting on stale read of 499', '500'],
+            ['200 OK · Allowed', 'UPDATE SET used = used + 1 → commits!', '501']
+          ],
+          badge: ['bad', 'OVERCHARGED · 501 / 500'],
+          note: 'Both tabs checked the limit before either wrote. Two requests passed for one remaining unit.'
+        },
+        atomic: {
+          cols: ['Tab A (cost=1)', 'Tab B (cost=1)', 'DB used / 500'],
+          rows: [
+            ['UPDATE … WHERE 1 <= 500 - used locks row', 'UPDATE … blocks on row lock', '499'],
+            ['1 <= 500 - 499 (1 <= 1, true) → commits', 'Wakes on committed row (used=500)', '500'],
+            ['200 OK · Returned row (used=500)', 'Rechecks 1 <= 500 - 500 (1 <= 0, false) → 0 rows · 429', '500']
+          ],
+          badge: ['ok', 'PROTECTED · 500 / 500'],
+          note: 'Under Read Committed, PostgreSQL re-evaluates 1 <= 500 - used against the committed row. Exactly one tab wins.'
+        },
+        tx: {
+          cols: ['Tab A (req_1, cost=1)', 'Tab B (req_2, cost=1)', 'DB used / 500'],
+          rows: [
+            ['SELECT account FOR UPDATE → acquires lock', 'SELECT account FOR UPDATE → waits', '499'],
+            ['Checks receipt, reconciles, tests both tiers → commits 500', 'Acquires lock, sees 500/500 across tiers', '500'],
+            ['200 OK · Receipt req_1 saved', 'Declined cleanly · 0 rows mutated · 429', '500']
+          ],
+          badge: ['ok', 'PROTECTED · MULTI-TIER SAFE'],
+          note: 'Per-account transaction serializes both tiers, window creation, and receipt persistence in one commit.'
+        }
+      },
+      multi10: {
+        unsafe: {
+          cols: ['Tab A (cost=10)', 'Tab B (cost=10)', 'DB used / 500'],
+          rows: [
+            ['Reads used=495; buggy check 495 < 500 passes!', 'Reads used=495; buggy check 495 < 500 passes!', '495'],
+            ['Commits used = 505', 'Commits used = 515', '515']
+          ],
+          badge: ['bad', 'OVERFLOW · 515 / 500'],
+          note: 'Checking used < limit ignores multi-unit cost completely! Always test cost <= limit - used.'
+        },
+        atomic: {
+          cols: ['Tab A (cost=10)', 'Tab B (cost=10)', 'DB used / 500'],
+          rows: [
+            ['UPDATE … WHERE 10 <= 500 - 495 (10 <= 5, false)', 'UPDATE … WHERE 10 <= 500 - 495 (10 <= 5, false)', '495'],
+            ['0 rows returned · 429 Denied', '0 rows returned · 429 Denied', '495']
+          ],
+          badge: ['ok', 'PROTECTED · 495 / 500'],
+          note: 'Comparing cost <= quota_limit - used rejects oversized multi-unit charges atomically without int64 overflow.'
+        },
+        tx: {
+          cols: ['Tab A (cost=10)', 'Tab B (cost=10)', 'DB used / 500'],
+          rows: [
+            ['Locks account + both tier rows, reconciles epoch', 'Waits on account lock', '495'],
+            ['Admit() sees 10 > 500 - 495 → rejects both tiers', 'Sees same 5 remaining → rejects both tiers', '495']
+          ],
+          badge: ['ok', 'PROTECTED · ATOMIC REJECT'],
+          note: 'Neither short nor weekly counters change, and no idle window is accidentally opened.'
+        }
+      },
+      retry: {
+        unsafe: {
+          cols: ['Attempt 1 (req_9f2a, cost=25)', 'Client retry (req_9f2a, cost=25)', 'DB used / 500'],
+          rows: [
+            ['Commits +25 (response lost in network timeout)', 'Client times out after 5s, retries req_9f2a', '25'],
+            ['—', 'No receipt check → commits +25 AGAIN!', '50']
+          ],
+          badge: ['bad', 'DOUBLE-CHARGED · 50 / 500'],
+          note: 'Without idempotency receipts, a routine mobile/network timeout silently charges Alice twice.'
+        },
+        atomic: {
+          cols: ['Attempt 1 (req_9f2a, cost=25)', 'Client retry (req_9f2a, cost=25)', 'DB used / 500'],
+          rows: [
+            ['Atomic UPDATE: 25 <= 500 - 0 (true) → commits 25', 'Response dropped before reaching client', '25'],
+            ['—', 'Atomic UPDATE: 25 <= 500 - 25 (true!) → commits 50!', '50']
+          ],
+          badge: ['bad', 'STILL DOUBLE-CHARGED · 50 / 500'],
+          note: 'AHA! An atomic conditional UPDATE prevents limit overshoot—but CANNOT prevent double-charging a retried request without a unique request_id receipt!'
+        },
+        tx: {
+          cols: ['Attempt 1 (req_9f2a, cost=25)', 'Client retry (req_9f2a, cost=25)', 'DB used / 500'],
+          rows: [
+            ['Commits +25 AND inserts receipt (alice, req_9f2a, hash)', 'Network timeout; client retries req_9f2a', '25'],
+            ['—', 'Receipt hit (matching payload_hash) → replays cached 200 OK', '25']
+          ],
+          badge: ['ok', 'DEDUPLICATED · 25 / 500'],
+          note: 'Storing a unique (account_id, request_id) receipt inside the same transaction makes retries exactly-once. If payload_hash differs, reject as key-reuse error!'
+        }
+      }
+    };
+
+    function render() {
+      const m = MATRIX[curCase][curMode];
+      $('raceOut').innerHTML =
+        '<div class="row" style="margin-bottom:.65rem"><span class="badge ' + m.badge[0] + '">' + m.badge[1] + '</span></div>' +
+        '<div class="table-scroll" style="margin:0"><table><thead><tr>' +
+        m.cols.map(c => '<th>' + c + '</th>').join('') +
+        '</tr></thead><tbody>' +
+        m.rows.map(r => '<tr>' + r.map(x => '<td>' + x + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table></div>' +
+        '<div class="annotation ' + (m.badge[0] === 'bad' ? 'coral' : '') + '">' + m.note + '</div>';
+    }
+
+    document.querySelectorAll('[data-race-case]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        curCase = btn.dataset.raceCase;
+        document.querySelectorAll('[data-race-case]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        render();
+      });
+    });
+    document.querySelectorAll('[data-race-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        curMode = btn.dataset.raceMode;
+        document.querySelectorAll('[data-race-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        render();
+      });
+    });
+    render();
+  })();
+
+  /* ==================== LAB 5: DISTRIBUTED FENCING & CLOCK SKEW ==================== */
+  (function initDistLab() {
+    let dCase = 'stale';
+    let dMode = 'broken';
+    let step = 0;
+
+    const FLOWS = {
+      stale: {
+        broken: [
+          {
+            t: '09:00:00',
+            aEpoch: 'cache: rev 42', bEpoch: 'cache: rev 43', shard: 'used=450 · rev 42 (no fence)',
+            arrow: 'promo',
+            status: ['warn', 'PROMOTION PUBLISHED'],
+            text: 'Epoch 43 takes effect at 09:00. Edge Server B picks up rev 43 quickly; Edge Server A still has rev 42 cached locally.'
+          },
+          {
+            t: '09:01:00',
+            aEpoch: 'cache: rev 42 (stale!)', bEpoch: 'cache: rev 43', shard: 'used=460 · rev 42',
+            arrow: 'a-write',
+            status: ['warn', 'STALE WRITE LANDS'],
+            text: 'Alice sends a valid 10-unit request to stale Server A. Without epoch fencing, the shard accepts +10 on the old counter: 450 → 460 (still stamped rev 42).'
+          },
+          {
+            t: '09:02:00',
+            aEpoch: 'cache: rev 42', bEpoch: 'cache: rev 43', shard: 'used=0 · rev 43',
+            arrow: 'b-write',
+            status: ['bad', 'DATA LOSS · 10 UNITS ERASED!'],
+            text: 'Server B reconciles Alice’s row from rev 42 → rev 43 and resets used=460 back to 0. Alice’s valid 09:01 charge of 10 units silently vanished!'
+          }
+        ],
+        fenced: [
+          {
+            t: '09:00:00',
+            aEpoch: 'cache: rev 42', bEpoch: 'cache: rev 43', shard: 'MARKER rev 43 INSTALLED',
+            arrow: 'promo',
+            status: ['info', 'SHARD FENCED AT REV 43'],
+            text: 'Before declaring the promotion live, the control plane installs the rev 43 epoch marker directly on every authoritative shard.'
+          },
+          {
+            t: '09:01:00',
+            aEpoch: 'sends expected_rev=42', bEpoch: 'cache: rev 43', shard: 'REJECTS rev 42 (STALE_EPOCH)',
+            arrow: 'a-reject',
+            status: ['ok', 'STALE WRITE REJECTED'],
+            text: 'Stale Server A sends Alice’s +10 charge tagged expected_rev=42. Because shard epoch is 43, the shard atomically rejects it with STALE_EPOCH and returns rev 43.'
+          },
+          {
+            t: '09:01:01',
+            aEpoch: 'refreshed: rev 43', bEpoch: 'cache: rev 43', shard: 'used=10 · rev 43',
+            arrow: 'a-ok',
+            status: ['ok', 'CLEAN RECONCILE · 10 / 500'],
+            text: 'Server A refreshes to rev 43, reconciles old 450 → 0, and retries the 10-unit charge cleanly. Final state: used = 10 at rev 43. Zero usage lost!'
+          }
+        ]
+      },
+      skew: {
+        broken: [
+          {
+            t: '09:59:59 (true)',
+            aEpoch: 'clock: 10:00:02 (+3s)', bEpoch: 'clock: 09:59:58 (-1s)', shard: 'W1 ends 10:00:00 · used=500',
+            arrow: 'none',
+            status: ['warn', '4-SECOND CLOCK SKEW'],
+            text: 'Alice’s window [..., 10:00:00) is full (500/500). Edge Node A’s NTP clock drifted +3s fast; Edge Node B’s clock is −1s slow.'
+          },
+          {
+            t: '09:59:59.2',
+            aEpoch: 'decides: EXPIRED → opens W2', bEpoch: 'clock: 09:59:58', shard: 'W2 ends 10:00:02+7d · used=10',
+            arrow: 'a-write',
+            status: ['warn', 'PREMATURE WINDOW OPENED'],
+            text: 'Node A compares its drifted local clock (10:00:02 >= 10:00:00), opens W2 early, and charges 10 units!'
+          },
+          {
+            t: '09:59:59.6',
+            aEpoch: 'clock: 10:00:02', bEpoch: 'sees W1 still full → 429!', shard: 'INCONSISTENT BOUNDARY',
+            arrow: 'b-write',
+            status: ['bad', 'CONFLICTING DECISIONS'],
+            text: 'Milliseconds later, Node B evaluates its slow clock (09:59:58 < 10:00:00) or overwrites W2’s deadline backward. Users see random 429s after an accepted request!'
+          }
+        ],
+        fenced: [
+          {
+            t: '09:59:59 (true)',
+            aEpoch: 'edge clock ignored', bEpoch: 'edge clock ignored', shard: 'Shard clock: 09:59:59 · W1 full',
+            arrow: 'none',
+            status: ['info', 'SINGLE AUTHORITATIVE CLOCK'],
+            text: 'Edge nodes never decide expiry using local wall clocks. They forward the request to Alice’s authoritative shard.'
+          },
+          {
+            t: '09:59:59.2',
+            aEpoch: 'forwards req → shard', bEpoch: 'forwards req → shard', shard: 'Shard now()=09:59:59 < 10:00:00 → 429',
+            arrow: 'a-reject',
+            status: ['ok', 'CONSISTENT 429'],
+            text: 'Inside the transaction, the shard calls SELECT now() once (09:59:59 < 10:00:00). Both Node A and Node B see a consistent 429 with Retry-After: 1s.'
+          },
+          {
+            t: '10:00:00.1',
+            aEpoch: 'forwards retry → shard', bEpoch: 'forwards req → shard', shard: 'Shard now()=10:00:00.1 → opens W2 (10)',
+            arrow: 'a-ok',
+            status: ['ok', 'MONOTONIC TRANSITION'],
+            text: 'Once the shard clock crosses 10:00:00, exactly one transaction transitions W1 → W2 cleanly. Zero premature resets and zero backward jumps.'
+          }
+        ]
+      }
+    };
+
+    function render() {
+      const steps = FLOWS[dCase][dMode];
+      step = Math.max(0, Math.min(steps.length - 1, step));
+      const cur = steps[step];
+      $('distStepLabel').textContent = 'Step ' + (step + 1) + ' / ' + steps.length + ' · ' + cur.t;
+      $('distPrev').disabled = step === 0;
+      $('distNext').disabled = step === steps.length - 1;
+
+      const bad = cur.status[0] === 'bad';
+      const ok = cur.status[0] === 'ok';
+      const shardStroke = bad ? 'var(--coral)' : ok ? 'var(--mint)' : 'var(--gold)';
+
+      let svg = '<defs>' +
+        '<marker id="daMint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="var(--mint)"/></marker>' +
+        '<marker id="daGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="var(--gold)"/></marker>' +
+        '<marker id="daCoral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="var(--coral)"/></marker>' +
+        '</defs>';
+
+      // Edge Node A
+      svg += '<rect x="18" y="20" width="236" height="74" rx="11" fill="var(--surface)" stroke="' + (cur.arrow.startsWith('a') ? 'var(--gold)' : 'var(--line-strong)') + '" stroke-width="1.8"/>';
+      svg += '<text x="34" y="45" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--blue)">EDGE SERVER A</text>';
+      svg += '<text x="34" y="70" font-family="ui-monospace,monospace" font-size="12.5" font-weight="600" fill="var(--ink)">' + cur.aEpoch + '</text>';
+
+      // Edge Node B
+      svg += '<rect x="18" y="130" width="236" height="74" rx="11" fill="var(--surface)" stroke="' + (cur.arrow === 'b-write' ? (bad ? 'var(--coral)' : 'var(--mint)') : 'var(--line-strong)') + '" stroke-width="1.8"/>';
+      svg += '<text x="34" y="155" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--violet)">EDGE SERVER B</text>';
+      svg += '<text x="34" y="180" font-family="ui-monospace,monospace" font-size="12.5" font-weight="600" fill="var(--ink)">' + cur.bEpoch + '</text>';
+
+      // Authoritative Shard
+      svg += '<rect x="440" y="54" width="460" height="114" rx="14" fill="var(--surface)" stroke="' + shardStroke + '" stroke-width="2.2"/>';
+      svg += '<text x="462" y="82" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="' + shardStroke + '">AUTHORITATIVE ACCOUNT SHARD (ALICE)</text>';
+      svg += '<text x="462" y="114" font-family="ui-monospace,monospace" font-size="15" font-weight="700" fill="var(--ink)">' + cur.shard + '</text>';
+      svg += '<text x="462" y="146" font-family="system-ui,sans-serif" font-size="12.5" fill="var(--muted)">Time: ' + cur.t + ' · Status: ' + cur.status[1] + '</text>';
+
+      // Connection arrows
+      if (cur.arrow === 'promo') {
+        svg += '<path d="M670 12 L670 50" stroke="var(--gold)" stroke-width="2.4" marker-end="url(#daGold)"/>';
+        svg += '<text x="682" y="34" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--gold)">rev 43 event</text>';
+      }
+      if (cur.arrow === 'a-write') {
+        svg += '<path d="M254 57 C340 57 360 95 434 95" fill="none" stroke="var(--gold)" stroke-width="2.4" marker-end="url(#daGold)"/>';
+        svg += '<text x="278" y="47" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--gold)">+10 write</text>';
+      }
+      if (cur.arrow === 'a-reject') {
+        svg += '<path d="M254 50 C340 50 360 88 434 88" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#daGold)"/>';
+        svg += '<path d="M434 106 C360 106 340 72 258 72" fill="none" stroke="var(--coral)" stroke-width="2.2" marker-end="url(#daCoral)"/>';
+        svg += '<text x="272" y="118" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--coral)">REJECT / FENCE</text>';
+      }
+      if (cur.arrow === 'a-ok') {
+        svg += '<path d="M254 57 C340 57 360 95 434 95" fill="none" stroke="var(--mint)" stroke-width="2.6" marker-end="url(#daMint)"/>';
+        svg += '<text x="270" y="47" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="var(--mint)">reconciled +10 OK</text>';
+      }
+      if (cur.arrow === 'b-write') {
+        svg += '<path d="M254 166 C340 166 360 128 434 128" fill="none" stroke="' + (bad ? 'var(--coral)' : 'var(--mint)') + '" stroke-width="2.6" marker-end="url(#' + (bad ? 'daCoral' : 'daMint') + ')"/>';
+        svg += '<text x="268" y="182" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="' + (bad ? 'var(--coral)' : 'var(--mint)') + '">' + (bad ? 'clears / conflicts!' : 'syncs cleanly') + '</text>';
+      }
+
+      $('distSvg').innerHTML = svg;
+      $('distExplain').className = 'annotation ' + (bad ? 'coral' : cur.status[0] === 'warn' ? 'amber' : '');
+      $('distExplain').innerHTML = '<span class="badge ' + cur.status[0] + '" style="margin-right:.55rem">' + cur.status[1] + '</span>' + cur.text;
+    }
+
+    document.querySelectorAll('[data-dist-case]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        dCase = btn.dataset.distCase;
+        step = 0;
+        document.querySelectorAll('[data-dist-case]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        render();
+      });
+    });
+    document.querySelectorAll('[data-dist-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        dMode = btn.dataset.distMode;
+        step = 0;
+        document.querySelectorAll('[data-dist-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        render();
+      });
+    });
+    $('distPrev').addEventListener('click', () => { step--; render(); });
+    $('distNext').addEventListener('click', () => { step++; render(); });
+    $('distReset').addEventListener('click', () => { step = 0; render(); });
+    render();
+  })();
+
+  /* ==================== LAB 6: INTUITION QUIZ ==================== */
+  (function initQuiz() {
+    const qs = [
+      [
+        'A weekly window ends Jan 10 at 10:00. Alice returns Jan 13 at 10:00 under first-use renewal. When is her new deadline?',
+        ['Jan 17 10:00', 'Jan 20 10:00', 'Jan 23 10:00'],
+        1,
+        'Under first-use renewal, returning Jan 13 10:00 opens a fresh 168-hour window ending Jan 20 10:00. Jan 17 would belong to a recurring schedule.'
+      ],
+      [
+        'An API allows 100 requests/hour using a fixed window. What is the maximum number of requests a single user can fit inside a 2-minute span straddling the boundary?',
+        ['100 requests', '150 requests', '200 requests'],
+        2,
+        '100 requests at 00:59 plus 100 requests at 01:01 = 200 requests in 2 minutes (a 2× boundary spike). Token Bucket / GCRA or Sliding Window algorithms bound this spike.'
+      ],
+      [
+        'Alice’s weekly allowance is 100% full, and her 5-hour allowance has 10% left. She redeems a valid banked reset covering both tiers. Which tier restarts?',
+        ['Both tiers', 'Weekly only', 'Five-hour only'],
+        2,
+        'The 5-hour tier qualifies (below 80% remaining) and refreshes. The already-full weekly tier keeps its existing schedule untouched.'
+      ],
+      [
+        'An immediate promotion takes effect at 09:00 UTC, but a background worker reconciles Bob’s row at 13:00 UTC. When is the refreshed window anchored?',
+        ['09:00 UTC (event time)', '13:00 UTC (worker time)', 'Next request'],
+        0,
+        'Immediate restart anchors to the event’s effective_at timestamp (09:00). Anchoring to arbitrary worker lag would create unpredictable deadlines across accounts.'
+      ],
+      [
+        'Alice reserves 80 tokens on weekly window W7 before streaming. A global promotion moves her to W8 mid-stream, and generation finishes using 45 tokens. How should W8 change on settlement?',
+        ['Deduct 45 from W8', 'Refund 35 into W8', 'Leave W8 untouched (settle against archived W7)'],
+        2,
+        'Pinning the reservation receipt to W7 isolates late settlement from the new window—so old usage neither drains nor inflates W8.'
+      ],
+      [
+        'A stale server (epoch 42) adds 10 units after an epoch 43 reset took effect, and a newer server (epoch 43) then clears the old row. What was lost?',
+        ['Nothing', '10 valid post-reset units', 'A banked reset grant'],
+        1,
+        'The valid 10-unit charge got merged into obsolete epoch-42 usage and wiped. Fix: install epoch markers on the authoritative shard and fence writes with expected_epoch.'
+      ]
+    ];
+
+    const answers = new Array(qs.length).fill(null);
+
+    function render() {
+      const answered = answers.filter(x => x !== null).length;
+      const correct = answers.filter((x, i) => x === qs[i][2]).length;
+      $('quizScore').textContent = answered === 0
+        ? '0 / ' + qs.length + ' answered'
+        : correct + ' / ' + answered + ' correct (' + answered + '/' + qs.length + ' answered)';
+      $('quizScore').className = 'badge ' + (answered === qs.length && correct === qs.length ? 'ok' : 'info');
+
+      $('questions').innerHTML = qs.map(([q, opts, ans, why], i) => {
+        const picked = answers[i];
+        let feedback = '';
+        if (picked !== null) {
+          const ok = picked === ans;
+          feedback = '<span class="badge ' + (ok ? 'ok' : 'warn') + '" style="margin-right:.45rem">' +
+            (ok ? 'Correct' : 'Answer: ' + opts[ans]) + '</span>' + why;
+        }
+        return '<div class="quiz-item">' +
+          '<h4>' + (i + 1) + '. ' + q + '</h4>' +
+          '<div class="controls" role="group" aria-label="Question ' + (i + 1) + ' choices">' +
+            opts.map((o, j) => '<button type="button" aria-pressed="' + (picked === j) + '" data-q="' + i + '" data-ans="' + j + '">' + o + '</button>').join('') +
+          '</div>' +
+          '<p class="quiz-answer" aria-live="polite">' + feedback + '</p>' +
+        '</div>';
+      }).join('');
+    }
+
+    $('questions').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-q]');
+      if (!btn) return;
+      answers[+btn.dataset.q] = +btn.dataset.ans;
+      render();
+    });
+    $('quizReset').addEventListener('click', () => {
+      answers.fill(null);
+      render();
+    });
+    render();
+  })();
+
+  /* ==================== COPY BUTTONS & SCROLL PROGRESS ==================== */
+  document.querySelectorAll('.copy').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const pre = btn.closest('.codeblock').querySelector('pre');
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        btn.textContent = 'Copied ✓';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = 'Selected (Ctrl/Cmd+C)';
+      }
+      setTimeout(() => { btn.textContent = 'Copy'; }, 2200);
+    });
+  });
+
+  (function initScrollSpy() {
+    const sections = Array.from(document.querySelectorAll('main > section[id]'));
+    const navLinks = Array.from(document.querySelectorAll('nav.chapter-nav a'));
+    const bar = $('progress');
+
+    function update() {
+      const doc = document.documentElement;
+      const pct = (window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight)) * 100;
+      bar.style.width = Math.min(100, Math.max(0, pct)) + '%';
+
+      let activeId = sections[0]?.id || '';
+      for (const s of sections) {
+        if (s.getBoundingClientRect().top <= 160) activeId = s.id;
+      }
+      navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + activeId));
+    }
+
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  })();
+  </script>
+</body>
+</html>
